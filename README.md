@@ -1,1 +1,848 @@
-# OpenWorld
+# FITVERSE — Product, Architecture & Development Plan
+
+**Project:** AI-Powered Personal Fitness & Lifestyle Companion  
+**Hackathon:** Build with Sarvam AI  
+**Track:** Hit the Gym — Resolution 02  
+**Proposed Stack:** React Native, Node.js, PostgreSQL, Sarvam AI
+
+---
+
+# 1. Product Overview
+
+## 1.1 Vision
+
+FITVERSE is an AI-powered personal fitness application that brings together workout management, nutrition tracking, physical activity, recovery and personalized fitness coaching into one platform.
+
+Instead of using separate applications to track workouts, food intake, steps, hydration and sleep, users can manage their entire fitness journey through a unified application.
+
+The application will use Sarvam AI products to enable intelligent fitness assistance, multilingual voice interactions, automated data entry and personalized recommendations.
+
+**Core proposition: Track everything. Understand your progress. Improve continuously.**
+
+## 1.2 Problem Statement
+
+People interested in fitness typically use multiple applications for different purposes:
+
+- Workout tracking and exercise management.
+- Calorie and nutrition tracking.
+- Step and activity monitoring.
+- Sleep and recovery tracking.
+- Fitness goals and progress monitoring.
+
+These applications often operate independently, requiring users to manually maintain information and interpret their own progress.
+
+Additionally, most fitness applications rely heavily on manual input, making consistent tracking inconvenient.
+
+FITVERSE aims to solve this by providing:
+
+1. A unified fitness tracking platform.
+2. AI-assisted workout and nutrition management.
+3. Voice-based logging to minimize manual input.
+4. Personalized recommendations based on actual user data.
+5. A conversational AI fitness coach.
+
+## 1.3 Target Audience
+
+- Beginners starting their fitness journey.
+- Regular gym-goers.
+- Individuals focused on muscle gain or fat loss.
+- People tracking nutrition and daily activity.
+- Fitness enthusiasts looking for a centralized health and fitness dashboard.
+
+---
+
+# 2. Product Modules and Functional Requirements
+
+The application will consist of eight major modules.
+
+## Module 1: User Profile & Fitness Onboarding
+
+Collect information required to personalize the application.
+
+**User information:**
+- Name, age and gender (optional where appropriate).
+- Height and current weight.
+- Fitness experience.
+- Fitness objective: Bulking, Cutting or Maintenance.
+- Dietary preferences.
+- Food allergies and restrictions.
+- Available workout equipment.
+- Preferred workout schedule.
+
+**System functionality:**
+- Calculate an initial calorie target.
+- Establish protein, carbohydrate and fat targets.
+- Configure daily activity goals.
+- Generate an initial workout plan.
+- Allow users to modify their goals.
+
+Targets should be configurable and treated as estimates rather than medical prescriptions.
+
+## Module 2: Workout Management
+
+A comprehensive workout tracking system.
+
+**A. Exercise Library**
+- Exercise name and description.
+- Target muscle groups.
+- Equipment required.
+- Exercise instructions.
+- Demonstration images/videos.
+- Exercise alternatives.
+
+**B. Workout Plans**
+- Push/Pull/Legs.
+- Upper/Lower.
+- Bro Split.
+- Full Body.
+- Custom workout routines.
+
+**C. Workout Session Tracking**
+- Start and finish workout sessions.
+- Add exercises dynamically.
+- Record sets, reps and weights.
+- Track workout duration.
+- Rest timers.
+- Warm-up and working sets.
+- Edit or remove exercises.
+
+**D. Workout Analytics**
+- Total volume lifted.
+- Exercise-wise progression.
+- Personal records.
+- Weekly training frequency.
+- Muscle-group training distribution.
+- Historical workout comparisons.
+
+**E. Progressive Overload**
+
+Compare current exercise performance with previous sessions and provide suggestions for gradual progression.
+
+Example:
+
+Previous session: Bench Press — 50 kg × 10 reps.
+
+Current session: Bench Press — 50 kg × 12 reps.
+
+Recommendation: Consider a small weight increase in the next session if technique and effort remain appropriate.
+
+## Module 3: Nutrition & Food Management
+
+A complete daily food and nutrition tracking system.
+
+**A. Food Logging**
+
+Support four input methods:
+
+- Manual food search.
+- Voice-based food logging.
+- Image-based meal logging.
+- Custom food and recipe creation.
+
+**B. Nutrition Information**
+
+Track:
+- Calories.
+- Protein.
+- Carbohydrates.
+- Fats.
+- Fiber.
+- Other nutrients where data is available.
+
+**C. Meal Categories**
+- Breakfast.
+- Lunch.
+- Evening snacks.
+- Dinner.
+- Pre-workout.
+- Post-workout.
+
+**D. Indian Food Database**
+
+Prioritize commonly consumed Indian foods:
+
+- Roti and paratha.
+- Rice.
+- Dal.
+- Rajma and chole.
+- Paneer.
+- Idli and dosa.
+- Poha and upma.
+- Chicken and eggs.
+- Common snacks and homemade meals.
+
+**E. Nutrition Analytics**
+- Daily calorie consumption.
+- Macro distribution.
+- Remaining calorie budget.
+- Protein target completion.
+- Weekly nutrition trends.
+
+**F. Meal Recommendations**
+
+Generate meal suggestions based on:
+- Remaining calorie requirements.
+- Protein requirements.
+- Dietary preferences.
+- Available ingredients.
+- User-defined budget.
+
+Image-based estimates must allow portion and ingredient corrections before logging.
+
+## Module 4: Activity & Step Tracking
+
+Track physical activity independently of gym workouts.
+
+**Metrics:**
+- Daily step count.
+- Walking distance.
+- Active calories.
+- Activity duration.
+- Daily movement goals.
+- Sedentary periods, where available.
+
+**Integrations:**
+- Android Health Connect.
+- Apple HealthKit.
+
+The application will retrieve activity data with explicit user permission.
+
+Manual/demo data entry will also be available for development and demonstration purposes.
+
+## Module 5: Sleep & Recovery
+
+Monitor recovery-related information.
+
+**Metrics:**
+- Sleep duration.
+- Sleep schedule.
+- Resting heart rate.
+- Heart-rate variability, where supported.
+- Subjective fatigue.
+- Muscle soreness.
+
+**Functionalities:**
+- Sleep history.
+- Recovery trends.
+- Daily wellness check-in.
+- Workout adjustment suggestions.
+
+Recovery recommendations will be informational and will not attempt to diagnose medical conditions.
+
+## Module 6: Hydration & Habit Tracking
+
+Track everyday fitness habits.
+
+**Functionalities:**
+- Daily water intake.
+- Custom hydration targets.
+- Water consumption reminders.
+- Workout consistency.
+- Sleep consistency.
+- Daily goal completion.
+- Habit streaks.
+
+## Module 7: Progress & Analytics
+
+Provide a centralized view of fitness progress.
+
+**Metrics:**
+- Body weight.
+- Body measurements.
+- Progress photographs.
+- Strength progression.
+- Workout frequency.
+- Calorie and macro consistency.
+- Step-count trends.
+
+**Visualizations:**
+- Weekly and monthly charts.
+- Weight trends.
+- Exercise progression graphs.
+- Nutrition adherence.
+- Activity history.
+
+## Module 8: FITVERSE AI Coach
+
+This will be the central intelligence layer and the primary differentiator.
+
+The AI Coach will have access to the user's structured fitness information.
+
+**Capabilities:**
+
+1. Answer questions about workout history.
+2. Retrieve daily nutrition information.
+3. Recommend meals based on remaining macros.
+4. Suggest workout adjustments.
+5. Interpret natural-language workout logs.
+6. Interpret natural-language food logs.
+7. Explain fitness progress.
+8. Generate weekly fitness summaries.
+9. Provide personalized fitness recommendations.
+10. Support multilingual voice interaction.
+
+**Example interactions:**
+
+- "How much protein have I consumed today?"
+- "How much did I bench press last week?"
+- "I have 30 minutes today. Suggest a workout."
+- "I have 500 calories remaining. What should I eat?"
+- "I haven't completed my step goal. How many more steps do I need?"
+- "Analyze my fitness progress this week."
+
+The AI must retrieve actual application data before answering questions about personal progress.
+
+---
+
+# 3. Sarvam AI Integration Strategy
+
+Sarvam AI will be integrated throughout the application rather than being restricted to a standalone chatbot.
+
+## 3.1 Sarvam 105B — Primary Reasoning Engine
+
+**Purpose:** Conversational intelligence and tool execution.
+
+Responsibilities:
+- Interpret user requests.
+- Understand fitness-related context.
+- Extract structured workout and nutrition information.
+- Generate personalized recommendations.
+- Invoke backend tools.
+- Generate weekly summaries.
+
+Example:
+
+User: "I had two rotis, one bowl of dal and 150 grams of paneer."
+
+The model extracts the food items and quantities, requests nutritional estimates from the backend and presents the result for user confirmation.
+
+## 3.2 Saaras — Speech-to-Text
+
+**Purpose:** Voice-based interaction.
+
+Use cases:
+- Voice-based workout logging.
+- Food logging.
+- Natural-language fitness queries.
+- Hindi and other supported Indian-language input.
+- Speech translation where required.
+
+Example:
+
+"Bench press, 50 kilos, 12 reps. Second set, 50 kilos, 10 reps."
+
+The transcribed input is converted into structured workout information.
+
+## 3.3 Dictate — Intelligent Dictation
+
+**Purpose:** Clean and structured voice input.
+
+Use cases:
+- Converting spoken workout descriptions into readable text.
+- Food journal dictation.
+- Longer fitness notes.
+- Voice-based daily check-ins.
+
+Saaras and Dictate should be evaluated for overlapping functionality rather than unnecessarily processing every recording through both.
+
+## 3.4 Bulbul — Text-to-Speech
+
+**Purpose:** Generate spoken responses.
+
+Use cases:
+- Spoken AI Coach responses.
+- Workout guidance.
+- Daily fitness summaries.
+- Voice-based nutrition suggestions.
+- Multilingual assistant responses.
+
+## 3.5 Mayura / Sarvam Translate
+
+**Purpose:** Multilingual application experience.
+
+Use cases:
+- Translate fitness instructions.
+- Translate AI Coach responses.
+- Support multilingual interactions.
+- Localize food and exercise descriptions.
+
+Initial language support: English and Hindi, with additional languages depending on API support and implementation time.
+
+## 3.6 Sarvam Prism — Structured Decision API
+
+**Purpose:** Structured classification, choice and scoring.
+
+Potential applications:
+- Food categorization.
+- Exercise categorization.
+- Choosing between predefined workout alternatives.
+- Evaluating structured recommendation options against user preferences.
+
+Use Prism only for tasks where its structured decision capabilities provide value.
+
+## 3.7 Voice Agents
+
+**Purpose:** Dedicated conversational fitness assistant.
+
+Potential functionality:
+- Daily fitness check-ins.
+- Workout discussions.
+- Nutrition conversations.
+- Spoken progress summaries.
+
+## 3.8 Cowork
+
+**Purpose:** Automated fitness workflows.
+
+Potential weekly workflow:
+1. Retrieve weekly workout history.
+2. Analyze nutrition consistency.
+3. Retrieve activity trends.
+4. Identify missed goals.
+5. Prepare next week's workout schedule.
+6. Suggest a meal plan.
+7. Present recommendations for user approval.
+
+## 3.9 Document AI
+
+**Purpose:** Import existing fitness information.
+
+Use cases:
+- Parse trainer-provided workout plans.
+- Extract information from diet plans.
+- Import nutrition documents.
+- Extract information from fitness assessment reports.
+
+## 3.10 Token Factory
+
+**Purpose:** Access alternative models for specialized tasks.
+
+Potential uses:
+- Text classification.
+- Structured extraction.
+- Summarization.
+- Background analytical tasks.
+
+The primary reasoning engine will remain Sarvam 105B, while alternative models can be evaluated based on quality, latency and cost.
+
+---
+
+# 4. System Architecture
+
+## 4.1 High-Level Architecture
+
+The application will follow a modular client-server architecture.
+
+**Layer 1: Client Application**
+
+React Native + Expo
+
+Responsibilities:
+- User interface.
+- Authentication screens.
+- Workout management.
+- Nutrition logging.
+- Activity dashboard.
+- Voice and camera input.
+- Health data permissions.
+- AI Coach interface.
+
+**Layer 2: Backend Application**
+
+Node.js + NestJS
+
+Responsibilities:
+- Authentication and authorization.
+- User and profile management.
+- Workout business logic.
+- Nutrition calculations.
+- Activity data management.
+- Analytics.
+- Sarvam API orchestration.
+- Integration with external services.
+
+**Layer 3: AI Orchestration Layer**
+
+Sarvam AI APIs
+
+Responsibilities:
+- LLM reasoning.
+- Tool calling.
+- Speech recognition.
+- Speech synthesis.
+- Translation.
+- Structured extraction.
+- Automated workflows.
+
+**Layer 4: Database**
+
+PostgreSQL
+
+Responsibilities:
+- Persistent user information.
+- Workout history.
+- Food journals.
+- Nutrition records.
+- Activity metrics.
+- Recovery information.
+- Goals and preferences.
+- AI interaction metadata.
+
+**Layer 5: External Integrations**
+
+- Android Health Connect.
+- Apple HealthKit.
+- Food and nutrition databases.
+- Cloud object storage.
+- Notification services.
+
+## 4.2 Architecture Flow
+
+User Input → React Native Application → NestJS Backend → AI Orchestration → Sarvam APIs → Backend Business Logic → PostgreSQL → Application Response.
+
+Important: The LLM should never directly access the database or execute arbitrary queries. It should invoke explicitly defined backend tools with validated parameters.
+
+## 4.3 Recommended Technology Stack
+
+| Component | Technology |
+|---|---|
+| Mobile frontend | React Native + Expo |
+| Language | TypeScript |
+| Backend | Node.js + NestJS |
+| Database | PostgreSQL |
+| ORM | Prisma |
+| Authentication | JWT / managed authentication |
+| AI | Sarvam APIs |
+| State management | Zustand or Redux Toolkit |
+| API communication | REST |
+| Charts | React Native chart library |
+| Health integration | Health Connect / HealthKit |
+| File storage | Cloud object storage |
+| Notifications | Expo Notifications / FCM |
+| Version control | Git |
+
+---
+
+# 5. Backend Module Structure
+
+Organize the backend into independent modules.
+
+```text
+src/
+├── auth/
+├── users/
+├── profiles/
+├── fitness-goals/
+├── exercises/
+├── workouts/
+├── nutrition/
+├── food/
+├── activity/
+├── recovery/
+├── hydration/
+├── analytics/
+├── ai-coach/
+│   ├── sarvam-client/
+│   ├── conversation/
+│   ├── tools/
+│   ├── speech/
+│   └── recommendations/
+├── integrations/
+│   ├── health-connect/
+│   ├── healthkit/
+│   └── food-database/
+├── notifications/
+└── common/
+```
+
+## 5.1 Core Database Entities
+
+| Entity | Description |
+|---|---|
+| Users | User accounts |
+| UserProfiles | Personal and fitness information |
+| FitnessGoals | User targets |
+| Exercises | Exercise library |
+| WorkoutPlans | Workout routines |
+| WorkoutSessions | Individual workout sessions |
+| WorkoutExercises | Exercises performed |
+| WorkoutSets | Sets, reps and weights |
+| FoodItems | Nutritional food database |
+| Meals | Daily meal records |
+| MealItems | Individual meal entries |
+| NutritionTargets | Daily nutritional goals |
+| DailyActivity | Step and activity records |
+| SleepRecords | Sleep information |
+| BodyMeasurements | Physical measurements |
+| HydrationLogs | Water consumption |
+| AIConversations | Coach conversation history |
+
+Include timestamps, data provenance and source information for health metrics.
+
+---
+
+# 6. AI Agent and Tool-Calling Architecture
+
+The AI Coach will interact with the application through controlled backend tools.
+
+Initial tool definitions:
+
+| Tool | Responsibility |
+|---|---|
+| get_user_profile | Retrieve user information |
+| get_daily_summary | Retrieve daily fitness summary |
+| get_workout_history | Retrieve previous sessions |
+| log_workout | Record workout information |
+| get_nutrition_summary | Retrieve daily nutrition |
+| log_food | Record a meal |
+| search_food | Search nutritional database |
+| get_daily_activity | Retrieve step and activity information |
+| get_fitness_goals | Retrieve user targets |
+| update_fitness_goals | Update goals with confirmation |
+| generate_workout_plan | Generate a proposed workout |
+| generate_meal_plan | Generate a proposed meal plan |
+| get_progress_analytics | Retrieve historical progress |
+
+**Tool execution workflow:**
+
+1. User submits a natural-language request.
+2. Backend identifies the appropriate AI workflow.
+3. Sarvam 105B interprets the request.
+4. The model selects an available tool.
+5. Backend validates the parameters.
+6. Backend retrieves or updates application data.
+7. Results are returned to the model.
+8. The model generates a natural-language response.
+9. Bulbul optionally converts the response into speech.
+
+Any consequential action, such as modifying goals or saving uncertain food estimates, should require appropriate user confirmation.
+
+---
+
+# 7. Proposed API Structure
+
+Initial REST API endpoints:
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | /auth/register | Register user |
+| POST | /auth/login | Authenticate |
+| GET | /profile | Retrieve profile |
+| PUT | /profile | Update profile |
+| GET | /dashboard | Retrieve daily summary |
+| GET | /exercises | List exercises |
+| POST | /workouts | Create workout session |
+| POST | /workouts/:id/sets | Log workout sets |
+| GET | /workouts/history | Retrieve workout history |
+| POST | /meals | Log meal |
+| GET | /nutrition/daily | Retrieve nutrition summary |
+| GET | /food/search | Search foods |
+| POST | /activity/sync | Synchronize activity |
+| GET | /activity/daily | Retrieve daily activity |
+| POST | /hydration | Log water |
+| GET | /analytics/weekly | Weekly analytics |
+| POST | /ai/chat | AI Coach interaction |
+| POST | /ai/speech-to-text | Speech transcription |
+| POST | /ai/text-to-speech | Generate spoken response |
+
+All user-specific endpoints must enforce authentication and ownership checks.
+
+---
+
+# 8. Development Roadmap
+
+Development should be divided into four phases.
+
+## Phase 1 — Foundation
+
+**Objective:** Establish the core application.
+
+Tasks:
+- Set up React Native project.
+- Set up NestJS backend.
+- Configure PostgreSQL.
+- Implement authentication.
+- Build onboarding.
+- Implement user profiles and fitness goals.
+- Establish application navigation.
+- Create initial database schema.
+
+**Deliverable:** A working application foundation with user onboarding.
+
+## Phase 2 — Core Fitness Functionality
+
+**Objective:** Implement the actual fitness tracker.
+
+Tasks:
+- Exercise library.
+- Workout plan management.
+- Workout session tracking.
+- Set, rep and weight logging.
+- Workout history.
+- Food database.
+- Meal logging.
+- Nutrition calculations.
+- Daily dashboard.
+- Hydration tracking.
+
+**Deliverable:** Functional workout and nutrition tracking.
+
+## Phase 3 — Sarvam AI Integration
+
+**Objective:** Introduce intelligent interactions.
+
+Tasks:
+- Integrate Sarvam 105B.
+- Implement AI Coach.
+- Develop backend tool-calling framework.
+- Integrate Saaras / Dictate.
+- Implement voice-based workout logging.
+- Implement voice-based food logging.
+- Integrate Bulbul.
+- Implement multilingual support.
+- Add AI-generated recommendations.
+
+**Deliverable:** Working conversational fitness assistant with voice interactions.
+
+## Phase 4 — Activity, Analytics & Polish
+
+**Objective:** Complete the core user experience.
+
+Tasks:
+- Health Connect integration.
+- Step tracking.
+- Activity dashboard.
+- Weekly analytics.
+- Fitness progress charts.
+- Recovery information.
+- UI refinement.
+- Error handling.
+- Performance testing.
+- Demo preparation.
+
+**Deliverable:** Complete hackathon-ready FITVERSE application.
+
+---
+
+# 9. Suggested Team Responsibilities
+
+The responsibilities can be divided into independent workstreams.
+
+| Workstream | Responsibilities |
+|---|---|
+| Frontend | Screens, navigation, UI, state management |
+| Backend | APIs, database, authentication, business logic |
+| Sarvam AI | API integrations, AI Coach, tool calling, voice |
+| Fitness & Data | Exercise library, food database, calculations, analytics |
+| Integration & QA | Health APIs, testing, end-to-end integration |
+
+For a smaller team, members can own multiple workstreams.
+
+Maintain a shared API contract so that frontend and backend development can proceed in parallel.
+
+---
+
+# 10. Hackathon MVP Scope
+
+The complete product is ambitious. We should prioritize functionality that demonstrates the core concept without compromising reliability.
+
+## Must-Have Features
+
+1. User onboarding and fitness goals.
+2. Personalized home dashboard.
+3. Workout routine management.
+4. Exercise and set tracking.
+5. Food and nutrition logging.
+6. Daily calorie and macro calculations.
+7. Voice-based workout logging.
+8. Sarvam-powered AI Coach.
+9. Workout history and progress.
+10. Daily step tracking, preferably through Health Connect.
+
+## High-Priority Differentiators
+
+1. Voice-based food logging.
+2. Bulbul spoken AI responses.
+3. Indian food intelligence.
+4. AI-powered workout recommendations.
+5. Weekly fitness summary.
+6. Multilingual interaction.
+
+## Future Enhancements
+
+1. Apple HealthKit.
+2. Wearable integrations.
+3. Sleep and recovery analytics.
+4. Progress photograph analysis.
+5. Advanced workout analytics.
+6. Automated weekly planning using Cowork.
+7. Community challenges.
+
+---
+
+# 11. Hackathon Demonstration Strategy
+
+The demo should showcase one connected user journey rather than presenting unrelated features.
+
+**Scenario: A complete day with FITVERSE**
+
+**Step 1 — Onboarding**
+
+Create a user profile and establish fitness goals.
+
+**Step 2 — Morning nutrition**
+
+User says: "I had two eggs, two slices of toast and a glass of milk."
+
+Saaras transcribes the input. Sarvam 105B extracts the food information. The backend calculates nutritional values and asks for confirmation.
+
+**Step 3 — Workout**
+
+User opens their Push Day routine and logs exercises and sets.
+
+The application compares current performance against previous sessions.
+
+**Step 4 — AI Coach**
+
+User asks: "How did I perform today compared to last week?"
+
+The AI retrieves actual workout records and generates a comparison.
+
+**Step 5 — Activity**
+
+The application imports steps from Health Connect and updates the dashboard.
+
+**Step 6 — Daily summary**
+
+FITVERSE generates a summary of workout performance, nutrition, hydration and daily activity, along with suggestions for tomorrow.
+
+This demonstration will showcase the integration of fitness tracking, application data, AI reasoning and Sarvam voice capabilities.
+
+---
+
+# 12. Important Engineering Considerations
+
+- The backend remains the source of truth for all fitness records.
+- The AI must not fabricate user statistics or historical information.
+- Nutrition values should originate from a nutritional database or validated calculation, not unsupported LLM guesses.
+- Food image recognition should be treated as an estimate and require user confirmation.
+- Health data must be imported through authorized platform integrations.
+- Sarvam API keys must remain on the backend.
+- Implement input validation, rate limiting and error handling.
+- Maintain clear separation between AI orchestration and fitness business logic.
+- Health metrics must preserve timestamps and source information.
+- AI recommendations should be informational, not medical diagnoses or treatment instructions.
+
+---
+
+# 13. Final Product Positioning
+
+FITVERSE is not just another workout tracker or calorie counter.
+
+It is an AI-powered personal fitness ecosystem that combines workout management, nutrition intelligence, activity monitoring and personalized coaching.
+
+Its primary differentiator is the ability to interact naturally with the application through voice and conversational AI, while maintaining a structured understanding of the user's fitness journey.
+
+**The goal is to build an application that doesn't merely record what users do, but helps them understand their progress and make better fitness decisions.**
+
+**FITVERSE — Your fitness. Your data. Your AI coach.**
