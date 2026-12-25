@@ -1,0 +1,22 @@
+
+{
+  "name": "atheon",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AI-powered personal fitness platform",
+  "scripts": {
+    "dev:mobile": "pnpm --filter @atheon/mobile start",
+    "dev:api": "pnpm --filter @atheon/api start:dev",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.30.1",
+      "onFail": "download"
+    }
+  },
+  "packageManager": "pnpm@12.30.1",
+  "type": "module"
+}
