@@ -4,17 +4,27 @@ import {
   HttpException,
   HttpStatus,
   BadRequestException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Resend } from 'resend';
-import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
+import {
+  createHmac,
+  randomInt,
+  timingSafeEqual,
+  randomBytes,
+  createHash,
+  randomUUID,
+} from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RequestOtpDto } from './dto/request-otp.dto.js';
 import { VerifyOtpDto } from './dto/verify-otp.dto.js';
+import { RefreshTokenDto } from './dto/refresh-token.dto.js';
 import {
   buildOtpEmailHtml,
   buildOtpEmailText,
 } from './templates/otp-email.template.js';
+import { JwtService } from '@nestjs/jwt';
 
 @Injectable()
 export class AuthService {
@@ -24,10 +34,12 @@ export class AuthService {
 
   private readonly OTP_EXPIRY_MINUTES = 5;
   private readonly RESEND_COOLDOWN_SECONDS = 60;
+  private readonly REFRESH_TOKEN_EXPIRY_DAYS = 30;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
+    private readonly jwt: JwtService,
   ) {
     this.resend = new Resend(this.config.getOrThrow<string>('RESEND_API_KEY'));
 
@@ -62,6 +74,20 @@ export class AuthService {
     }
 
     return timingSafeEqual(submittedBuffer, storedBuffer);
+  }
+
+  private async generateAccessToken(userId: string): Promise<string> {
+    return this.jwt.signAsync({
+      sub: userId,
+    });
+  }
+
+  private generateRefreshToken(): string {
+    return randomBytes(64).toString('base64url');
+  }
+
+  private hashRefreshToken(token: string): string {
+    return createHash('sha256').update(token).digest('hex');
   }
 
   async requestOtp(dto: RequestOtpDto) {
@@ -250,7 +276,16 @@ export class AuthService {
       throw new BadRequestException('Invalid or expired verification code.');
     }
 
-    // Consume the OTP and perform the account operation atomically.
+    // Generate refresh-token credentials.
+    const refreshToken = this.generateRefreshToken();
+    const refreshTokenHash = this.hashRefreshToken(refreshToken);
+    const tokenFamilyId = randomUUID();
+
+    const refreshTokenExpiresAt = new Date(
+      now.getTime() + this.REFRESH_TOKEN_EXPIRY_DAYS * 24 * 60 * 60 * 1000,
+    );
+
+    // Consume OTP, perform account operation, and create session atomically.
     const user = await this.prisma.$transaction(async (tx) => {
       const consumed = await tx.authOtpChallenge.updateMany({
         where: {
@@ -268,6 +303,13 @@ export class AuthService {
       if (consumed.count !== 1) {
         throw new BadRequestException('Invalid or expired verification code.');
       }
+
+      let authenticatedUser: {
+        id: string;
+        email: string;
+        displayName: string | null;
+        avatarUrl: string | null;
+      };
 
       if (purpose === 'SIGNUP') {
         // Create the account only after successful verification.
@@ -289,40 +331,179 @@ export class AuthService {
           data: { userId: newUser.id },
         });
 
-        return newUser;
+        authenticatedUser = newUser;
+      } else {
+        // LOGIN: ensure the account still exists and is active.
+        const existingUser = await tx.user.findUnique({
+          where: { email },
+          select: {
+            id: true,
+            email: true,
+            displayName: true,
+            avatarUrl: true,
+            isActive: true,
+          },
+        });
+
+        if (!existingUser || !existingUser.isActive) {
+          throw new BadRequestException(
+            'Invalid or expired verification code.',
+          );
+        }
+
+        authenticatedUser = await tx.user.update({
+          where: { id: existingUser.id },
+          data: { lastLoginAt: now },
+          select: {
+            id: true,
+            email: true,
+            displayName: true,
+            avatarUrl: true,
+          },
+        });
       }
 
-      // LOGIN: ensure the account still exists and is active.
-      const existingUser = await tx.user.findUnique({
-        where: { email },
-        select: {
-          id: true,
-          email: true,
-          displayName: true,
-          avatarUrl: true,
-          isActive: true,
+      // Store only the hash of the refresh token.
+      await tx.authSession.create({
+        data: {
+          userId: authenticatedUser.id,
+          refreshTokenHash,
+          tokenFamilyId,
+          expiresAt: refreshTokenExpiresAt,
         },
       });
 
-      if (!existingUser || !existingUser.isActive) {
-        throw new BadRequestException('Invalid or expired verification code.');
-      }
-
-      return tx.user.update({
-        where: { id: existingUser.id },
-        data: { lastLoginAt: now },
-        select: {
-          id: true,
-          email: true,
-          displayName: true,
-          avatarUrl: true,
-        },
-      });
+      return authenticatedUser;
     });
+
+    // Generate the access JWT after the transaction succeeds.
+    const accessToken = await this.generateAccessToken(user.id);
 
     return {
       message: 'Email verified successfully.',
       user,
+      tokens: {
+        accessToken,
+        refreshToken,
+        tokenType: 'Bearer',
+        expiresIn: 15 * 60,
+        refreshTokenExpiresIn: this.REFRESH_TOKEN_EXPIRY_DAYS * 24 * 60 * 60,
+      },
+    };
+  }
+
+  async refreshTokens(dto: RefreshTokenDto) {
+    const now = new Date();
+    const oldTokenHash = this.hashRefreshToken(dto.refreshToken);
+
+    // Find the session associated with the supplied refresh token.
+    const session = await this.prisma.authSession.findUnique({
+      where: {
+        refreshTokenHash: oldTokenHash,
+      },
+      select: {
+        id: true,
+        userId: true,
+        expiresAt: true,
+        revokedAt: true,
+        user: {
+          select: {
+            id: true,
+            email: true,
+            displayName: true,
+            avatarUrl: true,
+            isActive: true,
+          },
+        },
+      },
+    });
+
+    if (
+      !session ||
+      session.revokedAt ||
+      session.expiresAt <= now ||
+      !session.user.isActive
+    ) {
+      throw new UnauthorizedException('Invalid or expired refresh token.');
+    }
+
+    // Generate the replacement token pair.
+    const newRefreshToken = this.generateRefreshToken();
+    const newRefreshTokenHash = this.hashRefreshToken(newRefreshToken);
+
+    // Atomically replace the old hash.
+    // Only one concurrent request can successfully rotate this token.
+    const updated = await this.prisma.authSession.updateMany({
+      where: {
+        id: session.id,
+        refreshTokenHash: oldTokenHash,
+        revokedAt: null,
+        expiresAt: { gt: now },
+      },
+      data: {
+        refreshTokenHash: newRefreshTokenHash,
+        lastUsedAt: now,
+      },
+    });
+
+    if (updated.count !== 1) {
+      throw new UnauthorizedException('Invalid or expired refresh token.');
+    }
+
+    const accessToken = await this.generateAccessToken(session.userId);
+
+    return {
+      message: 'Tokens refreshed successfully.',
+      user: {
+        id: session.user.id,
+        email: session.user.email,
+        displayName: session.user.displayName,
+        avatarUrl: session.user.avatarUrl,
+      },
+      tokens: {
+        accessToken,
+        refreshToken: newRefreshToken,
+        tokenType: 'Bearer',
+        expiresIn: 15 * 60,
+        refreshTokenExpiresIn: Math.floor(
+          (session.expiresAt.getTime() - now.getTime()) / 1000,
+        ),
+      },
+    };
+  }
+
+  async logout(dto: RefreshTokenDto) {
+    const refreshTokenHash = this.hashRefreshToken(dto.refreshToken);
+
+    await this.prisma.authSession.updateMany({
+      where: {
+        refreshTokenHash,
+        revokedAt: null,
+      },
+      data: {
+        revokedAt: new Date(),
+      },
+    });
+
+    return {
+      message: 'Logged out successfully.',
+    };
+  }
+
+  async logoutAll(userId: string) {
+    const result = await this.prisma.authSession.updateMany({
+      where: {
+        userId,
+        revokedAt: null,
+      },
+      data: {
+        revokedAt: new Date(),
+      },
+    });
+
+    return {
+      message: 'Logged out from all devices successfully.',
+      sessionsRevoked: result.count,
     };
   }
 }
