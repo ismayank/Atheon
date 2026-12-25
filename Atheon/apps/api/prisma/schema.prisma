@@ -1,5 +1,3 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
 
 generator client {
   provider = "prisma-client"
@@ -10,48 +8,475 @@ datasource db {
   provider = "postgresql"
 }
 
-model User {
-  id        String   @id @default(uuid())
-  email     String   @unique
-  password  String
-  name      String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+// -----------------------------------------------------
+// ENUMS
+// -----------------------------------------------------
 
-  profile   UserProfile?
-  goals     FitnessGoals?
+enum UnitSystem {
+  METRIC
+  IMPERIAL
+}
+
+enum ActivityLevel {
+  SEDENTARY
+  LIGHTLY_ACTIVE
+  MODERATELY_ACTIVE
+  VERY_ACTIVE
+  EXTREMELY_ACTIVE
+}
+
+enum FitnessGoalType {
+  WEIGHT_LOSS
+  WEIGHT_GAIN
+  MUSCLE_GAIN
+  MUSCLE_MAINTENANCE
+  STRENGTH
+  ENDURANCE
+  GENERAL_FITNESS
+}
+
+enum GoalStatus {
+  ACTIVE
+  COMPLETED
+  PAUSED
+  CANCELLED
+}
+
+enum AuthProvider {
+  GOOGLE
+}
+
+enum OtpPurpose {
+  SIGNUP
+  LOGIN
+}
+
+enum MuscleGroup {
+  CHEST
+  BACK
+  SHOULDERS
+  BICEPS
+  TRICEPS
+  FOREARMS
+  ABS
+  QUADRICEPS
+  HAMSTRINGS
+  GLUTES
+  CALVES
+  FULL_BODY
+}
+
+enum ExerciseType {
+  STRENGTH
+  CARDIO
+  FLEXIBILITY
+  MOBILITY
+  BALANCE
+  OTHER
+}
+
+enum Equipment {
+  NONE
+  DUMBBELL
+  BARBELL
+  KETTLEBELL
+  RESISTANCE_BAND
+  MACHINE
+  CABLE
+  BENCH
+  PULL_UP_BAR
+  TREADMILL
+  STATIONARY_BIKE
+  OTHER
+}
+
+enum WorkoutStatus {
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum MealType {
+  BREAKFAST
+  LUNCH
+  DINNER
+  SNACK
+  OTHER
+}
+
+enum AIMessageRole {
+  USER
+  ASSISTANT
+  SYSTEM
+}
+
+// -----------------------------------------------------
+// USER AND PROFILE
+// -----------------------------------------------------
+
+model User {
+  id              String    @id @default(uuid()) @db.Uuid
+  email           String    @unique @db.VarChar(320)
+  displayName     String?   @db.VarChar(100)
+  avatarUrl       String?   @db.Text
+  emailVerifiedAt DateTime? @db.Timestamptz(6)
+  isActive        Boolean   @default(true)
+  lastLoginAt     DateTime? @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(6)
+
+  profile          UserProfile?
+  settings         UserSettings?
+  nutritionTargets NutritionTargets?
+  fitnessGoals     FitnessGoal[]
+
+  authIdentities AuthIdentity[]
+  authSessions   AuthSession[]
+  otpChallenges  AuthOtpChallenge[]
+
+  customExercises Exercise[] @relation("CustomExercises")
+
+  workoutPlans    WorkoutPlan[]
+  workoutSessions WorkoutSession[]
+  nutritionEntries NutritionEntry[]
+  bodyMetrics      BodyMetric[]
+
+  aiConversations AIConversation[]
+
+  @@map("users")
 }
 
 model UserProfile {
-  id                 String   @id @default(uuid())
-  userId             String   @unique
-  age                Int?
-  gender             String?
-  heightCm           Float?
-  weightKg           Float?
-  experience         String?
-  objective          String?
-  dietaryPreferences String[] @default([])
-  allergies          String[] @default([])
-  equipment          String[] @default([])
-  schedule           String?
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @unique @db.Uuid
+  dateOfBirth DateTime? @db.Date
+  gender    String?  @db.VarChar(50)
+  heightCm  Decimal? @db.Decimal(6, 2)
+  activityLevel ActivityLevel?
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
-  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_profiles")
 }
 
-model FitnessGoals {
-  id            String   @id @default(uuid())
-  userId        String   @unique
-  calorieTarget Int?
-  proteinTarget Int?
-  carbTarget    Int?
-  fatTarget     Int?
-  stepGoal      Int?
-  waterGoalMl   Int?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+model UserSettings {
+  id                   String     @id @default(uuid()) @db.Uuid
+  userId               String     @unique @db.Uuid
+  unitSystem           UnitSystem @default(METRIC)
+  dietaryPreferences   String[]   @default([])
+  allergies            String[]   @default([])
+  availableEquipment   Equipment[] @default([])
+  timezone             String?    @db.VarChar(100)
+  createdAt            DateTime   @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime   @updatedAt @db.Timestamptz(6)
 
-  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_settings")
+}
+
+// -----------------------------------------------------
+// AUTHENTICATION
+// -----------------------------------------------------
+
+model AuthOtpChallenge {
+  id         String     @id @default(uuid()) @db.Uuid
+  email      String     @db.VarChar(320)
+  purpose    OtpPurpose
+  codeHash   String     @db.VarChar(255)
+  attempts   Int        @default(0)
+  maxAttempts Int       @default(5)
+  expiresAt  DateTime   @db.Timestamptz(6)
+  consumedAt DateTime?  @db.Timestamptz(6)
+  userId     String?    @db.Uuid
+  createdAt  DateTime   @default(now()) @db.Timestamptz(6)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([email, purpose, createdAt])
+  @@index([expiresAt])
+  @@index([userId])
+  @@map("auth_otp_challenges")
+}
+
+model AuthIdentity {
+  id                String       @id @default(uuid()) @db.Uuid
+  userId            String       @db.Uuid
+  provider          AuthProvider
+  providerAccountId String       @db.VarChar(255)
+  providerEmail     String?      @db.VarChar(320)
+  createdAt         DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime     @updatedAt @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@unique([userId, provider])
+  @@index([userId])
+  @@map("auth_identities")
+}
+
+model AuthSession {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @db.Uuid
+  refreshTokenHash String    @unique @db.VarChar(255)
+  tokenFamilyId    String    @db.Uuid
+  expiresAt        DateTime  @db.Timestamptz(6)
+  revokedAt        DateTime? @db.Timestamptz(6)
+  lastUsedAt       DateTime? @db.Timestamptz(6)
+  userAgent        String?   @db.Text
+  ipAddress        String?   @db.VarChar(45)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([tokenFamilyId])
+  @@map("auth_sessions")
+}
+
+// -----------------------------------------------------
+// FITNESS GOALS AND NUTRITION TARGETS
+// -----------------------------------------------------
+
+model FitnessGoal {
+  id          String      @id @default(uuid()) @db.Uuid
+  userId      String      @db.Uuid
+  type        FitnessGoalType
+  title       String      @db.VarChar(150)
+  description String?     @db.Text
+  targetValue Decimal?    @db.Decimal(10, 2)
+  currentValue Decimal?   @db.Decimal(10, 2)
+  unit        String?     @db.VarChar(30)
+  startDate   DateTime?   @db.Date
+  targetDate  DateTime?   @db.Date
+  status      GoalStatus  @default(ACTIVE)
+  createdAt   DateTime    @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime    @updatedAt @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@map("fitness_goals")
+}
+
+model NutritionTargets {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @unique @db.Uuid
+  calorieTarget Int?
+  proteinTarget Decimal? @db.Decimal(7, 2)
+  carbTarget    Decimal? @db.Decimal(7, 2)
+  fatTarget     Decimal? @db.Decimal(7, 2)
+  waterTargetMl Int?
+  stepGoal      Int?
+  createdAt     DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("nutrition_targets")
+}
+
+// -----------------------------------------------------
+// EXERCISES
+// -----------------------------------------------------
+
+model Exercise {
+  id                 String       @id @default(uuid()) @db.Uuid
+  name               String       @db.VarChar(150)
+  description        String?      @db.Text
+  type               ExerciseType
+  primaryMuscleGroup MuscleGroup
+  secondaryMuscles   MuscleGroup[] @default([])
+  equipment          Equipment[]   @default([])
+  instructions       String[]      @default([])
+  isCustom           Boolean      @default(false)
+  createdById        String?      @db.Uuid
+  createdAt          DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime     @updatedAt @db.Timestamptz(6)
+
+  createdBy User? @relation("CustomExercises", fields: [createdById], references: [id], onDelete: Cascade)
+
+  planExercises    WorkoutPlanExercise[]
+  sessionExercises WorkoutSessionExercise[]
+
+  @@index([name])
+  @@index([primaryMuscleGroup])
+  @@index([createdById])
+  @@map("exercises")
+}
+
+// -----------------------------------------------------
+// WORKOUT PLANS
+// -----------------------------------------------------
+
+model WorkoutPlan {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  name        String   @db.VarChar(150)
+  description String?  @db.Text
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+
+  user      User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exercises WorkoutPlanExercise[]
+
+  @@index([userId, isActive])
+  @@map("workout_plans")
+}
+
+model WorkoutPlanExercise {
+  id             String   @id @default(uuid()) @db.Uuid
+  workoutPlanId  String   @db.Uuid
+  exerciseId     String   @db.Uuid
+  order          Int
+  targetSets     Int?
+  targetRepsMin  Int?
+  targetRepsMax  Int?
+  restSeconds    Int?
+  notes          String?  @db.Text
+
+  workoutPlan WorkoutPlan @relation(fields: [workoutPlanId], references: [id], onDelete: Cascade)
+  exercise    Exercise    @relation(fields: [exerciseId], references: [id], onDelete: Restrict)
+
+  @@unique([workoutPlanId, order])
+  @@index([exerciseId])
+  @@map("workout_plan_exercises")
+}
+
+// -----------------------------------------------------
+// WORKOUT SESSIONS AND SETS
+// -----------------------------------------------------
+
+model WorkoutSession {
+  id          String        @id @default(uuid()) @db.Uuid
+  userId      String        @db.Uuid
+  name        String?       @db.VarChar(150)
+  status      WorkoutStatus @default(IN_PROGRESS)
+  startedAt   DateTime      @default(now()) @db.Timestamptz(6)
+  completedAt DateTime?     @db.Timestamptz(6)
+  durationSeconds Int?
+  notes       String?       @db.Text
+  createdAt   DateTime      @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime      @updatedAt @db.Timestamptz(6)
+
+  user      User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exercises WorkoutSessionExercise[]
+
+  @@index([userId, startedAt])
+  @@index([userId, status])
+  @@map("workout_sessions")
+}
+
+model WorkoutSessionExercise {
+  id             String   @id @default(uuid()) @db.Uuid
+  workoutSessionId String @db.Uuid
+  exerciseId     String   @db.Uuid
+  exerciseName   String   @db.VarChar(150)
+  order          Int
+  notes          String?  @db.Text
+
+  workoutSession WorkoutSession @relation(fields: [workoutSessionId], references: [id], onDelete: Cascade)
+  exercise       Exercise       @relation(fields: [exerciseId], references: [id], onDelete: Restrict)
+  sets           WorkoutSet[]
+
+  @@unique([workoutSessionId, order])
+  @@index([exerciseId])
+  @@map("workout_session_exercises")
+}
+
+model WorkoutSet {
+  id                      String   @id @default(uuid()) @db.Uuid
+  workoutSessionExerciseId String  @db.Uuid
+  setNumber               Int
+  reps                    Int?
+  weightKg                Decimal? @db.Decimal(7, 2)
+  durationSeconds         Int?
+  distanceMeters          Decimal? @db.Decimal(10, 2)
+  isCompleted             Boolean  @default(false)
+  notes                   String?  @db.Text
+
+  workoutSessionExercise WorkoutSessionExercise @relation(fields: [workoutSessionExerciseId], references: [id], onDelete: Cascade)
+
+  @@unique([workoutSessionExerciseId, setNumber])
+  @@map("workout_sets")
+}
+
+// -----------------------------------------------------
+// NUTRITION AND BODY METRICS
+// -----------------------------------------------------
+
+model NutritionEntry {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @db.Uuid
+  name           String   @db.VarChar(200)
+  mealType       MealType
+  quantity       Decimal? @db.Decimal(8, 2)
+  quantityUnit   String?  @db.VarChar(30)
+  calories       Decimal? @db.Decimal(8, 2)
+  proteinGrams   Decimal? @db.Decimal(8, 2)
+  carbsGrams     Decimal? @db.Decimal(8, 2)
+  fatGrams       Decimal? @db.Decimal(8, 2)
+  fiberGrams     Decimal? @db.Decimal(8, 2)
+  consumedAt     DateTime @db.Timestamptz(6)
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, consumedAt])
+  @@map("nutrition_entries")
+}
+
+model BodyMetric {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @db.Uuid
+  weightKg     Decimal? @db.Decimal(6, 2)
+  bodyFatPct   Decimal? @db.Decimal(5, 2)
+  chestCm      Decimal? @db.Decimal(6, 2)
+  waistCm      Decimal? @db.Decimal(6, 2)
+  hipsCm       Decimal? @db.Decimal(6, 2)
+  recordedAt   DateTime @default(now()) @db.Timestamptz(6)
+  notes        String?  @db.Text
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, recordedAt])
+  @@map("body_metrics")
+}
+
+// -----------------------------------------------------
+// AI CONVERSATIONS
+// -----------------------------------------------------
+
+model AIConversation {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  title     String?  @db.VarChar(200)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  user     User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages AIMessage[]
+
+  @@index([userId, updatedAt])
+  @@map("ai_conversations")
+}
+
+model AIMessage {
+  id             String        @id @default(uuid()) @db.Uuid
+  conversationId String        @db.Uuid
+  role           AIMessageRole
+  content        String        @db.Text
+  metadata       Json?
+  createdAt      DateTime      @default(now()) @db.Timestamptz(6)
+
+  conversation AIConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("ai_messages")
 }
