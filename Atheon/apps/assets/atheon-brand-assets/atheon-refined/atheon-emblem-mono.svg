@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="960" viewBox="0 0 400 320" role="img" aria-label="Atheon emblem">
+
+<g stroke-linecap="round" stroke-linejoin="round">
+  <!-- A: two tapered structural strokes -->
+  <path d="M82 246 L176 55
+           C182 43 196 43 202 55
+           L296 246
+           C300 254 295 261 286 261
+           L264 261
+           L190 111
+           L116 261
+           L93 261
+           C83 261 78 255 82 246Z"
+        fill="#FFFFFF"/>
+  <!-- Barbell shaft, visually integrated with the crossbar -->
+  <path d="M34 170 H366" fill="none" stroke="#FFFFFF" stroke-width="12"/>
+  <!-- Weight plates, stepped for a recognizable barbell silhouette -->
+  <g fill="#FFFFFF">
+    <rect x="20" y="144" width="13" height="52" rx="6"/>
+    <rect x="40" y="132" width="16" height="76" rx="7"/>
+    <rect x="64" y="121" width="19" height="98" rx="8"/>
+    <rect x="317" y="121" width="19" height="98" rx="8"/>
+    <rect x="340" y="132" width="16" height="76" rx="7"/>
+    <rect x="367" y="144" width="13" height="52" rx="6"/>
+  </g>
+  <!-- Dynamic green sweep: tapered, fluid, and clearly separate from A -->
+  <path d="M67 270
+           C113 209 178 173 248 166
+           C289 162 326 168 350 180
+           C297 175 248 184 203 204
+           C151 228 108 255 67 270Z"
+        fill="#FFFFFF"/>
+  <path d="M67 270
+           C113 209 178 173 248 166
+           C289 162 326 168 350 180
+           C300 179 247 193 203 214
+           C151 239 108 262 67 270Z"
+        fill="#FFFFFF" opacity=".38"/>
+</g>
+
+</svg>

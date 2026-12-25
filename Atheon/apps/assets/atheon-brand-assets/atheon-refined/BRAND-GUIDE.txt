@@ -1,0 +1,6 @@
+ATHEON — REFINED DYNAMIC BARBELL A
+Palette: Mist #DEE5C9 | Sage #9EB47F | Performance Green #527354 | Forest #253E2F
+Typography: Inter (use Arial/Helvetica fallback in email)
+Primary direction: geometric A + integrated barbell + tapered motion sweep.
+SVG files are editable vector artwork. PNG exports are included for app/email use.
+These are refined working assets; review the wordmark font rendering and icon legibility in the actual app before release.
