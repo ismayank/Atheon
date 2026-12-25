@@ -1,4 +1,4 @@
-# FITVERSE — Product, Architecture & Development Plan
+# ATEHON — Product, Architecture & Development Plan
 
 **Project:** AI-Powered Personal Fitness & Lifestyle Companion  
 **Hackathon:** Build with Sarvam AI  
@@ -11,7 +11,7 @@
 
 ## 1.1 Vision
 
-FITVERSE is an AI-powered personal fitness application that brings together workout management, nutrition tracking, physical activity, recovery and personalized fitness coaching into one platform.
+ATEHON is an AI-powered personal fitness application that brings together workout management, nutrition tracking, physical activity, recovery and personalized fitness coaching into one platform.
 
 Instead of using separate applications to track workouts, food intake, steps, hydration and sleep, users can manage their entire fitness journey through a unified application.
 
@@ -33,7 +33,7 @@ These applications often operate independently, requiring users to manually main
 
 Additionally, most fitness applications rely heavily on manual input, making consistent tracking inconvenient.
 
-FITVERSE aims to solve this by providing:
+ATEHON aims to solve this by providing:
 
 1. A unified fitness tracking platform.
 2. AI-assisted workout and nutrition management.
@@ -262,7 +262,7 @@ Provide a centralized view of fitness progress.
 - Nutrition adherence.
 - Activity history.
 
-## Module 8: FITVERSE AI Coach
+## Module 8: ATEHON AI Coach
 
 This will be the central intelligence layer and the primary differentiator.
 
@@ -720,7 +720,7 @@ Tasks:
 - Performance testing.
 - Demo preparation.
 
-**Deliverable:** Complete hackathon-ready FITVERSE application.
+**Deliverable:** Complete hackathon-ready ATEHON application.
 
 ---
 
@@ -784,7 +784,7 @@ The complete product is ambitious. We should prioritize functionality that demon
 
 The demo should showcase one connected user journey rather than presenting unrelated features.
 
-**Scenario: A complete day with FITVERSE**
+**Scenario: A complete day with ATEHON**
 
 **Step 1 — Onboarding**
 
@@ -814,7 +814,7 @@ The application imports steps from Health Connect and updates the dashboard.
 
 **Step 6 — Daily summary**
 
-FITVERSE generates a summary of workout performance, nutrition, hydration and daily activity, along with suggestions for tomorrow.
+ATEHON generates a summary of workout performance, nutrition, hydration and daily activity, along with suggestions for tomorrow.
 
 This demonstration will showcase the integration of fitness tracking, application data, AI reasoning and Sarvam voice capabilities.
 
@@ -837,7 +837,7 @@ This demonstration will showcase the integration of fitness tracking, applicatio
 
 # 13. Final Product Positioning
 
-FITVERSE is not just another workout tracker or calorie counter.
+ATEHON is not just another workout tracker or calorie counter.
 
 It is an AI-powered personal fitness ecosystem that combines workout management, nutrition intelligence, activity monitoring and personalized coaching.
 
@@ -845,4 +845,4 @@ Its primary differentiator is the ability to interact naturally with the applica
 
 **The goal is to build an application that doesn't merely record what users do, but helps them understand their progress and make better fitness decisions.**
 
-**FITVERSE — Your fitness. Your data. Your AI coach.**
+**ATEHON — Your fitness. Your data. Your AI coach.**
