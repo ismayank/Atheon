@@ -2,5 +2,8 @@ packages:
   - "apps/*"
   - "packages/*"
 
-ignoredBuiltDependencies:
-  - "@scarf/scarf"
+allowBuilds:
+  "@prisma/engines": true
+  "@scarf/scarf": true
+  esbuild: true
+  prisma: true

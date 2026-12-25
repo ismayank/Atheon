@@ -1,0 +1,57 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  name      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  profile   UserProfile?
+  goals     FitnessGoals?
+}
+
+model UserProfile {
+  id                 String   @id @default(uuid())
+  userId             String   @unique
+  age                Int?
+  gender             String?
+  heightCm           Float?
+  weightKg           Float?
+  experience         String?
+  objective          String?
+  dietaryPreferences String[] @default([])
+  allergies          String[] @default([])
+  equipment          String[] @default([])
+  schedule           String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model FitnessGoals {
+  id            String   @id @default(uuid())
+  userId        String   @unique
+  calorieTarget Int?
+  proteinTarget Int?
+  carbTarget    Int?
+  fatTarget     Int?
+  stepGoal      Int?
+  waterGoalMl   Int?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
