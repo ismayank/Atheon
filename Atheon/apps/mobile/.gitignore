@@ -33,6 +33,9 @@ yarn-error.*
 # local env files
 .env*.local
 
+# local test credentials (do not commit)
+src/config/test-account.local.ts
+
 # typescript
 *.tsbuildinfo
 

@@ -846,3 +846,111 @@ Its primary differentiator is the ability to interact naturally with the applica
 **The goal is to build an application that doesn't merely record what users do, but helps them understand their progress and make better fitness decisions.**
 
 **ATEHON — Your fitness. Your data. Your AI coach.**
+
+---
+
+# 14. Implementation Status, Local Setup & Live API Reference
+
+> **Naming note:** The product plan above uses **ATEHON**; the monorepo directory and package scopes use **Atheon** (`@atheon/api`, `@atheon/mobile`).
+
+## 14.1 Current Monorepo Structure
+
+```text
+Atheon/
+├── apps/
+│   ├── api/                 # @atheon/api — NestJS 12 (ESM), Prisma 7, PostgreSQL (Supabase), Sarvam AI SDK
+│   │   ├── prisma/          # schema.prisma & migrations/20261225104600_init
+│   │   ├── prisma7.config.ts
+│   │   ├── ai-dev-server.mjs # Standalone AI-only dev server (no auth env keys required)
+│   │   └── src/             # auth/, profile/, ai/, prisma/
+│   └── mobile/              # @atheon/mobile — Expo SDK 58, React Native 0.88, Expo Router
+│       └── src/
+│           ├── app/         # 18 screens (5 tabs: Train, Food, Coach, Recover, Me)
+│           ├── components/  # journey-shell, pixel-ui, journey-ui, pip-mascot, app-icon
+│           ├── context/     # journey-context, rewards-context, theme-context
+│           ├── hooks/       # use-live-audio (real mic + live amplitude waveform)
+│           └── services/    # api-hooks, sarvam-ai, permissions, secure-auth, storage(.native)
+└── pnpm-workspace.yaml
+```
+
+## 14.2 Implemented vs. Pending
+
+**Implemented**
+- **Database:** Prisma 7 schema & initial Supabase migration (`20261225104600_init`) with Auth, Profile, Settings, Goals, Workouts, Nutrition, BodyMetric, and AI models.
+- **Auth & Profile (`@atheon/api`):** Email OTP signup/login (Resend), JWT access/refresh tokens, `logout` / `logout-all`, `JwtAuthGuard`, `GET` / `PUT /api/v1/profile`.
+- **Sarvam AI (`@atheon/api`):** `AiModule` + standalone `ai-dev-server.mjs` using `sarvamai`:
+  - Chat & meal parsing: `sarvam-105b-conversations`
+  - Speech-to-Text: `saaras:v4`
+- **Mobile (`@atheon/mobile`):**
+  - Pure black & white Night/Day theme, `Newsreader` + `Inter` + `Press Start 2P` fonts, original **Pip** SVG mascot, and cross-platform SVG `AppIcon` set.
+  - 5-tab shell (`Train`, `Food`, raised center `Coach`, `Recover`, `Me`), global search modal, metric strip on Home, and Quick-Add sheet.
+  - Live reactive state (XP, levels, coins, streaks with rest days, daily quests, badges), editable workout/overload/nutrition/sleep/steps/hydration screens, and bespoke pixelated live microphone waveform on Voice Food Log.
+  - `expo-secure-store` for tokens and platform-split offline storage (`expo-sqlite` on iOS/Android, `localStorage` on Web).
+  - Real microphone permission (`expo-audio` / Web `getUserMedia`) and `react-native-health-connect` / `@kingstinct/react-native-healthkit` adapters.
+
+**Pending / Mocked**
+- Backend CRUD modules for workouts, nutrition, activity, hydration, and analytics (currently seeded locally in `apps/mobile/src/data/mock-data.ts`).
+- Google OAuth callback & OS push notification scheduling.
+- Data export file download.
+
+## 14.3 Local Setup & Quick Start
+
+**Prerequisites:** Node.js `>=22.22.3` (`nvm use 22.23.1`), `corepack` / `pnpm@12.30.1`.
+
+```zsh
+# 1. Install workspace dependencies
+cd Atheon
+corepack pnpm install
+
+# 2. Database migrations (Prisma 7 uses prisma7.config.ts)
+corepack pnpm --filter @atheon/api exec prisma migrate dev --config prisma7.config.ts --name init
+
+# 3a. Run the full NestJS API (port 3000, Swagger at /api/v1/docs)
+corepack pnpm dev:api
+
+# 3b. Or run the standalone Sarvam AI dev server only (port 3000, no auth keys required)
+node apps/api/ai-dev-server.mjs
+
+# 4. Run the mobile / web app
+corepack pnpm dev:mobile
+```
+
+> **Native Health note:** Android **Health Connect** and iOS **Apple HealthKit** require a native development build (`npx expo run:android` / `npx expo run:ios` or EAS dev build). On Web and Expo Go, the app runs safely without crashing and displays `Native`.
+
+## 14.4 Environment Variables
+
+**`Atheon/apps/api/.env`** *(gitignored — never commit secrets)*
+
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | Supabase PostgreSQL connection string (port `5432`) |
+| `JWT_ACCESS_SECRET` | Secret for signing JWT access tokens |
+| `AUTH_OTP_SECRET` | HMAC secret for hashing email OTP codes |
+| `RESEND_API_KEY` | Resend API key for transactional OTP emails |
+| `AUTH_EMAIL_FROM` | Verified sender email address for OTP emails |
+| `SARVAM_API_KEY` | Sarvam AI API key (**backend-only**, never in mobile client) |
+
+**Optional (`Atheon/apps/mobile`)**
+
+| Variable | Purpose |
+| --- | --- |
+| `EXPO_PUBLIC_API_URL` | Override API base URL for physical devices (e.g. `http://<your-lan-ip>:3000/api/v1`) |
+
+## 14.5 Implemented API Endpoints (`/api/v1`)
+
+Swagger docs are served at **`http://localhost:3000/api/v1/docs`**.
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| GET | `/api/v1` | Health check (`message`, `database`) |
+| POST | `/api/v1/auth/request-otp` | Request 6-digit email OTP (`SIGNUP` / `LOGIN`) |
+| POST | `/api/v1/auth/verify-otp` | Verify OTP and issue JWT access + refresh tokens |
+| POST | `/api/v1/auth/refresh` | Rotate refresh token and issue new access token |
+| POST | `/api/v1/auth/logout` | Revoke current session |
+| POST | `/api/v1/auth/logout-all` | Revoke all sessions (Bearer JWT) |
+| GET | `/api/v1/profile` | Fetch authenticated user profile (Bearer JWT) |
+| PUT | `/api/v1/profile` | Create/update authenticated user profile (Bearer JWT) |
+| GET | `/api/v1/ai/health` | Check Sarvam AI configuration & active models |
+| POST | `/api/v1/ai/chat` | Chat with AI Coach (`sarvam-105b-conversations`) using live user context |
+| POST | `/api/v1/ai/speech-to-text` | Transcribe base64 audio (`saaras:v4`, `en-IN` / `hi-IN` / `unknown`) |
+| POST | `/api/v1/ai/parse-meal` | Parse structured Indian nutrition items from a meal transcript |

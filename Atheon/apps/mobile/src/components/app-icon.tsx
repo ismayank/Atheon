@@ -1,0 +1,148 @@
+import React from 'react';
+import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
+
+export type AppIconName =
+  | 'dumbbell'
+  | 'food'
+  | 'sparkles'
+  | 'moon'
+  | 'sun'
+  | 'person'
+  | 'search'
+  | 'mic'
+  | 'heart'
+  | 'help'
+  | 'sliders'
+  | 'target'
+  | 'gauge'
+  | 'trend'
+  | 'chart'
+  | 'wave';
+
+/**
+ * Reliable cross-platform crisp SVG icon set (renders identically on iOS, Android & Web).
+ */
+export function AppIcon({
+  name,
+  size = 20,
+  color = '#FFF8E7',
+}: {
+  name: AppIconName;
+  size?: number;
+  color?: string;
+}) {
+  const stroke = 2;
+  const props = {
+    stroke: color,
+    strokeWidth: stroke,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+    fill: 'none',
+  };
+
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      {name === 'dumbbell' && (
+        <>
+          <Path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11" {...props} />
+        </>
+      )}
+      {name === 'food' && (
+        <>
+          <Path d="M7 3v7a2.5 2.5 0 0 0 5 0V3M9.5 10v11" {...props} />
+          <Path d="M17 3c-1.5 2-2 4.5-2 7v11M17 3v18" {...props} />
+        </>
+      )}
+      {name === 'sparkles' && (
+        <>
+          <Path
+            d="M12 3l1.9 5.3L19 10.2l-5.1 1.9L12 17.5l-1.9-5.4L5 10.2l5.1-1.9L12 3z"
+            {...props}
+          />
+          <Path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z" {...props} />
+        </>
+      )}
+      {name === 'moon' && (
+        <Path d="M20 14.5A8 8 0 1 1 9.5 4a6.2 6.2 0 0 0 10.5 10.5z" {...props} />
+      )}
+      {name === 'sun' && (
+        <>
+          <Circle cx="12" cy="12" r="4.2" {...props} />
+          <Path d="M12 2.5v2.2M12 19.3v2.2M4.7 4.7l1.6 1.6M17.7 17.7l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.7 19.3l1.6-1.6M17.7 6.3l1.6-1.6" {...props} />
+        </>
+      )}
+      {name === 'person' && (
+        <>
+          <Circle cx="12" cy="8.2" r="3.8" {...props} />
+          <Path d="M5 20a7 7 0 0 1 14 0" {...props} />
+        </>
+      )}
+      {name === 'search' && (
+        <>
+          <Circle cx="11" cy="11" r="6.5" {...props} />
+          <Line x1="16" y1="16" x2="20.5" y2="20.5" {...props} />
+        </>
+      )}
+      {name === 'mic' && (
+        <>
+          <Rect x="9" y="3.5" width="6" height="10.5" rx="3" {...props} />
+          <Path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6" {...props} />
+        </>
+      )}
+      {name === 'heart' && (
+        <Path d="M20 12h-3.5l-2 5.5-4-11-2 5.5H4" {...props} />
+      )}
+      {name === 'help' && (
+        <>
+          <Circle cx="12" cy="12" r="9" {...props} />
+          <Path d="M9.5 9.2a2.5 2.5 0 1 1 3.7 2.2c-.8.4-1.2 1-1.2 1.9" {...props} />
+          <Circle cx="12" cy="17" r="0.7" fill={color} />
+        </>
+      )}
+      {name === 'sliders' && (
+        <>
+          <Path d="M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M20 17h0" {...props} />
+          <Circle cx="16" cy="7" r="2" {...props} />
+          <Circle cx="10" cy="12" r="2" {...props} />
+          <Circle cx="18" cy="17" r="2" {...props} />
+        </>
+      )}
+      {name === 'target' && (
+        <>
+          <Circle cx="12" cy="12" r="8.5" {...props} />
+          <Circle cx="12" cy="12" r="4.5" {...props} />
+          <Circle cx="12" cy="12" r="1.2" fill={color} />
+        </>
+      )}
+      {name === 'gauge' && (
+        <>
+          <Path d="M4.5 16.5a8.5 8.5 0 1 1 15 0" {...props} />
+          <Path d="M12 13l4-4" {...props} />
+          <Circle cx="12" cy="13" r="1.4" fill={color} />
+        </>
+      )}
+      {name === 'trend' && (
+        <>
+          <Path d="M3.5 17l5.5-5.5 4 4L20.5 8" {...props} />
+          <Path d="M15.5 8h5v5" {...props} />
+        </>
+      )}
+      {name === 'chart' && (
+        <>
+          <Line x1="5" y1="20" x2="5" y2="12" {...props} />
+          <Line x1="12" y1="20" x2="12" y2="6" {...props} />
+          <Line x1="19" y1="20" x2="19" y2="10" {...props} />
+        </>
+      )}
+      {name === 'wave' && (
+        <>
+          <Line x1="4" y1="10" x2="4" y2="14" {...props} />
+          <Line x1="8" y1="6" x2="8" y2="18" {...props} />
+          <Line x1="12" y1="3.5" x2="12" y2="20.5" {...props} />
+          <Line x1="16" y1="7" x2="16" y2="17" {...props} />
+          <Line x1="20" y1="10.5" x2="20" y2="13.5" {...props} />
+        </>
+      )}
+    </Svg>
+  );
+}
