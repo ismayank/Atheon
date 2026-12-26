@@ -11,10 +11,8 @@ function idleLevels(count = BAR_COUNT) {
 
 /**
  * Cross-platform live microphone capture + real-time amplitude waveform hook.
- * - On Web: uses MediaStream + Web Audio API AnalyserNode for REAL live audio waves
- *   and MediaRecorder to capture the audio blob URL for Sarvam Saaras STT.
- * - On Native: requests mic permission via expo-audio and drives live animated waves
- *   while recording (never crashes on web or Expo Go).
+ * - On Web: MediaStream + Web Audio API AnalyserNode for real frequency waves + MediaRecorder blob URI.
+ * - On Native (iOS / Android): expo-audio AudioRecorder recording real .m4a audio + metering-driven waves.
  */
 export function useLiveAudio(barCount = BAR_COUNT) {
   const [isRecording, setIsRecording] = useState(false);
@@ -28,6 +26,11 @@ export function useLiveAudio(barCount = BAR_COUNT) {
   const streamRef = useRef<MediaStream | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
+  const nativeRecorderRef = useRef<{
+    stop: () => Promise<void>;
+    uri: string | null;
+    getStatus: () => { metering?: number };
+  } | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const nativeWaveRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -72,7 +75,6 @@ export function useLiveAudio(barCount = BAR_COUNT) {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         streamRef.current = stream;
 
-        // Web Audio AnalyserNode for REAL frequency/amplitude waveform bars
         const AudioCtx =
           window.AudioContext ||
           (window as unknown as { webkitAudioContext: typeof AudioContext })
@@ -99,7 +101,6 @@ export function useLiveAudio(barCount = BAR_COUNT) {
         };
         rafRef.current = requestAnimationFrame(tick);
 
-        // MediaRecorder for actual audio blob to send to Sarvam Saaras STT
         chunksRef.current = [];
         if (typeof MediaRecorder !== 'undefined') {
           const recorder = new MediaRecorder(stream);
@@ -121,29 +122,58 @@ export function useLiveAudio(barCount = BAR_COUNT) {
       }
     }
 
-    // Native (iOS / Android) via expo-audio permission check + reactive wave animation
+    // Native (iOS / Android) real audio recording via expo-audio
     try {
-      const { requestRecordingPermissionsAsync } = await import('expo-audio');
-      const perm = await requestRecordingPermissionsAsync();
+      const expoAudio = await import('expo-audio');
+      const perm = await expoAudio.requestRecordingPermissionsAsync();
       if (!perm.granted) {
         setError('Microphone permission denied.');
         return false;
       }
 
+      await expoAudio.setAudioModeAsync({
+        allowsRecording: true,
+        playsInSilentMode: true,
+      });
+
+      const recorder = new expoAudio.AudioModule.AudioRecorder({
+        ...expoAudio.RecordingPresets.HIGH_QUALITY,
+        isMeteringEnabled: true,
+      });
+      await recorder.prepareToRecordAsync();
+      recorder.record();
+      nativeRecorderRef.current = recorder;
+
       setIsRecording(true);
       timerRef.current = setInterval(() => {
         setDurationSec((s) => s + 1);
       }, 1000);
+
       nativeWaveRef.current = setInterval(() => {
-        setLevels(
-          Array.from({ length: barCount }, () =>
-            Math.round(18 + Math.random() * 82),
-          ),
-        );
-      }, 120);
+        let energy = 22;
+        try {
+          const status = recorder.getStatus();
+          if (typeof status.metering === 'number') {
+            // Map dB (-60..0) -> 12..100
+            const normalized = Math.max(0, Math.min(1, (status.metering + 60) / 60));
+            energy = Math.round(14 + normalized * 86);
+          }
+        } catch {
+          energy = 28;
+        }
+        setLevels((prev) => [
+          ...prev.slice(1),
+          Math.max(12, Math.min(100, Math.round(energy * (0.75 + Math.random() * 0.4)))),
+        ]);
+      }, 100);
+
       return true;
-    } catch {
-      setError('Could not start microphone on this device.');
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? `Could not start recording: ${err.message}`
+          : 'Could not start microphone on this device.',
+      );
       return false;
     }
   }, [barCount]);
@@ -166,6 +196,14 @@ export function useLiveAudio(barCount = BAR_COUNT) {
         rec.stop();
       });
       recorderRef.current = null;
+    } else if (nativeRecorderRef.current) {
+      try {
+        await nativeRecorderRef.current.stop();
+        capturedUri = nativeRecorderRef.current.uri;
+      } catch {
+        capturedUri = null;
+      }
+      nativeRecorderRef.current = null;
     }
 
     cleanup();

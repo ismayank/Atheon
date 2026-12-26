@@ -31,11 +31,24 @@ export type ParsedMealItem = {
   f: number;
 };
 
+function inferMimeType(uri: string, blobType: string): string {
+  const cleanBlob = (blobType || '').split(';')[0].trim().toLowerCase();
+  if (cleanBlob.startsWith('audio/')) return cleanBlob;
+
+  const lower = uri.toLowerCase();
+  if (lower.includes('.m4a') || lower.includes('.mp4') || lower.includes('.aac')) return 'audio/mp4';
+  if (lower.includes('.wav')) return 'audio/wav';
+  if (lower.includes('.mp3')) return 'audio/mpeg';
+  if (lower.includes('.ogg')) return 'audio/ogg';
+  if (lower.includes('.webm')) return 'audio/webm';
+  return 'audio/mp4';
+}
+
 async function blobUriToBase64(uri: string): Promise<{ base64: string; mimeType: string } | null> {
   try {
     const res = await fetch(uri);
     const blob = await res.blob();
-    const mimeType = blob.type || 'audio/webm';
+    const mimeType = inferMimeType(uri, blob.type);
     const base64 = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.onloadend = () => resolve(String(reader.result ?? ''));
@@ -56,39 +69,54 @@ export const sarvamAi = {
   async transcribeAudio(
     audioUri: string | null,
     language: 'en-IN' | 'hi-IN' = 'en-IN',
-  ): Promise<{ transcript: string; provider: 'sarvam-backend' | 'mock' }> {
-    if (audioUri) {
-      const encoded = await blobUriToBase64(audioUri);
-      if (encoded?.base64) {
-        try {
-          const res = await fetch(`${API_BASE_URL}/ai/speech-to-text`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              audioBase64: encoded.base64,
-              mimeType: encoded.mimeType,
-              language,
-            }),
-          });
-          if (res.ok) {
-            const data = (await res.json()) as { transcript?: string };
-            if (data.transcript && data.transcript.trim().length > 0) {
-              return { transcript: data.transcript.trim(), provider: 'sarvam-backend' };
-            }
-          }
-        } catch {
-          // Fall through to local fallback
-        }
-      }
+  ): Promise<{ transcript: string; provider: 'sarvam-backend' | 'error'; error?: string }> {
+    if (!audioUri) {
+      return {
+        transcript: '',
+        provider: 'error',
+        error: 'No audio captured. Please check microphone access and try again.',
+      };
     }
 
-    return {
-      transcript:
-        language === 'hi-IN'
-          ? 'मैंने आज दो रोटी, एक कटोरी दाल और 150 ग्राम पनीर खाया।'
-          : 'I had two rotis, one bowl of dal and 150 grams of paneer.',
-      provider: 'mock',
-    };
+    const encoded = await blobUriToBase64(audioUri);
+    if (!encoded?.base64) {
+      return {
+        transcript: '',
+        provider: 'error',
+        error: 'Could not read recorded audio file.',
+      };
+    }
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/ai/speech-to-text`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          audioBase64: encoded.base64,
+          mimeType: encoded.mimeType,
+          language,
+        }),
+      });
+      if (!res.ok) {
+        const errBody = await res.text();
+        return {
+          transcript: '',
+          provider: 'error',
+          error: `STT failed (${res.status}): ${errBody}`,
+        };
+      }
+      const data = (await res.json()) as { transcript?: string };
+      return {
+        transcript: (data.transcript ?? '').trim(),
+        provider: 'sarvam-backend',
+      };
+    } catch {
+      return {
+        transcript: '',
+        provider: 'error',
+        error: `Cannot reach Sarvam AI server at ${API_BASE_URL}.`,
+      };
+    }
   },
 
   async parseMeal(transcript: string): Promise<{

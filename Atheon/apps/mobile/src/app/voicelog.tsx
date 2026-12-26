@@ -99,6 +99,18 @@ export default function VoiceFoodLogScreen() {
       setProcessing(true);
       const uri = await stopRecording();
       const res = await sarvamAi.transcribeAudio(uri, lang);
+      if (res.provider === 'error') {
+        setTranscript(res.error ?? 'Could not transcribe audio.');
+        setProviderLabel('Saaras · error');
+        setProcessing(false);
+        return;
+      }
+      if (!res.transcript) {
+        setTranscript('No speech detected. Tap Start Listening and speak clearly.');
+        setProviderLabel('Saaras · empty');
+        setProcessing(false);
+        return;
+      }
       setTranscript(res.transcript);
       const parsed = await sarvamAi.parseMeal(res.transcript);
       if (parsed.items.length > 0) {
@@ -115,10 +127,8 @@ export default function VoiceFoodLogScreen() {
             source: 'voice',
           })),
         );
-      } else {
-        setParsedItems(SAMPLE_VOICE_PARSE.map((i) => ({ ...i, id: `v-${Date.now()}-${i.name}` })));
       }
-      setProviderLabel(res.provider === 'sarvam-backend' ? 'Saaras · live' : 'Saaras · demo parse');
+      setProviderLabel('Saaras · live');
       setLogged(false);
       setProcessing(false);
     } else {

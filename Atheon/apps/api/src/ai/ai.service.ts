@@ -97,14 +97,42 @@ export class AiService {
       ? audioBase64.split(',')[1] ?? ''
       : audioBase64;
     const buffer = Buffer.from(cleanBase64, 'base64');
-    const ext = mimeType.includes('mp4') || mimeType.includes('m4a')
-      ? 'm4a'
-      : mimeType.includes('wav')
-        ? 'wav'
-        : mimeType.includes('ogg')
-          ? 'ogg'
-          : 'webm';
-    const file = new File([buffer], `recording.${ext}`, { type: mimeType });
+
+    let ext = 'webm';
+    let cleanMime = mimeType.split(';')[0].trim().toLowerCase();
+    if (buffer.length >= 12 && buffer.subarray(4, 8).toString('ascii') === 'ftyp') {
+      ext = 'm4a';
+      cleanMime = 'audio/mp4';
+    } else if (buffer.length >= 4 && buffer.subarray(0, 4).toString('ascii') === 'RIFF') {
+      ext = 'wav';
+      cleanMime = 'audio/wav';
+    } else if (buffer.length >= 4 && buffer.subarray(0, 4).toString('ascii') === 'OggS') {
+      ext = 'ogg';
+      cleanMime = 'audio/ogg';
+    } else if (
+      buffer.length >= 4 &&
+      buffer[0] === 0x1a &&
+      buffer[1] === 0x45 &&
+      buffer[2] === 0xdf &&
+      buffer[3] === 0xa3
+    ) {
+      ext = 'webm';
+      cleanMime = 'audio/webm';
+    } else if (cleanMime.includes('mp4') || cleanMime.includes('m4a') || cleanMime.includes('aac')) {
+      ext = 'm4a';
+      cleanMime = 'audio/mp4';
+    } else if (cleanMime.includes('wav')) {
+      ext = 'wav';
+      cleanMime = 'audio/wav';
+    } else if (cleanMime.includes('ogg')) {
+      ext = 'ogg';
+      cleanMime = 'audio/ogg';
+    } else {
+      ext = 'webm';
+      cleanMime = 'audio/webm';
+    }
+
+    const file = new File([buffer], `recording.${ext}`, { type: cleanMime });
 
     const res = await client.speechToText.transcribe({
       file,
