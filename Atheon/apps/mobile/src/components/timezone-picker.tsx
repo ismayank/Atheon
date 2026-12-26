@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTheme } from '@/context/theme-context';
+import { Radii } from '@/constants/journey-theme';
 
 const commonZones = [
   'UTC', 'Asia/Kolkata', 'Asia/Dubai', 'Asia/Kathmandu', 'Asia/Singapore', 'Asia/Tokyo',
@@ -58,7 +59,7 @@ export function TimezonePicker({ value, onChange }: { value: string | null; onCh
 }
 
 const styles = StyleSheet.create({
-  field: { borderWidth: 1, borderRadius: 10, padding: 12 },
+  field: { borderWidth: 1, borderRadius: Radii.sm, padding: 12 },
   search: { padding: 8, fontSize: 16 },
   option: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
 });

@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View, ViewStyle } from 'react-native';
 
-import { FocusPressable, ProgressFill } from '@/components/journey-motion';
+import { FocusPressable, PixelCorners, ProgressFill } from '@/components/journey-motion';
 import { GameButton } from '@/components/pixel-ui';
 import { PixelFonts, Radii, Space } from '@/constants/journey-theme';
 import { useTheme } from '@/context/theme-context';
@@ -28,6 +28,7 @@ export function ScreenSub({ children, center = false }: { children: React.ReactN
   return (
     <Text style={[styles.sub, { color: palette.muted }, center && { textAlign: 'center' }]}>
       {children}
+      <PixelCorners outside={palette.canvas} edge={palette.border} />
     </Text>
   );
 }
@@ -365,8 +366,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   topText: {
-    fontSize: 12,
-    fontFamily: PixelFonts.bodyBold,
+    flexShrink: 1,
+    fontSize: 9,
+    lineHeight: 16,
+    fontFamily: PixelFonts.pixel,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
@@ -381,8 +384,9 @@ const styles = StyleSheet.create({
     fontFamily: PixelFonts.body,
   },
   label: {
-    fontSize: 12,
-    fontFamily: PixelFonts.bodyBold,
+    fontSize: 10,
+    lineHeight: 17,
+    fontFamily: PixelFonts.pixel,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
@@ -427,7 +431,7 @@ const styles = StyleSheet.create({
   },
   barTrack: {
     height: 8,
-    borderRadius: Radii.pill,
+    borderRadius: 0,
     borderWidth: 1.5,
     overflow: 'hidden',
   },
@@ -511,7 +515,7 @@ const styles = StyleSheet.create({
   stepBtn: {
     width: 48,
     height: 48,
-    borderRadius: 24,
+    borderRadius: Radii.md,
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
@@ -547,7 +551,7 @@ const styles = StyleSheet.create({
   },
   vbarFill: {
     width: '100%',
-    borderRadius: 8,
+    borderRadius: 0,
   },
   vbarLabel: {
     fontSize: 12,

@@ -17,7 +17,7 @@
     "android": {
       "package": "com.atheon.mobile",
       "adaptiveIcon": {
-        "backgroundColor": "#253E2F",
+        "backgroundColor": "#242424",
         "foregroundImage": "./assets/brand/adaptive-foreground.png",
         "monochromeImage": "./assets/brand/adaptive-monochrome.png"
       },
@@ -41,7 +41,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#253E2F",
+          "backgroundColor": "#242424",
           "image": "./assets/brand/splash.png",
           "imageWidth": 192
         }

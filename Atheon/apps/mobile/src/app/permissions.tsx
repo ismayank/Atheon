@@ -313,7 +313,7 @@ const createStyles = (palette: PixelPalette) => StyleSheet.create({
   permIcon: {
     width: 38,
     height: 38,
-    borderRadius: 12,
+    borderRadius: JourneyRadii.m,
     alignItems: 'center',
     justifyContent: 'center',
   },

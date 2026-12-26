@@ -9,6 +9,7 @@ import { GameButton } from '@/components/pixel-ui';
 import { useAccount } from '@/context/account-context';
 import { useTheme } from '@/context/theme-context';
 import { authApi } from '@/services/api-hooks';
+import { Radii } from '@/constants/journey-theme';
 
 export default function VerifyCodeScreen() {
   const { palette } = useTheme();
@@ -76,6 +77,6 @@ export default function VerifyCodeScreen() {
 
 const styles = StyleSheet.create({
   digits: { flexDirection: 'row', gap: 6, marginVertical: 12 },
-  cell: { flex: 1, height: 54, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderRadius: 10 },
+  cell: { flex: 1, height: 54, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderRadius: Radii.sm },
   digit: { fontSize: 24, fontWeight: '600' },
 });

@@ -34,8 +34,8 @@ export function GameButton({
 }) {
   const { palette, hapticsEnabled, reduceMotion } = useTheme();
   const [pressed, setPressed] = useState(false);
-  const scale = useMotionValue(pressed && !disabled && !reduceMotion ? 0.985 : 1, 100);
-  const bg = disabled ? palette.disabledSurface : tone === 'neutral' ? palette.card : palette[tone];
+  const travel = useMotionValue(pressed && !disabled && !reduceMotion ? 2 : 0, 80);
+  const bg = disabled ? palette.disabledSurface : tone === 'neutral' ? palette.card : palette.primary;
   const textColor = disabled ? palette.disabledText : tone === 'neutral' ? palette.text : palette.onAccent;
 
   const handlePress = () => {
@@ -57,6 +57,7 @@ export function GameButton({
       accessibilityLabel={accessibilityLabel ?? label}
       style={[
         styles.btnOuter,
+        { backgroundColor: disabled ? palette.disabledSurface : palette.borderStrong },
         style,
       ]}>
       <Animated.View
@@ -65,7 +66,7 @@ export function GameButton({
           {
             backgroundColor: bg,
             borderColor: pressed && !disabled ? textColor : tone === 'neutral' || disabled ? palette.borderStrong : bg,
-            transform: [{ scale }],
+            transform: [{ translateY: travel }],
           },
         ]}>
         <Text style={[styles.btnText, { color: textColor }]}>{label}</Text>
@@ -320,12 +321,15 @@ export function ErrorState({
   return (
     <View
       style={[
-        styles.stateBox,
-        { backgroundColor: palette.berrySoft, borderColor: palette.berry },
+        styles.errorBlock,
+        { backgroundColor: palette.card, borderLeftColor: palette.subtle },
       ]}>
-      <Text style={[styles.stateTitle, { color: palette.berry }]}>Something went wrong</Text>
-      <Text style={[styles.stateBody, { color: palette.text }]}>{message}</Text>
-      {onRetry ? <GameButton label="Try again" onPress={onRetry} tone="berry" /> : null}
+      <Text accessibilityRole="alert" style={[styles.errorTitle, { color: palette.text }]}>Something went wrong</Text>
+      <Text style={{ color: palette.muted, fontFamily: PixelFonts.body, lineHeight: 20 }}>{message}</Text>
+      {onRetry ? <FocusPressable accessibilityRole="button" onPress={onRetry}
+        style={({ pressed }) => [{ minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center' }, pressed && styles.pressed]}>
+        <Text style={{ color: palette.text, fontFamily: PixelFonts.bodyBold, textDecorationLine: 'underline' }}>Try again</Text>
+      </FocusPressable> : null}
     </View>
   );
 }
@@ -386,10 +390,14 @@ export function Toast({
       pointerEvents="none"
       style={[
         styles.toast,
-        { backgroundColor: palette.card, borderColor: palette.grass, opacity: reduceMotion ? 1 : opacity },
+        { backgroundColor: palette.card, borderColor: palette.grass, opacity: reduceMotion ? 1 : opacity,
+          transform: [{ translateY: reduceMotion ? 0 : opacity.interpolate({ inputRange: [0, 1], outputRange: [-6, 0] }) }] },
       ]}
       accessibilityLiveRegion="polite">
-      <Text style={[styles.toastText, { color: palette.text }]}>{message}</Text>
+      {message.startsWith('✓ ') ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Text style={{ color: palette.onPrimary, backgroundColor: palette.signature, paddingHorizontal: 4 }}>✓</Text>
+        <Text style={[styles.toastText, { color: palette.text }]}>{message.slice(2)}</Text>
+      </View> : <Text style={[styles.toastText, { color: palette.text }]}>{message}</Text>}
     </Animated.View>
   );
 }
@@ -397,10 +405,11 @@ export function Toast({
 const styles = StyleSheet.create({
   btnOuter: {
     borderRadius: Radii.md,
+    paddingBottom: 2,
     width: '100%',
   },
   btnFace: {
-    minHeight: 48,
+    minHeight: 46,
     borderRadius: Radii.md,
     borderWidth: 2,
     paddingHorizontal: Space.md,
@@ -464,7 +473,7 @@ const styles = StyleSheet.create({
   },
   xpTrack: {
     height: 12,
-    borderRadius: Radii.pill,
+    borderRadius: 0,
     borderWidth: 2,
     overflow: 'hidden',
   },
@@ -530,6 +539,8 @@ const styles = StyleSheet.create({
     fontFamily: PixelFonts.displayBold,
     textAlign: 'center',
   },
+  errorBlock: { borderLeftWidth: 2, paddingHorizontal: Space.md, paddingTop: Space.md, paddingBottom: Space.sm, gap: 4 },
+  errorTitle: { fontSize: 16, fontFamily: PixelFonts.displayBold },
   stateBody: {
     fontSize: 13.5,
     fontFamily: PixelFonts.body,

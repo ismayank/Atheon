@@ -5,6 +5,7 @@ import { LoadingScreen } from '@/components/loading-screen';
 import { GoogleCredential } from '@/components/google-credential';
 import { JourneyShell } from '@/components/journey-shell';
 import { BrandMark } from '@/components/brand-mark';
+import { Radii } from '@/constants/journey-theme';
 import { GameButton } from '@/components/pixel-ui';
 import { ScreenTitle, ScreenSub } from '@/components/journey-ui';
 import { useAccount } from '@/context/account-context';
@@ -104,5 +105,5 @@ export default function SignInScreen() {
   );
 }
 const styles = StyleSheet.create({
-  input: { borderWidth: 2, borderRadius: 12, padding: 12, fontSize: 16 },
+  input: { borderWidth: 2, borderRadius: Radii.md, padding: 12, fontSize: 16 },
 });

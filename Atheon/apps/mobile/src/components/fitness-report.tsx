@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useTheme } from '@/context/theme-context';
 import { BrandColors, PixelFonts, Radii, Space } from '@/constants/journey-theme';
 import { useApiResource } from '@/hooks/use-api-resource';
 import { GameButton } from './pixel-ui';
@@ -21,6 +22,7 @@ function measurement(n: number | null, unit = '') {
 
 export function FitnessReport({ weekly = false, goal }: { weekly?: boolean; goal?: string }) {
   const router = useRouter();
+  const { palette } = useTheme();
   const { result, retry } = useApiResource<Report>(weekly ? '/analytics/weekly' : '/dashboard');
   if ('loading' in result) return <View accessibilityLabel="Loading your fitness report"><Skeleton height={180} /><ScreenSub>Loading your records...</ScreenSub></View>;
   if ('error' in result) return <ErrorState message={result.error} onRetry={retry} />;
@@ -29,7 +31,7 @@ export function FitnessReport({ weekly = false, goal }: { weekly?: boolean; goal
   const target = (value?: number | null, unit = '') => value == null ? '' : ` / ${measurement(value, unit)}`;
   const empty = !(data.workouts.completed || data.nutrition.entries || data.hydration.entries || data.activity.recordedDays || data.recovery.recordedDays);
   return <View style={{ gap: 10 }}>
-    <View style={reportStyles.hero}>
+    <View style={[reportStyles.hero, { backgroundColor: palette.mode === 'night' ? palette.card : BrandColors.graphite }]}>
       <Text style={reportStyles.kicker}>{weekly ? 'WEEKLY REVIEW' : 'TRAINING JOURNAL'}{goal ? `   /   ${goal.toUpperCase()}` : ''}</Text>
       <Text accessibilityRole="header" style={reportStyles.title}>{weekly ? 'Your week' : 'Your day'}</Text>
       <Text style={reportStyles.meta}>{weekly ? `${data.startDate} to ` : ''}{data.endDate} · {data.timezone}</Text>
@@ -59,11 +61,11 @@ export function FitnessReport({ weekly = false, goal }: { weekly?: boolean; goal
 }
 
 const reportStyles = StyleSheet.create({
-  hero: { backgroundColor: BrandColors.forest, borderRadius: Radii.card, padding: Space.lg, gap: 6 },
-  kicker: { color: BrandColors.mist, fontFamily: PixelFonts.bodyBold, fontSize: 12, letterSpacing: 1.2 },
+  hero: { borderRadius: Radii.card, padding: Space.lg, gap: 6 },
+  kicker: { color: BrandColors.paper, fontFamily: PixelFonts.pixel, fontSize: 9, lineHeight: 16 },
   title: { color: '#FFFFFF', fontFamily: PixelFonts.displayBold, fontSize: 38 },
-  meta: { color: BrandColors.mist, fontFamily: PixelFonts.body, fontSize: 14 },
-  stats: { marginTop: Space.md, paddingTop: Space.md, borderTopColor: BrandColors.performance, borderTopWidth: 1, flexDirection: 'row', flexWrap: 'wrap', gap: Space.md },
+  meta: { color: BrandColors.paper, fontFamily: PixelFonts.body, fontSize: 14 },
+  stats: { marginTop: Space.md, paddingTop: Space.md, borderTopColor: BrandColors.rule, borderTopWidth: 1, flexDirection: 'row', flexWrap: 'wrap', gap: Space.md },
   stat: { flexGrow: 1, flexBasis: 110, gap: 3 },
-  value: { color: '#FFFFFF', fontFamily: PixelFonts.bodyBold, fontSize: 26, fontVariant: ['tabular-nums'] },
+  value: { color: '#FFFFFF', fontFamily: PixelFonts.pixel, fontSize: 18, lineHeight: 28 },
 });

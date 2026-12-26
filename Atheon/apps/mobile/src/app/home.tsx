@@ -95,13 +95,13 @@ export default function QuestHomeScreen() {
               styles.badgePill,
               {
                 backgroundColor: b.unlocked ? palette.coinSoft : palette.cardSoft,
-                borderColor: b.unlocked ? palette.coin : palette.border,
+                borderColor: b.unlocked ? palette.reward : palette.border,
               },
             ]}>
             <Text
               style={[
                 styles.badgeText,
-                { color: b.unlocked ? palette.coin : palette.subtle },
+                { color: b.unlocked ? palette.reward : palette.subtle },
               ]}>
               {b.label}
             </Text>

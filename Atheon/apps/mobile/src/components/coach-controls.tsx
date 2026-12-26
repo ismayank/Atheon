@@ -61,8 +61,8 @@ export function MicControls({ audio, language, changeLanguage, onPress, busy, or
   const label = audio.recording ? `Stop & transcribe (${audio.seconds}s)` : 'Record voice';
   return <View style={orb ? styles.micPanel : styles.row}>
     {orb ? <FocusPressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: busy }} disabled={busy} onPress={onPress}
-      style={[styles.orb, { borderColor: audio.recording ? palette.berry : palette.grass, backgroundColor: palette.cardSoft }]}>
-      <View style={[styles.level, { backgroundColor: audio.recording ? palette.berry : palette.grass,
+      style={[styles.orb, { borderColor: audio.recording ? palette.signature : palette.grass, backgroundColor: palette.cardSoft }]}>
+      <View style={[styles.level, { backgroundColor: audio.recording ? palette.signature : palette.grass,
         transform: [{ scale: reduceMotion ? 1 : 0.5 + 0.5 * audio.level }] }]} />
       <Text style={{ color: palette.text, textAlign: 'center' }}>{label}</Text>
     </FocusPressable> : <Action label={label} onPress={onPress} disabled={busy} />}

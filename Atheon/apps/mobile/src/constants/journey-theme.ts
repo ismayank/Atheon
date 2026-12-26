@@ -1,7 +1,7 @@
 export type ThemeMode = 'night' | 'day';
 
 export const BrandColors = {
-  mist: '#DEE5C9', sage: '#9EB47F', performance: '#527354', forest: '#253E2F',
+  paper: '#F4F3EF', graphite: '#242424', rule: '#757575',
 } as const;
 
 type PaletteBase = {
@@ -36,9 +36,10 @@ type PaletteBase = {
 function withSemantics(base: PaletteBase) {
   return {
     ...base,
-    primary: base.grass, success: base.grass, error: base.berry,
-    reward: base.coin, hydration: base.sky, recovery: base.dusk,
-    focus: base.sky, onPrimary: base.onAccent,
+    primary: base.text, success: base.grass, error: base.berry,
+    signature: base.mode === 'day' ? '#795B36' : '#D0AF81',
+    reward: base.mode === 'day' ? '#795B36' : '#D0AF81', hydration: base.sky, recovery: base.dusk,
+    focus: base.text, onPrimary: base.onAccent,
     disabledSurface: base.cardSoft, disabledText: base.subtle,
   };
 }
@@ -47,60 +48,28 @@ export type PixelPalette = ReturnType<typeof withSemantics>;
 
 export const NIGHT_PALETTE = withSemantics({
   mode: 'night',
-  canvas: '#101C16',
-  card: '#192A20',
-  cardSoft: BrandColors.forest,
-  border: '#3A5140',
-  borderStrong: '#83967C',
-  text: '#F2F5E9',
-  muted: '#CAD4BC',
-  subtle: '#ABBBA2',
-  grass: BrandColors.sage,
-  grassDark: BrandColors.performance,
-  grassSoft: BrandColors.forest,
-  berry: '#FDA8A8',
-  berryDark: '#975B61',
-  berrySoft: '#38292C',
-  coin: '#E6C079',
-  coinDark: '#8D703C',
-  coinSoft: '#352F22',
-  sky: '#9CCEDD',
-  skyDark: '#517789',
-  skySoft: '#20343B',
-  dusk: '#C7B6E3',
-  duskDark: '#827194',
-  duskSoft: '#302D3B',
-  onAccent: '#142219',
-  scrim: 'rgba(8, 17, 11, 0.78)',
+  canvas: '#000000', card: '#161616', cardSoft: '#1C1C1C',
+  border: '#333333', borderStrong: '#828282',
+  text: BrandColors.paper, muted: '#CECECE', subtle: '#ABABAB',
+  grass: '#E5E5E5', grassDark: '#777777', grassSoft: '#161616',
+  berry: '#EEEEEE', berryDark: '#777777', berrySoft: '#161616',
+  coin: '#C9C9C9', coinDark: '#777777', coinSoft: '#161616',
+  sky: '#AEAEAE', skyDark: '#666666', skySoft: '#161616',
+  dusk: '#CBCBCB', duskDark: '#777777', duskSoft: '#161616',
+  onAccent: '#161616', scrim: 'rgba(0, 0, 0, 0.78)',
 });
 
 export const DAY_PALETTE = withSemantics({
   mode: 'day',
-  canvas: '#F3F5EB',
-  card: '#FDFEF9',
-  cardSoft: BrandColors.mist,
-  border: '#CCD5BE',
-  borderStrong: '#72816A',
-  text: BrandColors.forest,
-  muted: '#445543',
-  subtle: '#54644F',
-  grass: '#425F44',
-  grassDark: BrandColors.forest,
-  grassSoft: BrandColors.mist,
-  berry: '#913C48',
-  berryDark: '#632E37',
-  berrySoft: '#FBE7E8',
-  coin: '#785517',
-  coinDark: '#5B4217',
-  coinSoft: '#F6EBCD',
-  sky: '#376479',
-  skyDark: '#294A5A',
-  skySoft: '#E0EEF2',
-  dusk: '#644E7F',
-  duskDark: '#483A5C',
-  duskSoft: '#EFE8F5',
-  onAccent: '#FFFFFF',
-  scrim: 'rgba(12, 26, 18, 0.48)',
+  canvas: BrandColors.paper, card: '#FFFFFF', cardSoft: '#E6E6E6',
+  border: '#C0C0C0', borderStrong: '#787878',
+  text: BrandColors.graphite, muted: '#444444', subtle: '#5A5A5A',
+  grass: '#363636', grassDark: '#161616', grassSoft: '#E8E8E8',
+  berry: '#303030', berryDark: '#181818', berrySoft: '#EAEAEA',
+  coin: '#4A4A4A', coinDark: '#303030', coinSoft: '#EFEFEF',
+  sky: '#606060', skyDark: '#333333', skySoft: '#EBEBEB',
+  dusk: '#474747', duskDark: '#282828', duskSoft: '#EAEAEA',
+  onAccent: '#FFFFFF', scrim: 'rgba(0, 0, 0, 0.48)',
 });
 
 export function getPalette(mode: ThemeMode): PixelPalette {
@@ -116,10 +85,10 @@ export const Space = {
 } as const;
 
 export const Radii = {
-  sm: 10,
-  md: 14,
-  card: 20,
-  pill: 999,
+  sm: 2,
+  md: 3,
+  card: 4,
+  pill: 3,
 } as const;
 
 export const PixelFonts = {
@@ -147,11 +116,11 @@ export function getJourneyColors(p: PixelPalette) {
 export const JourneyColors = getJourneyColors(NIGHT_PALETTE);
 
 export const JourneyRadii = {
-  xs: 6,
-  s: 10,
-  m: 16,
-  l: 20,
-  pill: 999,
+  xs: 1,
+  s: Radii.sm,
+  m: Radii.md,
+  l: Radii.card,
+  pill: Radii.pill,
 } as const;
 
 export const JourneyFonts = {

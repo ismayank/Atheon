@@ -14,7 +14,13 @@ Run commands from the inner `Atheon` pnpm workspace (the directory containing th
 
 ### Theme and accessibility checks
 
-Use `useTheme().palette` for new surfaces and controls so they follow the saved day/night preference. Use Inter for content and numbers; reserve pixel lettering for XP, coins, and rewards. The brand’s Performance Green on Mist is only 4.10:1, so use the darker `palette.primary` on pale surfaces instead of the raw brand swatch. Run `node --test test/theme-contrast.test.mjs` from `apps/mobile` after editing tokens.
+Use `useTheme().palette` for paper/graphite day and night surfaces. Use Inter for prose, forms and navigation; use pixel lettering for short labels, journal totals and rewards. Reserve matte ochre for the active tab notch, recording and milestones. Keep progress tracks square and prominent panels stepped. Run `node --test test/theme-contrast.test.mjs` from `apps/mobile` after editing tokens.
+
+The footer is Train, Food, Quick Add, Coach, Recover. Quick Add is a centered action, not a tab: dismissing the sheet must leave the current destination selected. Profile and its subnavigation are available from the header. Verify all five slots at narrow phone widths and confirm no footer tab is selected on Profile.
+
+Night mode uses a black canvas and `#161616` panels. Keep header tools unframed and use an underline for section navigation rather than enclosing every link. The workout studio uses one sliding selector; reduced motion snaps it into place. In-app brand marks render as vectors with theme ink, independent of API or image-server availability.
+
+Full-screen loading states show a pixel dumbbell lifting and lowering above its shadow. With Reduce Motion enabled, the weight stays still and the same status text remains visible. Loading never waits for a rep to finish.
 
 Check both themes using keyboard navigation and large text. Enable the system’s Reduce Motion preference: progress updates and saved totals should still appear immediately, without sliding bars, button scaling, or a pulsing skeleton.
 

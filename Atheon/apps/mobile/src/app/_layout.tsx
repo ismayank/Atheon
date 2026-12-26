@@ -26,7 +26,7 @@ import {
 
 import { AppIcon, AppIconName } from '@/components/app-icon';
 import { BrandMark } from '@/components/brand-mark';
-import { FocusPressable as Pressable } from '@/components/journey-motion';
+import { FocusPressable as Pressable, PixelCorners } from '@/components/journey-motion';
 import { Toast } from '@/components/pixel-ui';
 import { PixelFonts, Radii, Space } from '@/constants/journey-theme';
 import { JourneyProvider, useJourney } from '@/context/journey-context';
@@ -161,7 +161,6 @@ function PersistentAppChrome() {
                 accessibilityLabel="Search modules"
                 style={[
                   styles.iconBtn,
-                  { backgroundColor: palette.card, borderColor: palette.border },
                 ]}>
                 <AppIcon name="search" size={18} color={palette.text} />
               </Pressable>
@@ -172,7 +171,6 @@ function PersistentAppChrome() {
                 accessibilityLabel={`Switch to ${mode === 'night' ? 'day' : 'night'} theme`}
                 style={[
                   styles.iconBtn,
-                  { backgroundColor: palette.card, borderColor: palette.border },
                 ]}>
                 <AppIcon
                   name={mode === 'night' ? 'sun' : 'moon'}
@@ -190,7 +188,7 @@ function PersistentAppChrome() {
                 accessibilityLabel="Open profile"
                 style={[
                   styles.avatarBtn,
-                  { backgroundColor: palette.grassSoft, borderColor: palette.grass },
+                  { backgroundColor: palette.cardSoft },
                 ]}>
                 <Text style={[styles.avatarText, { color: palette.grass }]}>
                   {(authUser?.displayName || authUser?.email || '').charAt(0).toUpperCase()}
@@ -217,8 +215,7 @@ function PersistentAppChrome() {
                     style={[
                       styles.subPill,
                       {
-                        backgroundColor: isOn ? palette.grassSoft : palette.canvas,
-                        borderColor: isOn ? palette.grass : 'transparent',
+                        borderBottomColor: isOn ? palette.text : 'transparent',
                       },
                     ]}>
                     <Text
@@ -236,14 +233,14 @@ function PersistentAppChrome() {
         </>
       ) : null}
 
-      {/* Main Screen Area — instant switch, zero flash, solid canvas */}
       <View style={[styles.stackWrap, { backgroundColor: palette.canvas }]}>
         <Stack
-          screenOptions={{
+          screenOptions={({ route }) => ({
             headerShown: false,
-            animation: 'none',
+            animation: reduceMotion || Platform.OS === 'web' ? 'none'
+              : ['home', 'nutrition', 'coach', 'sleep'].includes(route.name) ? 'fade_from_bottom' : 'slide_from_right',
             contentStyle: { backgroundColor: palette.canvas },
-          }}>
+          })}>
           <Stack.Screen name="index" />
           <Stack.Protected guard={!authUser}><Stack.Screen name="verify-code" /></Stack.Protected>
           <Stack.Protected guard={!!authUser && !!snapshot?.completed}>
@@ -273,7 +270,6 @@ function PersistentAppChrome() {
         </Stack>
       </View>
 
-      {/* Solid, persistent FAB + 5-Tab Bar */}
       {!isAuthScreen ? (
         <>
           <View
@@ -297,11 +293,23 @@ function PersistentAppChrome() {
                 if (pathname !== '/nutrition') router.navigate('/nutrition' as never);
               }}
             />
+            <View style={styles.tabItem}>
+              <Pressable
+                onPress={() => setQuickAddOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Quick add log"
+                accessibilityState={{ expanded: quickAddOpen }}
+                style={({ pressed }) => [
+                  styles.quickAdd, { backgroundColor: palette.primary }, pressed && styles.pressed,
+                ]}>
+                <Text style={[styles.fabText, { color: palette.onPrimary }]}>+</Text>
+                <PixelCorners outside={palette.card} edge={palette.primary} />
+              </Pressable>
+            </View>
             <TabButton
               label="Coach"
               active={activeTab === 'coach'}
               icon="sparkles"
-              center
               onPress={() => {
                 if (pathname !== '/coach') router.navigate('/coach' as never);
               }}
@@ -314,23 +322,6 @@ function PersistentAppChrome() {
                 if (pathname !== '/sleep') router.navigate('/sleep' as never);
               }}
             />
-            <TabButton
-              label="Me"
-              active={activeTab === 'me'}
-              icon="person"
-              onPress={() => {
-                if (pathname !== '/profile') router.navigate('/profile' as never);
-              }}
-            />
-            <Pressable
-              onPress={() => setQuickAddOpen(true)}
-              accessibilityRole="button"
-              accessibilityLabel="Quick add log"
-              style={({ pressed }) => [
-                styles.quickAdd, { backgroundColor: palette.primary }, pressed && styles.pressed,
-              ]}>
-              <Text style={[styles.fabText, { color: palette.onPrimary }]}>+</Text>
-            </Pressable>
           </View>
         </>
       ) : null}
@@ -405,7 +396,9 @@ function PersistentAppChrome() {
               { backgroundColor: palette.card, borderColor: palette.borderStrong, paddingBottom: Math.max(insets.bottom,Space.lg) },
             ]}
             onPress={() => {}}>
-            <View style={{width:36,height:4,borderRadius:2,alignSelf:'center',backgroundColor:palette.borderStrong}} />
+            <View style={{width:36,height:4,alignSelf:'center',backgroundColor:palette.borderStrong}} />
+            <View pointerEvents="none" style={[styles.sheetStep, { left: 0, borderLeftColor: palette.borderStrong, borderBottomColor: palette.borderStrong }]} />
+            <View pointerEvents="none" style={[styles.sheetStep, { right: 0, borderRightColor: palette.borderStrong, borderBottomColor: palette.borderStrong }]} />
             <Text accessibilityRole="header" style={[styles.modalTitle, { color: palette.text }]}>What are you logging?</Text>
             <View style={styles.sheetGrid}>
               <QuickAddTile
@@ -485,13 +478,11 @@ function TabButton({
   label,
   active,
   icon,
-  center = false,
   onPress,
 }: {
   label: string;
   active: boolean;
   icon: AppIconName;
-  center?: boolean;
   onPress: () => void;
 }) {
   const { palette } = useTheme();
@@ -504,14 +495,14 @@ function TabButton({
       <View
         style={[
           styles.tabIconWrap,
-          active && { backgroundColor: palette.grassSoft, borderColor: palette.grass },
         ]}>
         <AppIcon
           name={icon}
-          size={center ? 22 : 18}
+          size={18}
           color={active ? palette.grass : palette.muted}
         />
       </View>
+      {active && <View pointerEvents="none" style={[styles.tabNotch, { backgroundColor: palette.signature }]} />}
       <Text style={[styles.tabLabel, { color: active ? palette.grass : palette.muted }]}>
         {label}
       </Text>
@@ -592,7 +583,6 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: Radii.pill,
-    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -600,7 +590,6 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: Radii.pill,
-    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -623,8 +612,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
     paddingHorizontal: 14,
     paddingVertical: 7,
-    borderRadius: Radii.pill,
-    borderWidth: 1,
+    borderBottomWidth: 2,
     justifyContent: 'center',
   },
   subPillText: {
@@ -635,10 +623,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   quickAdd: {
-    marginRight: 8,
     width: 44,
     height: 44,
-    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -668,18 +654,13 @@ const styles = StyleSheet.create({
   tabIconWrap: {
     width: 46,
     height: 30,
-    borderRadius: 12,
+    borderRadius: Radii.sm,
     borderWidth: 1,
     borderColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tabIconCenter: {
-    width: 48,
-    height: 44,
-    borderRadius: 22,
-    marginTop: -16,
-  },
+  tabNotch: { position: 'absolute', top: -3, alignSelf: 'center', width: 14, height: 3 },
   tabLabel: {
     fontSize: 10.5,
     fontFamily: PixelFonts.bodyBold,
@@ -747,6 +728,7 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: Space.sm,
   },
+  sheetStep: { position: 'absolute', top: 0, width: 6, height: 6, borderColor: 'transparent', borderWidth: 2 },
   quickTile: {
     width: '48%',
     minHeight: 54,

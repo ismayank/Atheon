@@ -1,7 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Platform, Pressable, type PressableProps } from 'react-native';
+import { Animated, Easing, Platform, Pressable, View, type PressableProps } from 'react-native';
 
 import { useTheme } from '@/context/theme-context';
+
+export function PixelCorners({ outside, edge }: { outside: string; edge: string }) {
+  const corner = { position: 'absolute', width: 5, height: 5, backgroundColor: outside, borderColor: edge } as const;
+  return <>
+    <View pointerEvents="none" style={[corner, { top: -1, left: -1, borderRightWidth: 1, borderBottomWidth: 1 }]} />
+    <View pointerEvents="none" style={[corner, { top: -1, right: -1, borderLeftWidth: 1, borderBottomWidth: 1 }]} />
+    <View pointerEvents="none" style={[corner, { bottom: -1, left: -1, borderRightWidth: 1, borderTopWidth: 1 }]} />
+    <View pointerEvents="none" style={[corner, { bottom: -1, right: -1, borderLeftWidth: 1, borderTopWidth: 1 }]} />
+  </>;
+}
 
 /** A keyboard-focus ring that doesn't change the control's dimensions. */
 export function FocusPressable({ style, onFocus, onBlur, ...props }: PressableProps) {
@@ -52,7 +62,7 @@ export function ProgressFill({ percent, color }: { percent: number; color: strin
   return (
     <Animated.View
       style={{
-        height: '100%', borderRadius: 999, backgroundColor: color,
+        height: '100%', backgroundColor: color,
         width: value.interpolate({ inputRange: [0, 100], outputRange: ['0%', '100%'] }),
       }}
     />
