@@ -12,6 +12,12 @@ Run commands from the inner `Atheon` pnpm workspace (the directory containing th
 
 3. Run `pnpm dev:mobile` and open the Android development build. Choose **Create a new account** for a new email or **Sign in** for an existing account. Both flows verify an emailed OTP; there is no local password or test fixture. Real email delivery requires a configured backend sender.
 
+### Theme and accessibility checks
+
+Use `useTheme().palette` for new surfaces and controls so they follow the saved day/night preference. Use Inter for content and numbers; reserve pixel lettering for XP, coins, and rewards. The brand’s Performance Green on Mist is only 4.10:1, so use the darker `palette.primary` on pale surfaces instead of the raw brand swatch. Run `node --test test/theme-contrast.test.mjs` from `apps/mobile` after editing tokens.
+
+Check both themes using keyboard navigation and large text. Enable the system’s Reduce Motion preference: progress updates and saved totals should still appear immediately, without sliding bars, button scaling, or a pulsing skeleton.
+
 ### Onboarding acceptance check
 
 A successful email request opens a separate six-digit verification screen. You can paste a code, request another, or change the email. During onboarding, search the timezone dropdown for a city or zone and select a result; Mumbai uses `Asia/Kolkata`. Leaving the timezone unset is supported.
@@ -42,6 +48,8 @@ Use a test account: saves are real and shared across installations, not local de
 4. **Coach:** send a prompt, continue the same conversation, then reopen it from history. Share the seven-day summary only if desired. Test voice recording and reply playback with device audio enabled. Inspect a parsed log before confirming; a preview alone should not change your fitness records.
 5. **Me:** edit your profile, save, reopen, and confirm its values. Change targets and check the dashboard. Exporting the weekly summary exports the current aggregate, not your entire account.
 6. **Failure and isolation:** stop the test API and open a data screen. Expect a recoverable error, not example data or a successful save. Restart the API and retry. Sign out and use a second test account; its dashboard, workouts, meals and conversations should not contain the first account's data.
+
+**Catalog and coach UI checks:** In the plan or session exercise picker, apply two filters, close the filters, and confirm the count remains visible. Clear filters to return to the first matching page without losing the search. Opening **Directions** must not add an exercise; **Add** should return to the draft or session. Repeat with reduced motion enabled. In Coach, check the summary switch is off for a new reply. In Voice Log, skipping an unsaved preview must not show a saved confirmation.
 
 **Health sync:** open Steps in a rebuilt iOS or Android development build. Android needs Health Connect with readable records (minimum app SDK 26); iOS needs Apple Health. Test denial first: no activity write should occur. With permission, sync the device's local-day step total and any measured active energy. Syncing twice replaces the daily snapshot rather than adding steps twice. Manual entry works without a sensor. Under Sleep & Recovery, **Open body measurements** opens the measurements journal. Run `node --test test/health-log.test.mjs` from `apps/mobile` for offline contract checks.
 

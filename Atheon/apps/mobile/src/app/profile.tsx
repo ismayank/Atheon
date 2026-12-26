@@ -3,7 +3,7 @@ import { ActivityIndicator, Alert, Platform, Pressable, Share, StyleSheet, Switc
 import { useRouter } from 'expo-router';
 
 import { JourneyShell } from '@/components/journey-shell';
-import { PipMascot } from '@/components/pip-mascot';
+import { BrandMark } from '@/components/brand-mark';
 import { GameButton } from '@/components/pixel-ui';
 import {
   ScreenCard,
@@ -128,7 +128,7 @@ export default function ProfileScreen() {
   return (
     <JourneyShell stepNumber="17">
       <View style={styles.heroCard}>
-        <PipMascot mood="idle" size={62} />
+        <BrandMark variant="emblem" width={48} />
         <View style={{ flex: 1 }}>
           <ScreenTitle>{('data' in result && result.data.user.displayName) || 'Atheon Athlete'}</ScreenTitle>
           <ScreenSub>{authUser?.email}</ScreenSub>
@@ -204,7 +204,7 @@ export default function ProfileScreen() {
       <GameButton label="Clear local data and sign out" tone="berry" onPress={handleDeleteAccount} />
 
       <ScreenSub center>
-        ATEHON tracks fitness estimates for personal wellness only and does not provide medical advice.
+        Atheon tracks fitness estimates for personal wellness only and does not provide medical advice.
       </ScreenSub>
     </JourneyShell>
   );

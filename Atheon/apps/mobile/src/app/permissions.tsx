@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { AppIcon } from '@/components/app-icon';
+import { BrandMark } from '@/components/brand-mark';
 import { JourneyShell } from '@/components/journey-shell';
 import {
   JourneyButton,
@@ -18,7 +19,8 @@ import {
   ScreenTitle,
   ScreenTopRow,
 } from '@/components/journey-ui';
-import { JourneyColors, JourneyFonts, JourneyRadii } from '@/constants/journey-theme';
+import { JourneyFonts, JourneyRadii, type PixelPalette } from '@/constants/journey-theme';
+import { useTheme } from '@/context/theme-context';
 import { useJourney } from '@/context/journey-context';
 import {
   getHealthStatus,
@@ -43,6 +45,8 @@ function pillLabel(state: PermissionState) {
 
 export default function PermissionsScreen() {
   const router = useRouter();
+  const { palette } = useTheme();
+  const styles = React.useMemo(() => createStyles(palette), [palette]);
   const {
     authUser,
     logout,
@@ -90,7 +94,7 @@ export default function PermissionsScreen() {
       setHealthConnect(false);
       setHealthSummary(null);
       setHealthMsg(
-        `Disconnected ${healthTitle} in ATEHON. To revoke system access, open device Settings.`,
+        `Disconnected ${healthTitle} in Atheon. To revoke system access, open device Settings.`,
       );
       return;
     }
@@ -113,7 +117,7 @@ export default function PermissionsScreen() {
       setMicState('undetermined');
       setMicEnabled(false);
       setMicMsg(
-        'Microphone disabled in ATEHON. To fully revoke permission, update your browser/device Settings.',
+        'Microphone disabled in Atheon. To fully revoke permission, update your browser/device Settings.',
       );
       return;
     }
@@ -136,6 +140,7 @@ export default function PermissionsScreen() {
 
   return (
     <JourneyShell stepNumber="02">
+      <BrandMark variant="wordmark" width={120} />
       <ScreenTopRow left="Sensors & access" right="Setup" />
       <ScreenTitle>Connect your data</ScreenTitle>
       <ScreenSub>
@@ -153,6 +158,7 @@ export default function PermissionsScreen() {
             </Text>
           </View>
           <Pressable
+            accessibilityRole="button"
             onPress={handleLogout}
             style={({ pressed }) => [styles.signOutBtn, pressed && styles.pressed]}>
             <Text style={styles.signOutText}>Sign out</Text>
@@ -162,11 +168,13 @@ export default function PermissionsScreen() {
 
       <View style={styles.group}>
         <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ busy: healthBusy, disabled: healthBusy }}
           onPress={handleHealthPress}
           disabled={healthBusy}
           style={({ pressed }) => [styles.permCard, pressed && styles.pressed]}>
-          <View style={[styles.permIcon, { backgroundColor: JourneyColors.cyanSoft }]}>
-            <AppIcon name="heart" size={18} color={JourneyColors.cyan} />
+          <View style={[styles.permIcon, { backgroundColor: palette.skySoft }]}>
+            <AppIcon name="heart" size={18} color={palette.sky} />
           </View>
           <View style={styles.permText}>
             <Text style={styles.permTitle}>{healthTitle}</Text>
@@ -177,7 +185,7 @@ export default function PermissionsScreen() {
             </Text>
           </View>
           {healthBusy ? (
-            <ActivityIndicator size="small" color={JourneyColors.cyan} />
+            <ActivityIndicator size="small" color={palette.sky} />
           ) : (
             <View
               style={[
@@ -201,18 +209,20 @@ export default function PermissionsScreen() {
 
       <View style={styles.group}>
         <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ busy: micBusy, disabled: micBusy }}
           onPress={handleMicPress}
           disabled={micBusy}
           style={({ pressed }) => [styles.permCard, pressed && styles.pressed]}>
-          <View style={[styles.permIcon, { backgroundColor: JourneyColors.emeraldSoft }]}>
-            <AppIcon name="mic" size={18} color={JourneyColors.emerald} />
+          <View style={[styles.permIcon, { backgroundColor: palette.grassSoft }]}>
+            <AppIcon name="mic" size={18} color={palette.grass} />
           </View>
           <View style={styles.permText}>
             <Text style={styles.permTitle}>Microphone</Text>
             <Text style={styles.permSub}>Live audio waves · Saaras STT · Bulbul TTS</Text>
           </View>
           {micBusy ? (
-            <ActivityIndicator size="small" color={JourneyColors.emerald} />
+            <ActivityIndicator size="small" color={palette.grass} />
           ) : (
             <View
               style={[
@@ -235,8 +245,8 @@ export default function PermissionsScreen() {
       </View>
 
       <View style={styles.chips}>
-        <ScreenChip label="Saaras STT" active color={JourneyColors.emerald} />
-        <ScreenChip label="Bulbul TTS" active color={JourneyColors.cyan} />
+        <ScreenChip label="Saaras STT" active color={palette.grass} />
+        <ScreenChip label="Bulbul TTS" active color={palette.sky} />
       </View>
 
       <View style={styles.spacer} />
@@ -245,14 +255,14 @@ export default function PermissionsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (palette: PixelPalette) => StyleSheet.create({
   sessionCard: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
-    backgroundColor: JourneyColors.emeraldSoft,
-    borderColor: JourneyColors.emeraldBorder,
+    backgroundColor: palette.grassSoft,
+    borderColor: palette.grass,
   },
   sessionText: {
     flex: 1,
@@ -262,13 +272,13 @@ const styles = StyleSheet.create({
     fontSize: 9.5,
     fontWeight: '700',
     letterSpacing: 0.9,
-    color: JourneyColors.emerald,
+    color: palette.grass,
     fontFamily: JourneyFonts.mono,
   },
   sessionEmail: {
     fontSize: 13,
     fontWeight: '600',
-    color: JourneyColors.text,
+    color: palette.text,
     marginTop: 2,
     fontFamily: JourneyFonts.sans,
   },
@@ -276,14 +286,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 11,
     paddingVertical: 6,
     borderRadius: JourneyRadii.pill,
-    backgroundColor: JourneyColors.card,
+    backgroundColor: palette.card,
     borderWidth: 1,
-    borderColor: JourneyColors.borderStrong,
+    borderColor: palette.borderStrong,
   },
   signOutText: {
     fontSize: 11.5,
     fontWeight: '600',
-    color: JourneyColors.text,
+    color: palette.text,
     fontFamily: JourneyFonts.sans,
   },
   group: {
@@ -296,9 +306,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 14,
     borderRadius: JourneyRadii.m,
-    backgroundColor: JourneyColors.card,
+    backgroundColor: palette.card,
     borderWidth: 1,
-    borderColor: JourneyColors.border,
+    borderColor: palette.border,
   },
   permIcon: {
     width: 38,
@@ -313,12 +323,12 @@ const styles = StyleSheet.create({
   permTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: JourneyColors.text,
+    color: palette.text,
     fontFamily: JourneyFonts.sans,
   },
   permSub: {
     fontSize: 12,
-    color: JourneyColors.textMuted,
+    color: palette.muted,
     marginTop: 2,
     fontFamily: JourneyFonts.sans,
   },
@@ -326,34 +336,34 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: JourneyRadii.pill,
-    backgroundColor: JourneyColors.cardSoft,
+    backgroundColor: palette.cardSoft,
     borderWidth: 1,
-    borderColor: JourneyColors.border,
+    borderColor: palette.border,
   },
   stateOn: {
-    backgroundColor: JourneyColors.emeraldSoft,
-    borderColor: JourneyColors.emeraldBorder,
+    backgroundColor: palette.grassSoft,
+    borderColor: palette.grass,
   },
   stateDenied: {
-    backgroundColor: JourneyColors.coralSoft,
-    borderColor: 'rgba(255,90,95,0.4)',
+    backgroundColor: palette.berrySoft,
+    borderColor: palette.berry,
   },
   stateText: {
     fontSize: 11,
     fontWeight: '700',
-    color: JourneyColors.textMuted,
+    color: palette.muted,
     fontFamily: JourneyFonts.mono,
   },
   stateTextOn: {
-    color: JourneyColors.emerald,
+    color: palette.grass,
   },
   stateTextDenied: {
-    color: JourneyColors.coral,
+    color: palette.berry,
   },
   noteText: {
     fontSize: 11.5,
     lineHeight: 16,
-    color: JourneyColors.textSubtle,
+    color: palette.muted,
     paddingHorizontal: 4,
     fontFamily: JourneyFonts.sans,
   },

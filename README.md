@@ -882,7 +882,7 @@ Atheon/
   - Chat & meal parsing: `sarvam-105b-conversations`
   - Speech-to-Text: `saaras:v4`
 - **Mobile (`@atheon/mobile`):**
-  - Pure black & white Night/Day theme, `Newsreader` + `Inter` + `Press Start 2P` fonts, original **Pip** SVG mascot, and cross-platform SVG `AppIcon` set.
+  - Forest & Mist day/night themes based on the supplied Atheon identity. Inter is used for reading and metrics; Pip and pixel styling are reserved for rewards. Navigation, sign-in and launch surfaces use Atheon's barbell emblem or wordmark.
   - 5-tab shell (`Train`, `Food`, raised center `Coach`, `Recover`, `Me`), global search modal, metric strip on Home, and Quick-Add sheet.
   - Live reactive state (XP, levels, coins, streaks with rest days, daily quests, badges), editable workout/overload/nutrition/sleep/steps/hydration screens, and bespoke pixelated live microphone waveform on Voice Food Log.
   - `expo-secure-store` for tokens and platform-split offline storage (`expo-sqlite` on iOS/Android, `localStorage` on Web).

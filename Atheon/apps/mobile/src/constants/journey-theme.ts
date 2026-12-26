@@ -1,6 +1,10 @@
 export type ThemeMode = 'night' | 'day';
 
-export type PixelPalette = {
+export const BrandColors = {
+  mist: '#DEE5C9', sage: '#9EB47F', performance: '#527354', forest: '#253E2F',
+} as const;
+
+type PaletteBase = {
   mode: ThemeMode;
   canvas: string;
   card: string;
@@ -29,66 +33,75 @@ export type PixelPalette = {
   scrim: string;
 };
 
-/**
- * Pure monochrome black & white themes (Night = Black canvas, Day = White canvas).
- */
-export const NIGHT_PALETTE: PixelPalette = {
-  mode: 'night',
-  canvas: '#000000',
-  card: '#0D0D0D',
-  cardSoft: '#1A1A1A',
-  border: 'rgba(255, 255, 255, 0.16)',
-  borderStrong: 'rgba(255, 255, 255, 0.34)',
-  text: '#FFFFFF',
-  muted: '#A3A3A3',
-  subtle: '#737373',
-  grass: '#FFFFFF',
-  grassDark: '#B3B3B3',
-  grassSoft: 'rgba(255, 255, 255, 0.10)',
-  berry: '#FFFFFF',
-  berryDark: '#B3B3B3',
-  berrySoft: 'rgba(255, 255, 255, 0.10)',
-  coin: '#FFFFFF',
-  coinDark: '#B3B3B3',
-  coinSoft: 'rgba(255, 255, 255, 0.10)',
-  sky: '#E5E5E5',
-  skyDark: '#A3A3A3',
-  skySoft: 'rgba(255, 255, 255, 0.08)',
-  dusk: '#D4D4D4',
-  duskDark: '#8F8F8F',
-  duskSoft: 'rgba(255, 255, 255, 0.08)',
-  onAccent: '#000000',
-  scrim: 'rgba(0, 0, 0, 0.80)',
-};
+function withSemantics(base: PaletteBase) {
+  return {
+    ...base,
+    primary: base.grass, success: base.grass, error: base.berry,
+    reward: base.coin, hydration: base.sky, recovery: base.dusk,
+    focus: base.sky, onPrimary: base.onAccent,
+    disabledSurface: base.cardSoft, disabledText: base.subtle,
+  };
+}
 
-export const DAY_PALETTE: PixelPalette = {
+export type PixelPalette = ReturnType<typeof withSemantics>;
+
+export const NIGHT_PALETTE = withSemantics({
+  mode: 'night',
+  canvas: '#101C16',
+  card: '#192A20',
+  cardSoft: BrandColors.forest,
+  border: '#3A5140',
+  borderStrong: '#83967C',
+  text: '#F2F5E9',
+  muted: '#CAD4BC',
+  subtle: '#ABBBA2',
+  grass: BrandColors.sage,
+  grassDark: BrandColors.performance,
+  grassSoft: BrandColors.forest,
+  berry: '#FDA8A8',
+  berryDark: '#975B61',
+  berrySoft: '#38292C',
+  coin: '#E6C079',
+  coinDark: '#8D703C',
+  coinSoft: '#352F22',
+  sky: '#9CCEDD',
+  skyDark: '#517789',
+  skySoft: '#20343B',
+  dusk: '#C7B6E3',
+  duskDark: '#827194',
+  duskSoft: '#302D3B',
+  onAccent: '#142219',
+  scrim: 'rgba(8, 17, 11, 0.78)',
+});
+
+export const DAY_PALETTE = withSemantics({
   mode: 'day',
-  canvas: '#FFFFFF',
-  card: '#FAFAFA',
-  cardSoft: '#F0F0F0',
-  border: 'rgba(0, 0, 0, 0.14)',
-  borderStrong: 'rgba(0, 0, 0, 0.30)',
-  text: '#000000',
-  muted: '#525252',
-  subtle: '#737373',
-  grass: '#000000',
-  grassDark: '#404040',
-  grassSoft: 'rgba(0, 0, 0, 0.06)',
-  berry: '#000000',
-  berryDark: '#404040',
-  berrySoft: 'rgba(0, 0, 0, 0.06)',
-  coin: '#000000',
-  coinDark: '#404040',
-  coinSoft: 'rgba(0, 0, 0, 0.06)',
-  sky: '#171717',
-  skyDark: '#525252',
-  skySoft: 'rgba(0, 0, 0, 0.06)',
-  dusk: '#262626',
-  duskDark: '#525252',
-  duskSoft: 'rgba(0, 0, 0, 0.06)',
+  canvas: '#F3F5EB',
+  card: '#FDFEF9',
+  cardSoft: BrandColors.mist,
+  border: '#CCD5BE',
+  borderStrong: '#72816A',
+  text: BrandColors.forest,
+  muted: '#445543',
+  subtle: '#54644F',
+  grass: '#425F44',
+  grassDark: BrandColors.forest,
+  grassSoft: BrandColors.mist,
+  berry: '#913C48',
+  berryDark: '#632E37',
+  berrySoft: '#FBE7E8',
+  coin: '#785517',
+  coinDark: '#5B4217',
+  coinSoft: '#F6EBCD',
+  sky: '#376479',
+  skyDark: '#294A5A',
+  skySoft: '#E0EEF2',
+  dusk: '#644E7F',
+  duskDark: '#483A5C',
+  duskSoft: '#EFE8F5',
   onAccent: '#FFFFFF',
-  scrim: 'rgba(0, 0, 0, 0.45)',
-};
+  scrim: 'rgba(12, 26, 18, 0.48)',
+});
 
 export function getPalette(mode: ThemeMode): PixelPalette {
   return mode === 'day' ? DAY_PALETTE : NIGHT_PALETTE;
@@ -111,48 +124,27 @@ export const Radii = {
 
 export const PixelFonts = {
   pixel: 'PressStart2P_400Regular',
-  display: 'Newsreader_500Medium',
-  displayBold: 'Newsreader_600SemiBold',
+  display: 'Inter_500Medium',
+  displayBold: 'Inter_700Bold',
   body: 'Inter_400Regular',
   bodySemi: 'Inter_500Medium',
   bodyBold: 'Inter_600SemiBold',
 } as const;
 
-// Legacy alias mapped strictly to monochrome black & white.
-export const JourneyColors = {
-  bg: NIGHT_PALETTE.canvas,
-  bgElevated: NIGHT_PALETTE.canvas,
-  card: NIGHT_PALETTE.card,
-  cardSoft: NIGHT_PALETTE.cardSoft,
-  cardHover: NIGHT_PALETTE.cardSoft,
-  border: NIGHT_PALETTE.border,
-  borderStrong: NIGHT_PALETTE.borderStrong,
-  text: NIGHT_PALETTE.text,
-  textMuted: NIGHT_PALETTE.muted,
-  textSubtle: NIGHT_PALETTE.subtle,
-  emerald: '#FFFFFF',
-  emeraldSoft: 'rgba(255, 255, 255, 0.10)',
-  emeraldBorder: 'rgba(255, 255, 255, 0.30)',
-  coral: '#FFFFFF',
-  coralSoft: 'rgba(255, 255, 255, 0.10)',
-  amber: '#E5E5E5',
-  amberSoft: 'rgba(255, 255, 255, 0.08)',
-  cyan: '#E5E5E5',
-  cyanSoft: 'rgba(255, 255, 255, 0.08)',
-  violet: '#D4D4D4',
-  violetSoft: 'rgba(255, 255, 255, 0.08)',
-  accent: '#FFFFFF',
-  accentSoft: 'rgba(255, 255, 255, 0.10)',
-  ink: '#FFFFFF',
-  dim: '#A3A3A3',
-  line: 'rgba(255, 255, 255, 0.16)',
-  carbs: '#A3A3A3',
-  fat: '#737373',
-  sleepDeep: '#FFFFFF',
-  sleepLight: '#A3A3A3',
-  sleepRem: '#737373',
-  sleepAwake: '#404040',
-} as const;
+export function getJourneyColors(p: PixelPalette) {
+  return {
+    bg: p.canvas, bgElevated: p.card, card: p.card, cardSoft: p.cardSoft, cardHover: p.cardSoft,
+    border: p.border, borderStrong: p.borderStrong, text: p.text, textMuted: p.muted, textSubtle: p.subtle,
+    emerald: p.grass, emeraldSoft: p.grassSoft, emeraldBorder: p.grass,
+    coral: p.berry, coralSoft: p.berrySoft, amber: p.coin, amberSoft: p.coinSoft,
+    cyan: p.sky, cyanSoft: p.skySoft, violet: p.dusk, violetSoft: p.duskSoft,
+    accent: p.primary, accentSoft: p.grassSoft, ink: p.text, dim: p.muted, line: p.border,
+    carbs: p.coin, fat: p.dusk, sleepDeep: p.dusk, sleepLight: p.sky, sleepRem: p.grass, sleepAwake: p.coin,
+  };
+}
+
+/** Legacy static styles only. Live UI should use useTheme().palette instead. */
+export const JourneyColors = getJourneyColors(NIGHT_PALETTE);
 
 export const JourneyRadii = {
   xs: 6,

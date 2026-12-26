@@ -4,7 +4,7 @@ import { useAccount } from '@/context/account-context';
 import { useApiResource } from '@/hooks/use-api-resource';
 import { jsonBody, numericInput, pagePath, pageSize, type Exercise, type Plan } from '@/services/training';
 import { Catalog } from './catalog';
-import { Field, Pager, styles, useTrainingAction } from './controls';
+import { Disclosure, Field, Pager, styles, useTrainingAction } from './controls';
 
 const targetFields = [
   ['targetSets', 'Sets', 1, 100], ['targetRepsMin', 'Minimum reps', 1, 1000],
@@ -37,6 +37,7 @@ function PlanEditor({ plan, close, saved }: { plan: Plan | null; close: () => vo
   </>;
   return <>
     <ScreenLabel>{plan ? 'Edit plan' : 'New plan'}</ScreenLabel>
+    <ScreenSub>Draft · Save your plan to keep these changes.</ScreenSub>
     <Field label="Plan name" value={name} onChangeText={setName} maxLength={150} />
     <Field label="Description (optional)" value={description} onChangeText={setDescription} maxLength={3000} />
     {entries.map((entry, i) => <ScreenCard key={entry.key} style={styles.section}>
@@ -47,7 +48,7 @@ function PlanEditor({ plan, close, saved }: { plan: Plan | null; close: () => vo
       {i > 0 && <ScreenChip label="Move up" onPress={() => moveUp(i)} />}
       <ScreenChip label="Remove from plan" onPress={() => setEntries(entries.filter(e => e.key !== entry.key))} />
     </ScreenCard>)}
-    <GameButton tone="neutral" label="+ Choose exercise" disabled={action.busy || entries.length >= 100} onPress={() => setPicking(true)} />
+    <GameButton tone={entries.length ? 'neutral' : 'grass'} label="Add exercise" disabled={action.busy || entries.length >= 100} onPress={() => setPicking(true)} />
     {action.error ? <ErrorState message={action.error} /> : null}
     <GameButton label="Save plan" disabled={action.busy || !name.trim() || !entries.length} onPress={() => void action.run(async () => {
       const exercises = entries.map(e => {
@@ -70,21 +71,25 @@ export function Plans({ start }: { start?: (id: string) => Promise<void> }) {
   const { result, retry } = useApiResource<Plan[]>(pagePath('/workout-plans', page));
   const [editing, setEditing] = useState<Plan | null | undefined>(undefined);
   const [archiveId, setArchiveId] = useState('');
+  const [detailsId, setDetailsId] = useState('');
   const action = useTrainingAction();
   if (editing !== undefined) return <PlanEditor plan={editing} close={() => setEditing(undefined)}
     saved={() => { setEditing(undefined); setPage(0); retry(); }} />;
   return <>
-    <GameButton label="Create workout plan" disabled={action.busy} onPress={() => setEditing(null)} />
+    <GameButton label="Create workout plan" tone={'data' in result && result.data?.length ? 'neutral' : 'grass'}
+      disabled={action.busy} onPress={() => setEditing(null)} />
     {action.error ? <ErrorState message={action.error} /> : null}
     {'loading' in result ? <Skeleton height={64} /> : 'error' in result ? <ErrorState message={result.error} onRetry={retry} /> : <>
       {!result.data.length && <ScreenSub>No plans on this page. Build a plan from the exercise catalog.</ScreenSub>}
       {result.data.map(plan => <ScreenCard key={plan.id} style={styles.section}>
         <ScreenLabel>{plan.name}</ScreenLabel>
         {plan.description && <ScreenSub>{plan.description}</ScreenSub>}
-        {plan.exercises.map(e => <ScreenSub key={e.id}>{[e.exercise.name, e.targetSets && `${e.targetSets} sets`,
+        {start && <GameButton label="Start this plan" disabled={action.busy} onPress={() => void action.run(() => start(plan.id))} />}
+        <Disclosure label={`Exercises (${plan.exercises.length})`} expanded={detailsId === plan.id}
+          onPress={() => setDetailsId(detailsId === plan.id ? '' : plan.id)} />
+        {detailsId === plan.id && plan.exercises.map(e => <ScreenSub key={e.id}>{[e.exercise.name, e.targetSets && `${e.targetSets} sets`,
           e.targetRepsMin != null && `${e.targetRepsMin} reps min`, e.targetRepsMax != null && `${e.targetRepsMax} reps max`,
           e.restSeconds != null && `${e.restSeconds}s rest`, e.notes].filter(Boolean).join(' · ')}</ScreenSub>)}
-        {start && <GameButton label="Start this plan" disabled={action.busy} onPress={() => void action.run(() => start(plan.id))} />}
         <GameButton label="Edit plan" tone="neutral" disabled={action.busy} onPress={() => setEditing(plan)} />
         {archiveId === plan.id ? <>
           <ScreenSub>Archive this plan? Past sessions will stay in your history.</ScreenSub>

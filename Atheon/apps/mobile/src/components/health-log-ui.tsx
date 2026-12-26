@@ -2,6 +2,7 @@ import React, { useCallback, useRef, useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { GameButton, ScreenChip, ScreenLabel, ScreenSub } from '@/components/journey-ui';
+import { PixelFonts, Radii, Space } from '@/constants/journey-theme';
 import { useAccount } from '@/context/account-context';
 import { useTheme } from '@/context/theme-context';
 import { shiftDay } from '@/services/health-log';
@@ -60,7 +61,8 @@ export function LogField({ label, value, onChange, text = false, maxLength, plac
     <ScreenLabel>{label}</ScreenLabel>
     <TextInput accessibilityLabel={label} value={value ?? ''} onChangeText={onChange} maxLength={maxLength}
       keyboardType={text ? 'default' : 'decimal-pad'} placeholder={placeholder} placeholderTextColor={palette.subtle}
-      style={{ color: palette.text, backgroundColor: palette.cardSoft, borderColor: palette.border, borderWidth: 1, borderRadius: 10, minHeight: 44, paddingHorizontal: 12 }} />
+      style={{ color: palette.text, backgroundColor: palette.cardSoft, borderColor: palette.borderStrong, borderWidth: 1,
+        fontFamily: PixelFonts.body, fontSize: 16, borderRadius: Radii.sm, minHeight: 44, paddingHorizontal: Space.md }} />
   </View>;
 }
 

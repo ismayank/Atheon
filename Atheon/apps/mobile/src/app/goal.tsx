@@ -3,9 +3,11 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { JourneyShell } from '@/components/journey-shell';
+import { BrandMark } from '@/components/brand-mark';
 import { TimezonePicker } from '@/components/timezone-picker';
 import { JourneyButton, ScreenChip, ScreenLabel, ScreenSub, ScreenTitle, ScreenTopRow } from '@/components/journey-ui';
-import { JourneyColors, JourneyFonts, JourneyRadii } from '@/constants/journey-theme';
+import { JourneyFonts, JourneyRadii, type PixelPalette } from '@/constants/journey-theme';
+import { useTheme } from '@/context/theme-context';
 import { useJourney } from '@/context/journey-context';
 import { GOAL_PRESETS, GoalKey } from '@/data/mock-data';
 import { equipmentOptions } from '@/services/api-hooks';
@@ -14,6 +16,8 @@ const GOAL_KEYS: GoalKey[] = ['bulking', 'cutting', 'maintenance'];
 
 export default function GoalOnboardingScreen() {
   const router = useRouter();
+  const { palette } = useTheme();
+  const styles = React.useMemo(() => createStyles(palette), [palette]);
   const { goal, setGoal, settings, setSettings } = useJourney();
   const [diet, setDiet] = useState(settings.dietaryPreferences.join(', '));
   const [allergies, setAllergies] = useState(settings.allergies.join(', '));
@@ -21,6 +25,7 @@ export default function GoalOnboardingScreen() {
 
   return (
     <JourneyShell stepNumber="03">
+      <BrandMark variant="wordmark" width={120} />
       <ScreenTopRow left="Calibration" right="Goal" />
       <ScreenTitle>What&apos;s your primary focus?</ScreenTitle>
       <ScreenSub>
@@ -34,6 +39,8 @@ export default function GoalOnboardingScreen() {
           return (
             <Pressable
               key={key}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: isOn }}
               onPress={() => setGoal(key)}
               style={({ pressed }) => [styles.opt, isOn && styles.optOn, pressed && styles.pressed]}>
               <View style={styles.optTop}>
@@ -41,7 +48,7 @@ export default function GoalOnboardingScreen() {
                   {isOn ? <View style={styles.dotInner} /> : null}
                 </View>
                 <Text style={styles.optTitle}>{item.name}</Text>
-                <Text style={[styles.kcalPill, isOn && { color: JourneyColors.emerald }]}>
+                <Text style={[styles.kcalPill, isOn && { color: palette.grass }]}>
                   {item.kcal.toLocaleString('en-IN')} kcal
                 </Text>
               </View>
@@ -80,9 +87,9 @@ export default function GoalOnboardingScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (palette: PixelPalette) => StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  input: { borderWidth: 1, borderColor: JourneyColors.borderStrong, color: JourneyColors.text, borderRadius: 8, padding: 10 },
+  input: { borderWidth: 1, borderColor: palette.borderStrong, backgroundColor: palette.card, color: palette.text, borderRadius: 8, padding: 10 },
   opts: {
     gap: 10,
     marginTop: 4,
@@ -92,13 +99,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 15,
     paddingVertical: 15,
     borderRadius: JourneyRadii.m,
-    backgroundColor: JourneyColors.card,
+    backgroundColor: palette.card,
     borderWidth: 1.5,
-    borderColor: JourneyColors.border,
+    borderColor: palette.border,
   },
   optOn: {
-    borderColor: JourneyColors.emerald,
-    backgroundColor: JourneyColors.emeraldSoft,
+    borderColor: palette.grass,
+    backgroundColor: palette.grassSoft,
   },
   optTop: {
     flexDirection: 'row',
@@ -110,43 +117,43 @@ const styles = StyleSheet.create({
     height: 18,
     borderRadius: 9,
     borderWidth: 1.5,
-    borderColor: JourneyColors.borderStrong,
+    borderColor: palette.borderStrong,
     alignItems: 'center',
     justifyContent: 'center',
   },
   dotOn: {
-    borderColor: JourneyColors.emerald,
-    backgroundColor: JourneyColors.emerald,
+    borderColor: palette.grass,
+    backgroundColor: palette.grass,
   },
   dotInner: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#0E1230',
+    backgroundColor: palette.onAccent,
   },
   optTitle: {
     flex: 1,
     fontSize: 16,
     fontWeight: '700',
-    color: JourneyColors.text,
+    color: palette.text,
     fontFamily: JourneyFonts.sans,
   },
   kcalPill: {
     fontSize: 12.5,
     fontWeight: '700',
-    color: JourneyColors.textMuted,
+    color: palette.muted,
     fontFamily: JourneyFonts.mono,
   },
   optSub: {
     fontSize: 12.5,
-    color: JourneyColors.textMuted,
+    color: palette.muted,
     paddingLeft: 28,
     fontFamily: JourneyFonts.sans,
   },
   optMeta: {
     fontSize: 11,
     fontWeight: '600',
-    color: JourneyColors.textSubtle,
+    color: palette.muted,
     paddingLeft: 28,
     fontFamily: JourneyFonts.mono,
   },

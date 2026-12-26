@@ -40,15 +40,15 @@ export default function Steps() {
       <DayNav date={day.data.date} selected={date} set={value => { setDate(value); setSteps(''); }} />
     </ScreenCard>}
     <ScreenCard style={{ gap: 8 }}>
-      <ScreenLabel>Device sync</ScreenLabel>
-      <ScreenSub>Read today’s measured steps from Apple Health or Health Connect with your permission. This replaces the total for the device’s local day.</ScreenSub>
+      <ScreenLabel>Today’s steps</ScreenLabel>
+      <ScreenSub>With your permission, replace today’s total with the steps measured by Apple Health or Health Connect.</ScreenSub>
       <GameButton label="Sync today from device" disabled={action.busy} onPress={() => save(true)} />
     </ScreenCard>
+    <Notice text={action.status} />
     <ScreenCard style={{ gap: 8 }}>
       <LogField label={`Manual step total · ${day.data?.date ?? 'selected day'}`} value={steps} onChange={setSteps} />
       <ScreenSub>A manual total replaces the day’s activity, including any device energy or distance measurements.</ScreenSub>
       <GameButton label="Save manual total" disabled={!day.data || action.busy} tone="neutral" onPress={() => save(false)} />
     </ScreenCard>
-    <Notice text={action.status} />
   </JourneyShell>;
 }

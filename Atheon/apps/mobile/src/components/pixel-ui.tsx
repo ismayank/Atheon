@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import {
+  AccessibilityInfo,
   Animated,
   Platform,
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -11,6 +11,7 @@ import {
 import Svg, { Circle } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 
+import { FocusPressable, ProgressFill, useMotionValue } from '@/components/journey-motion';
 import { PixelFonts, Radii, Space } from '@/constants/journey-theme';
 import { useTheme } from '@/context/theme-context';
 
@@ -31,36 +32,11 @@ export function GameButton({
   accessibilityLabel?: string;
   style?: ViewStyle;
 }) {
-  const { palette, hapticsEnabled } = useTheme();
+  const { palette, hapticsEnabled, reduceMotion } = useTheme();
   const [pressed, setPressed] = useState(false);
-
-  const bg =
-    tone === 'berry'
-      ? palette.berry
-      : tone === 'coin'
-        ? palette.coin
-        : tone === 'sky'
-          ? palette.sky
-          : tone === 'dusk'
-            ? palette.dusk
-            : tone === 'neutral'
-              ? palette.cardSoft
-              : palette.grass;
-
-  const ledge =
-    tone === 'berry'
-      ? palette.berryDark
-      : tone === 'coin'
-        ? palette.coinDark
-        : tone === 'sky'
-          ? palette.skyDark
-          : tone === 'dusk'
-            ? palette.duskDark
-            : tone === 'neutral'
-              ? palette.borderStrong
-              : palette.grassDark;
-
-  const textColor = tone === 'neutral' ? palette.text : palette.onAccent;
+  const scale = useMotionValue(pressed && !disabled && !reduceMotion ? 0.985 : 1, 100);
+  const bg = disabled ? palette.disabledSurface : tone === 'neutral' ? palette.card : palette[tone];
+  const textColor = disabled ? palette.disabledText : tone === 'neutral' ? palette.text : palette.onAccent;
 
   const handlePress = () => {
     if (disabled) return;
@@ -71,32 +47,30 @@ export function GameButton({
   };
 
   return (
-    <Pressable
+    <FocusPressable
       onPress={handlePress}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       disabled={disabled}
       accessibilityRole="button"
+      accessibilityState={{ disabled }}
       accessibilityLabel={accessibilityLabel ?? label}
       style={[
         styles.btnOuter,
-        { backgroundColor: ledge },
-        disabled && styles.disabled,
         style,
       ]}>
-      <View
+      <Animated.View
         style={[
           styles.btnFace,
           {
             backgroundColor: bg,
-            borderColor: palette.borderStrong,
-            transform: [{ translateY: pressed ? 3 : 0 }],
-            marginBottom: pressed ? 1 : 4,
+            borderColor: pressed && !disabled ? textColor : tone === 'neutral' || disabled ? palette.borderStrong : bg,
+            transform: [{ scale }],
           },
         ]}>
         <Text style={[styles.btnText, { color: textColor }]}>{label}</Text>
-      </View>
-    </Pressable>
+      </Animated.View>
+    </FocusPressable>
   );
 }
 
@@ -115,7 +89,7 @@ export function QuestCard({
 }) {
   const { palette, hapticsEnabled } = useTheme();
   return (
-    <Pressable
+    <FocusPressable
       onPress={() => {
         if (hapticsEnabled && Platform.OS !== 'web') {
           Haptics.selectionAsync().catch(() => {});
@@ -123,7 +97,7 @@ export function QuestCard({
         onPress();
       }}
       accessibilityRole="button"
-      accessibilityLabel={`${title}, ${done ? 'completed' : 'tap to complete'}, plus ${xp} XP`}
+      accessibilityLabel={`${title}, ${done ? 'completed' : 'not completed'}, ${xp} XP and ${coins} coins`}
       style={({ pressed }) => [
         styles.questCard,
         {
@@ -157,7 +131,7 @@ export function QuestCard({
           +{xp} XP · +{coins} COINS
         </Text>
       </View>
-    </Pressable>
+    </FocusPressable>
   );
 }
 
@@ -175,6 +149,9 @@ export function XPBar({
   return (
     <View
       style={styles.xpWrap}
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityValue={{ min: 0, max: 100, now: Math.round(pct) }}
       accessibilityLabel={`Level ${level}, ${current} of ${max} XP`}>
       <View style={styles.xpRow}>
         <Text style={[styles.pixelTag, { color: palette.grass }]}>LV {level}</Text>
@@ -187,12 +164,7 @@ export function XPBar({
           styles.xpTrack,
           { backgroundColor: palette.cardSoft, borderColor: palette.border },
         ]}>
-        <View
-          style={[
-            styles.xpFill,
-            { width: `${pct}%`, backgroundColor: palette.grass },
-          ]}
-        />
+        <ProgressFill percent={pct} color={palette.grass} />
       </View>
     </View>
   );
@@ -206,7 +178,7 @@ export function CoinBadge({ coins }: { coins: number }) {
         styles.coinBadge,
         { backgroundColor: palette.coinSoft, borderColor: palette.coin },
       ]}
-      accessibilityLabel={`${coins} coins`}>
+      accessible accessibilityLabel={`${coins} coins`}>
       <View style={[styles.coinDot, { backgroundColor: palette.coin }]} />
       <Text style={[styles.pixelTag, { color: palette.coin }]}>{coins}</Text>
     </View>
@@ -237,6 +209,7 @@ export function ReadinessRing({
   return (
     <View
       style={[styles.ringWrap, { width: size, height: size }]}
+      accessible
       accessibilityLabel={`${label} ${clamped} percent`}>
       <Svg width={size} height={size}>
         <Circle
@@ -262,7 +235,7 @@ export function ReadinessRing({
       </Svg>
       <View style={styles.ringCenter}>
         <Text style={[styles.ringNum, { color: ringColor }]}>{clamped}%</Text>
-        <Text style={[styles.pixelTag, { color: palette.muted }]}>{label}</Text>
+        <Text style={[styles.statLabel, { color: palette.muted }]}>{label}</Text>
       </View>
     </View>
   );
@@ -289,7 +262,7 @@ export function StatTile({
         styles.statTile,
         { backgroundColor: palette.card, borderColor: palette.border },
       ]}>
-      <Text style={[styles.pixelTag, { color: accent }]}>{label}</Text>
+      <Text style={[styles.statLabel, { color: accent }]}>{label}</Text>
       <Text style={[styles.statTileVal, { color: palette.text }]}>{value}</Text>
       {sub ? <Text style={[styles.statTileSub, { color: palette.muted }]}>{sub}</Text> : null}
     </View>
@@ -297,13 +270,13 @@ export function StatTile({
 
   if (onPress) {
     return (
-      <Pressable
+      <FocusPressable
         onPress={onPress}
         style={({ pressed }) => [{ flex: 1 }, pressed && styles.pressed]}
         accessibilityRole="button"
         accessibilityLabel={`${label}: ${value}`}>
         {content}
-      </Pressable>
+      </FocusPressable>
     );
   }
   return <View style={{ flex: 1 }}>{content}</View>;
@@ -358,19 +331,23 @@ export function ErrorState({
 }
 
 export function Skeleton({ height = 20, width = '100%' }: { height?: number; width?: number | `${number}%` }) {
-  const { palette } = useTheme();
+  const { palette, reduceMotion } = useTheme();
   const [opacity] = useState(() => new Animated.Value(0.45));
 
   useEffect(() => {
+    if (reduceMotion) {
+      opacity.setValue(1);
+      return;
+    }
     const loop = Animated.loop(
       Animated.sequence([
-        Animated.timing(opacity, { toValue: 0.9, duration: 600, useNativeDriver: true }),
-        Animated.timing(opacity, { toValue: 0.45, duration: 600, useNativeDriver: true }),
+        Animated.timing(opacity, { toValue: 0.9, duration: 850, useNativeDriver: Platform.OS !== 'web', isInteraction: false }),
+        Animated.timing(opacity, { toValue: 0.45, duration: 850, useNativeDriver: Platform.OS !== 'web', isInteraction: false }),
       ]),
     );
     loop.start();
     return () => loop.stop();
-  }, [opacity]);
+  }, [opacity, reduceMotion]);
 
   return (
     <Animated.View
@@ -389,36 +366,42 @@ export function Toast({
   message: string | null;
   onHide: () => void;
 }) {
-  const { palette } = useTheme();
+  const { palette, reduceMotion } = useTheme();
+  const opacity = useMotionValue(message ? 1 : 0, 160);
 
   useEffect(() => {
     if (!message) return;
-    const t = setTimeout(onHide, 2800);
+    const t = setTimeout(onHide, Math.max(3500, message.length * 65));
     return () => clearTimeout(t);
   }, [message, onHide]);
+
+  useEffect(() => {
+    if (message && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(message);
+  }, [message]);
 
   if (!message) return null;
 
   return (
-    <View
+    <Animated.View
+      pointerEvents="none"
       style={[
         styles.toast,
-        { backgroundColor: palette.card, borderColor: palette.grass },
+        { backgroundColor: palette.card, borderColor: palette.grass, opacity: reduceMotion ? 1 : opacity },
       ]}
       accessibilityLiveRegion="polite">
       <Text style={[styles.toastText, { color: palette.text }]}>{message}</Text>
-    </View>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   btnOuter: {
-    borderRadius: Radii.card,
+    borderRadius: Radii.md,
     width: '100%',
   },
   btnFace: {
     minHeight: 48,
-    borderRadius: Radii.card,
+    borderRadius: Radii.md,
     borderWidth: 2,
     paddingHorizontal: Space.md,
     paddingVertical: 12,
@@ -429,9 +412,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontFamily: PixelFonts.displayBold,
     letterSpacing: 0.2,
-  },
-  disabled: {
-    opacity: 0.55,
   },
   questCard: {
     flexDirection: 'row',
@@ -464,10 +444,9 @@ const styles = StyleSheet.create({
   },
   questTitleDone: {
     textDecorationLine: 'line-through',
-    opacity: 0.72,
   },
   questReward: {
-    fontSize: 8.5,
+    fontSize: 10,
     fontFamily: PixelFonts.pixel,
   },
   xpWrap: {
@@ -479,7 +458,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   pixelTag: {
-    fontSize: 9,
+    fontSize: 10,
     fontFamily: PixelFonts.pixel,
     letterSpacing: 0.4,
   },
@@ -489,9 +468,9 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     overflow: 'hidden',
   },
-  xpFill: {
-    height: '100%',
-    borderRadius: Radii.pill,
+  statLabel: {
+    fontSize: 12,
+    fontFamily: PixelFonts.bodyBold,
   },
   coinBadge: {
     flexDirection: 'row',
@@ -524,6 +503,7 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   statTile: {
+    minHeight: 48,
     borderRadius: Radii.card,
     borderWidth: 2,
     padding: Space.md,
@@ -576,6 +556,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   pressed: {
-    opacity: 0.78,
+    opacity: 0.94,
   },
 });

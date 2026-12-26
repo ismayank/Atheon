@@ -44,7 +44,8 @@ function EntryCard({ entry, busy, logSet, saveNotes, remove }: {
     {entry.sets.length === 0 ? <ScreenSub>No sets logged yet.</ScreenSub> :
       entry.sets.map(s => <ScreenSub key={s.id}>Set {s.setNumber} · {summarizeSet(s)}</ScreenSub>)}
     <View style={styles.row}>
-      <ScreenChip label="+ Set" active={edit === 'set'} onPress={() => setEdit(edit === 'set' ? null : 'set')} />
+      <GameButton style={{ width: 'auto' }} label={edit === 'set' ? 'Close set entry' : 'Add set'} accessibilityLabel={edit === 'set' ? 'Close set entry' : `Add set for ${entry.exerciseName}`}
+        tone={edit === 'set' ? 'neutral' : 'grass'} disabled={busy} onPress={() => setEdit(edit === 'set' ? null : 'set')} />
       <ScreenChip label="Exercise notes" onPress={() => { setNotes(entry.notes ?? ''); setEdit('notes'); }} />
       <ScreenChip label="Remove exercise" onPress={() => setEdit('remove')} />
     </View>
@@ -93,6 +94,7 @@ export function ActiveSession({ initial, ended }: { initial: Workout; ended: (fi
       <ScreenLabel>{session.name || 'Freestyle workout'}</ScreenLabel>
       <ScreenTopRow left={`${loggedSets.length} sets logged`} right={`${volumeKg.toLocaleString(undefined, { maximumFractionDigits: 2 })} kg volume`} />
       {!session.exercises.length && <ScreenSub>Choose an exercise to log your first set.</ScreenSub>}
+      <GameButton label="Add exercise" tone={session.exercises.length ? 'neutral' : 'grass'} disabled={action.busy} onPress={() => setPicking(true)} />
       {session.exercises.map(entry => <EntryCard key={entry.id} entry={entry} busy={action.busy}
         logSet={draft => void action.run(async () => {
           const saved = await request<LoggedSet>(`${path}/sets`, jsonBody('POST', setPayload(entry.id, draft)));
@@ -106,7 +108,6 @@ export function ActiveSession({ initial, ended }: { initial: Workout; ended: (fi
           await request(`${path}/exercises/${entry.id}`, { method: 'DELETE' });
           setSession(prev => ({ ...prev, exercises: prev.exercises.filter(e => e.id !== entry.id) }));
         })} />)}
-      <GameButton label="+ Add exercise" disabled={action.busy} onPress={() => setPicking(true)} />
       <GameButton tone="neutral" label="Log sets by voice" disabled={action.busy} onPress={() => router.push({ pathname: '/voicelog', params: { mode: 'workout' } })} />
       <GameButton label="Finish workout" disabled={action.busy || !loggedSets.length} onPress={() => void action.run(async () => {
         await request(`${path}/finish`, { method: 'POST' }); ended(true);

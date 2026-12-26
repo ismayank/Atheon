@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import { View } from 'react-native';
 import { router } from 'expo-router';
 import { JourneyShell } from '@/components/journey-shell';
-import { GameButton, ScreenCard, ScreenChip, ScreenLabel, ScreenSub, ScreenTitle } from '@/components/journey-ui';
+import { GameButton, ScreenCard, ScreenLabel, ScreenSub, ScreenTitle } from '@/components/journey-ui';
 import { LogField, Notice, ReadState, useLogAction, useLogRead, writeJson } from '@/components/health-log-ui';
 import { MealCategoryPicker, MealFields } from '@/components/meal-fields';
 import { useAccount } from '@/context/account-context';
@@ -38,9 +39,9 @@ export default function FoodSearch() {
   return <JourneyShell stepNumber="10">
     <ScreenTitle>Food journal</ScreenTitle>
     <Notice text={action.status} />
-    <MealCategoryPicker value={type} onChange={setType} />
     {custom || selected ? <ScreenCard style={{ gap: 10 }}>
       <ScreenLabel>{custom ? 'Manual entry · whole-entry totals' : selected!.name}</ScreenLabel>
+      <MealCategoryPicker value={type} onChange={setType} disabled={action.busy} />
       {custom ? <MealFields form={form} set={setForm} /> : <>
         <ScreenSub>{selected!.quantityUnit} · {selected!.calories} kcal per serving (estimated)</ScreenSub>
         <LogField label="Number of servings" value={servings} onChange={setServings} />
@@ -53,13 +54,16 @@ export default function FoodSearch() {
       {query.trim() !== term ? <ScreenSub>Searching…</ScreenSub> : <>
         <ReadState state={foods} />
         {foods.data?.length === 0 && <ScreenSub>No matches. Try another name or enter a food manually.</ScreenSub>}
-        {foods.data?.map(item => <ScreenCard key={item.id} style={{ gap: 6 }}>
-          <ScreenLabel>{item.name}</ScreenLabel>
-          <ScreenSub>{item.quantityUnit} · {item.calories} kcal · P {item.proteinGrams} g · C {item.carbsGrams} g · F {item.fatGrams} g (estimated)</ScreenSub>
-          <ScreenChip label={`Choose ${item.name}`} onPress={() => { select(item); setServings('1'); }} />
+        {foods.data?.map(item => <ScreenCard key={item.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View style={{ flex: 1, gap: 4 }}>
+            <ScreenLabel>{item.name}</ScreenLabel>
+            <ScreenSub>{item.quantityUnit} · {item.calories} kcal (estimated)</ScreenSub>
+            <ScreenSub>P {item.proteinGrams} g · C {item.carbsGrams} g · F {item.fatGrams} g</ScreenSub>
+          </View>
+          <GameButton label="Choose" style={{ width: 'auto' }} accessibilityLabel={`Choose ${item.name}`} onPress={() => { select(item); setServings('1'); }} />
         </ScreenCard>)}
       </>}
     </>}
-    <GameButton label="View daily nutrition" onPress={() => router.push('/nutrition')} />
+    <GameButton label="View daily nutrition" tone="neutral" onPress={() => router.push('/nutrition')} />
   </JourneyShell>;
 }

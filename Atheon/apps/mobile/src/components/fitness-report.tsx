@@ -1,7 +1,9 @@
-import { ActivityIndicator, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { BrandColors, PixelFonts, Radii, Space } from '@/constants/journey-theme';
 import { useApiResource } from '@/hooks/use-api-resource';
 import { GameButton } from './pixel-ui';
-import { KeyValueRow, ScreenCard, ScreenLabel, ScreenSub, ScreenTitle } from './journey-ui';
+import { ErrorState, KeyValueRow, ScreenCard, ScreenLabel, ScreenSub, Skeleton } from './journey-ui';
 
 type Report = {
   startDate: string; endDate: string; timezone: string;
@@ -17,24 +19,27 @@ function measurement(n: number | null, unit = '') {
   return n === null ? 'Not logged' : `${n.toLocaleString(undefined, { maximumFractionDigits: 1 })}${unit}`;
 }
 
-export function FitnessReport({ weekly = false }: { weekly?: boolean }) {
+export function FitnessReport({ weekly = false, goal }: { weekly?: boolean; goal?: string }) {
+  const router = useRouter();
   const { result, retry } = useApiResource<Report>(weekly ? '/analytics/weekly' : '/dashboard');
-  if ('loading' in result) return <ScreenCard><ActivityIndicator accessibilityLabel="Loading fitness report" /><ScreenSub>Loading your records...</ScreenSub></ScreenCard>;
-  if ('error' in result) return <ScreenCard><ScreenSub>{result.error}</ScreenSub><GameButton label="Retry report" onPress={retry} /></ScreenCard>;
+  if ('loading' in result) return <View accessibilityLabel="Loading your fitness report"><Skeleton height={180} /><ScreenSub>Loading your records...</ScreenSub></View>;
+  if ('error' in result) return <ErrorState message={result.error} onRetry={retry} />;
   const { data } = result;
   const targets = weekly ? null : data.dailyTargets;
   const target = (value?: number | null, unit = '') => value == null ? '' : ` / ${measurement(value, unit)}`;
   const empty = !(data.workouts.completed || data.nutrition.entries || data.hydration.entries || data.activity.recordedDays || data.recovery.recordedDays);
   return <View style={{ gap: 10 }}>
-    <ScreenTitle>{weekly ? 'Weekly analytics' : 'Your day'}</ScreenTitle>
-    <ScreenSub>{weekly ? `${data.startDate} to ` : ''}{data.endDate} · {data.timezone}</ScreenSub>
+    <View style={reportStyles.hero}>
+      <Text style={reportStyles.kicker}>{weekly ? 'WEEKLY REVIEW' : 'TRAINING JOURNAL'}{goal ? `   /   ${goal.toUpperCase()}` : ''}</Text>
+      <Text accessibilityRole="header" style={reportStyles.title}>{weekly ? 'Your week' : 'Your day'}</Text>
+      <Text style={reportStyles.meta}>{weekly ? `${data.startDate} to ` : ''}{data.endDate} · {data.timezone}</Text>
+      <View style={reportStyles.stats}>
+        <View style={reportStyles.stat}><Text style={reportStyles.value}>{data.workouts.completed}</Text><Text style={reportStyles.meta}>Completed workouts</Text></View>
+        <View style={reportStyles.stat}><Text style={reportStyles.value}>{measurement(data.workouts.volumeKg, ' kg')}</Text><Text style={reportStyles.meta}>Lifting volume</Text></View>
+      </View>
+    </View>
+    <GameButton label={weekly ? 'View workout progress' : 'Open workout'} onPress={() => router.push(weekly ? '/overload' : '/push')} />
     {empty && <ScreenSub>No records yet for this period. Log a workout, a meal, or water to get started.</ScreenSub>}
-    <ScreenCard>
-      <ScreenLabel>Training</ScreenLabel>
-      <KeyValueRow first label="Completed workouts" value={String(data.workouts.completed)} />
-      <KeyValueRow label="Lifting volume" value={measurement(data.workouts.volumeKg, ' kg')} />
-      <KeyValueRow label="Workout time" value={measurement(data.workouts.durationSeconds === null ? null : data.workouts.durationSeconds / 60, ' min')} />
-    </ScreenCard>
     <ScreenCard>
       <ScreenLabel>Nutrition & hydration</ScreenLabel>
       <KeyValueRow first label="Calories" value={measurement(data.nutrition.calories, ' kcal') + target(targets?.calorieTarget, ' kcal')} />
@@ -45,9 +50,20 @@ export function FitnessReport({ weekly = false }: { weekly?: boolean }) {
     <ScreenCard>
       <ScreenLabel>Activity & recovery</ScreenLabel>
       <KeyValueRow first label="Steps" value={measurement(data.activity.steps) + target(targets?.stepGoal)} />
+      <KeyValueRow label="Workout time" value={measurement(data.workouts.durationSeconds === null ? null : data.workouts.durationSeconds / 60, ' min')} />
       <KeyValueRow label="Distance" value={measurement(data.activity.distanceMeters, ' m')} />
       <KeyValueRow label={weekly ? 'Average sleep' : 'Sleep'} value={measurement(data.recovery.averageSleepMinutes, ' min')} />
       <KeyValueRow label={weekly ? 'Average soreness' : 'Soreness'} value={measurement(data.recovery.averageSoreness, ' / 10')} />
     </ScreenCard>
   </View>;
 }
+
+const reportStyles = StyleSheet.create({
+  hero: { backgroundColor: BrandColors.forest, borderRadius: Radii.card, padding: Space.lg, gap: 6 },
+  kicker: { color: BrandColors.mist, fontFamily: PixelFonts.bodyBold, fontSize: 12, letterSpacing: 1.2 },
+  title: { color: '#FFFFFF', fontFamily: PixelFonts.displayBold, fontSize: 38 },
+  meta: { color: BrandColors.mist, fontFamily: PixelFonts.body, fontSize: 14 },
+  stats: { marginTop: Space.md, paddingTop: Space.md, borderTopColor: BrandColors.performance, borderTopWidth: 1, flexDirection: 'row', flexWrap: 'wrap', gap: Space.md },
+  stat: { flexGrow: 1, flexBasis: 110, gap: 3 },
+  value: { color: '#FFFFFF', fontFamily: PixelFonts.bodyBold, fontSize: 26, fontVariant: ['tabular-nums'] },
+});

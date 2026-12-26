@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { JourneyShell } from '@/components/journey-shell';
-import { ScreenCard, ScreenSub, ScreenTitle, ScreenTopRow } from '@/components/journey-ui';
+import { GameButton, ScreenCard, ScreenLabel, ScreenSub, ScreenTitle, ScreenTopRow } from '@/components/journey-ui';
 import { Action, Draft, MicControls, Status, styles, useCoachAction, useCoachApi } from '@/components/coach-controls';
 import { useAccount } from '@/context/account-context';
 import { useTheme } from '@/context/theme-context';
@@ -108,13 +108,14 @@ function Logger({ initialMode }: { initialMode: Mode }) {
     <View style={styles.row}>{(['meal', 'workout'] as const).map(m =>
       <Action key={m} label={m === 'meal' ? 'Meal' : 'Workout'} selected={mode === m} disabled={locked}
         onPress={() => { if (m !== mode) { edit(''); setMode(m); } }} />)}</View>
-    <ScreenSub>Record or type, then review the estimates. Nothing is logged until you confirm each item.</ScreenSub>
+    <ScreenSub>Type a description, or record and stop to send audio to Sarvam for transcription. Nothing is logged until you confirm each item.</ScreenSub>
     <MicControls audio={audio} language={language} changeLanguage={setLanguage} onPress={record} busy={!!busy} />
     <Draft value={draft} onChangeText={edit} maxLength={4000} disabled={locked}
       placeholder={mode === 'meal' ? 'Food and serving sizes' : 'Exercise, reps and optional weight'} />
-    {!preview && <Action label="Preview" onPress={parse} disabled={locked || !draft.trim()} />}
-    {preview && <ScreenCard>
-      <ScreenSub>Preview {index + 1} of {preview.mode === 'meal' ? preview.items.length : preview.sets.length}</ScreenSub>
+    {!preview && <GameButton label="Preview entries" onPress={parse} disabled={locked || !draft.trim()} />}
+    {notice ? <Text accessibilityLiveRegion="polite" style={{ color: palette.text }}>{notice}</Text> : null}
+    {preview && <ScreenCard style={{ gap: 10 }}>
+      <ScreenLabel>Unsaved preview · {index + 1} of {preview.mode === 'meal' ? preview.items.length : preview.sets.length}</ScreenLabel>
       {meal && <>
         <ScreenTitle>{meal.name}</ScreenTitle>
         <ScreenSub>{meal.serving} · estimated {meal.kcal} kcal · protein {meal.p} g · carbs {meal.c} g · fat {meal.f} g</ScreenSub>
@@ -140,11 +141,10 @@ function Logger({ initialMode }: { initialMode: Mode }) {
           <Action label="Open workouts" onPress={() => router.push('/push')} />
         </>}
       </>}
-      <Action label={meal ? 'Confirm & log this food' : 'Confirm & log this set'} disabled={locked || (!meal && !option)} onPress={confirm} />
+      <GameButton label={meal ? 'Confirm & log this food' : 'Confirm & log this set'} disabled={locked || (!meal && !option)} onPress={confirm} />
       <Action label="Skip this item" disabled={locked} onPress={() => advance(preview, false)} />
       <Action label="Discard remaining preview" disabled={locked} onPress={reset} />
     </ScreenCard>}
-    {notice ? <Text accessibilityLiveRegion="polite" style={{ color: palette.text }}>{notice}</Text> : null}
     <Status busy={busy} error={error} />
   </JourneyShell>;
 }

@@ -3,7 +3,7 @@ import { Switch, Text, View } from 'react-native';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { JourneyShell } from '@/components/journey-shell';
-import { ScreenCard, ScreenSub, ScreenTitle, ScreenTopRow } from '@/components/journey-ui';
+import { GameButton, ScreenCard, ScreenLabel, ScreenSub, ScreenTitle, ScreenTopRow } from '@/components/journey-ui';
 import { useTheme } from '@/context/theme-context';
 import { useAccount } from '@/context/account-context';
 import { useLiveAudio } from '@/hooks/use-live-audio';
@@ -138,18 +138,23 @@ function Conversation({ voice, selected }: { voice: boolean; selected: { current
       <Text style={{ color: palette.muted, fontWeight: '700' }}>{m.role === 'USER' ? 'You' : m.role === 'ASSISTANT' ? 'Coach' : 'System'}</Text>
       <Text selectable style={{ color: palette.text }}>{m.content}</Text>
     </ScreenCard>)}
-    <ScreenSub>Messages are saved to your account. Only enable the switch below if you want to share your seven-day summary with Sarvam for this reply.</ScreenSub>
-    <View style={styles.row}>
-      <Switch accessibilityLabel="Share my seven-day summary for this reply" value={summary} onValueChange={setSummary} disabled={locked} />
-      <Text style={{ color: palette.text }}>Include my weekly summary</Text>
-    </View>
-    {voice && <MicControls orb audio={audio} language={language} changeLanguage={setLanguage} onPress={record} busy={!!busy} />}
-    <Draft disabled={locked} maxLength={2000} placeholder={voice ? 'Review your transcript or type a message' : 'Ask the coach'} value={draft} onChangeText={setDraft} />
-    <View style={styles.row}>
-      <Action label="Send message" disabled={locked || !loaded || !draft.trim()} onPress={send} />
-      {lastReply && <Action label={playback.playing ? 'Pause playback' : 'Play latest reply'} disabled={locked}
-        onPress={() => playback.playing ? player.pause() : void run('Preparing audio…', () => play(lastReply))} />}
-    </View>
+    <ScreenCard style={{ gap: 10 }}>
+      <ScreenLabel>Message draft</ScreenLabel>
+      {voice && <>
+        <ScreenSub>Stopping a recording sends the audio to Sarvam for transcription. Review the text before sending your message.</ScreenSub>
+        <MicControls orb audio={audio} language={language} changeLanguage={setLanguage} onPress={record} busy={!!busy} />
+      </>}
+      <Draft disabled={locked} maxLength={2000} placeholder={voice ? 'Review your transcript or type a message' : 'Ask the coach'} value={draft} onChangeText={setDraft} />
+      <ScreenSub>Sent messages are saved to your account.</ScreenSub>
+      <View style={[styles.row, { alignItems: 'center' }]}>
+        <Switch accessibilityLabel="Share my seven-day summary with Sarvam for this reply" value={summary} onValueChange={setSummary} disabled={locked} />
+        <View style={{ flex: 1 }}><ScreenLabel>Share weekly summary</ScreenLabel>
+          <ScreenSub>{summary ? 'Your seven-day summary will be sent to Sarvam for this reply only.' : 'Off · Your seven-day summary will not be shared for this reply.'}</ScreenSub></View>
+      </View>
+      <GameButton label="Send message" disabled={locked || !loaded || !draft.trim()} onPress={send} />
+    </ScreenCard>
+    {lastReply && <Action label={playback.playing ? 'Pause playback' : 'Play latest reply'} disabled={locked}
+      onPress={() => playback.playing ? player.pause() : void run('Preparing audio…', () => play(lastReply))} />}
     <Status busy={busy} error={error || (playback.error ? 'Audio playback failed. Tap play to retry.' : '')} />
   </JourneyShell>;
 }

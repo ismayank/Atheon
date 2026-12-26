@@ -1,6 +1,8 @@
 import React, { useRef, useState } from 'react';
-import { StyleSheet, TextInput, type TextInputProps, View } from 'react-native';
+import { StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native';
+import { FocusPressable } from '@/components/journey-motion';
 import { GameButton, ScreenChip, ScreenLabel } from '@/components/journey-ui';
+import { PixelFonts, Space } from '@/constants/journey-theme';
 import { useTheme } from '@/context/theme-context';
 
 export function useTrainingAction() {
@@ -32,14 +34,24 @@ export function Choices({ values, value, onChange }: { values: readonly string[]
     <ScreenChip key={item} label={item.replace(/_/g, ' ')} active={value === item} onPress={() => onChange(item)} />
   )}</View>;
 }
+export function Disclosure({ label, expanded, onPress, accessibilityLabel }: {
+  label: string; expanded: boolean; onPress: () => void; accessibilityLabel?: string;
+}) {
+  const { palette } = useTheme();
+  return <FocusPressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label}
+    accessibilityState={{ expanded }} onPress={onPress} style={({ pressed }) => [styles.disclosure, { opacity: pressed ? 0.7 : 1 }]}>
+    <Text style={{ color: palette.text, fontFamily: PixelFonts.bodySemi }}>{label} {expanded ? '−' : '+'}</Text>
+  </FocusPressable>;
+}
 export function Pager({ page, more, change }: { page: number; more: boolean; change: (page: number) => void }) {
   if (!page && !more) return null;
   return <View style={styles.row}>
-    <GameButton tone="neutral" label="Previous" disabled={!page} onPress={() => change(page - 1)} />
-    <GameButton tone="neutral" label="Next" disabled={!more} onPress={() => change(page + 1)} />
+    <GameButton style={{ width: 'auto' }} tone="neutral" label="Previous" disabled={!page} onPress={() => change(page - 1)} />
+    <GameButton style={{ width: 'auto' }} tone="neutral" label="Next" disabled={!more} onPress={() => change(page + 1)} />
   </View>;
 }
 export const styles = StyleSheet.create({
   field: { gap: 4 }, row: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  section: { gap: 10 }, input: { borderWidth: 1, padding: 10, borderRadius: 9, fontSize: 15 },
+  section: { gap: 10 }, input: { borderWidth: 1, minHeight: 44, padding: 10, borderRadius: 9, fontSize: 16, fontFamily: PixelFonts.body },
+  disclosure: { minHeight: 44, justifyContent: 'center', paddingHorizontal: Space.xs, alignSelf: 'flex-start' },
 });

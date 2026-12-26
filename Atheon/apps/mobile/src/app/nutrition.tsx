@@ -45,6 +45,7 @@ export default function Nutrition() {
   }
   return <JourneyShell stepNumber="11">
     <ScreenTitle>Daily nutrition</ScreenTitle>
+    <GameButton label="Find or enter food" onPress={() => router.push('/foodsearch')} />
     <ReadState state={daily} />
     {day && <ScreenCard style={{ gap: 8 }}>
       <ScreenLabel>{day.date}</ScreenLabel>
@@ -54,7 +55,6 @@ export default function Nutrition() {
       <KeyValueRow label="Fiber" value={`${day.totals.fiberGrams} g`} />
       <DayNav date={day.date} selected={date} set={setDate} />
     </ScreenCard>}
-    <GameButton label="Find or enter food" onPress={() => router.push('/foodsearch')} />
     <GameButton label="Voice meal log" onPress={() => router.push({ pathname: '/voicelog', params: { mode: 'food' } })} tone="neutral" />
     <ScreenLabel>Meal history · all days</ScreenLabel>
     <Notice text={action.status} />
@@ -66,8 +66,8 @@ export default function Nutrition() {
         {meal.quantity != null ? ` · ${meal.quantity} × ${meal.quantityUnit || 'serving'}` : ''}</ScreenSub>
       <ScreenSub>P {meal.proteinGrams ?? '—'} g · C {meal.carbsGrams ?? '—'} g · F {meal.fatGrams ?? '—'} g · Fiber {meal.fiberGrams ?? '—'} g</ScreenSub>
       {editor?.id === meal.id ? <>
-        <MealCategoryPicker value={type} onChange={setType} />
-        <MealFields form={form} set={setForm} />
+        <MealCategoryPicker value={type} onChange={setType} disabled={action.busy} />
+        <MealFields form={form} set={setForm} original={editor} />
         <GameButton label="Save changes" disabled={action.busy} onPress={save} />
         <GameButton label="Cancel" tone="neutral" disabled={action.busy} onPress={() => setEditor(null)} />
       </> : remove?.id === meal.id ? <>
@@ -75,8 +75,8 @@ export default function Nutrition() {
         <GameButton label="Confirm removal" tone="berry" disabled={action.busy} onPress={() => confirmRemoval(meal)} />
         <GameButton label="Keep meal" tone="neutral" disabled={action.busy} onPress={() => setRemove(null)} />
       </> : <View style={{ flexDirection: 'row', gap: 8 }}>
-        <ScreenChip label="Edit" onPress={() => { if (!action.busy) edit(meal); }} />
-        <ScreenChip label="Remove" onPress={() => { if (!action.busy) { setRemove(meal); setEditor(null); } }} />
+        <ScreenChip label="Edit" disabled={action.busy} onPress={() => edit(meal)} />
+        <ScreenChip label="Remove" disabled={action.busy} onPress={() => { setRemove(meal); setEditor(null); }} />
       </View>}
     </ScreenCard>)}
     <Pager state={history} />

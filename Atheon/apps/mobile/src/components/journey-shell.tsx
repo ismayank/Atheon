@@ -44,7 +44,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Space.md,
     paddingBottom: 92,
     gap: Space.sm + 4,
-    maxWidth: 480,
+    maxWidth: 640,
     width: '100%',
     alignSelf: 'center',
   },

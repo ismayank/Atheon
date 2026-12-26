@@ -55,8 +55,10 @@ export default function Sleep() {
     });
   }
   return <JourneyShell stepNumber="12">
-    <GameButton label={body ? 'Back to sleep & recovery' : 'Open body measurements'} tone="neutral" onPress={() => showBody(!body)} />
-    {body ? <BodyJournal /> : <>
+    {body ? <>
+      <GameButton label="Back to sleep & recovery" tone="neutral" onPress={() => showBody(false)} />
+      <BodyJournal />
+    </> : <>
       <ScreenTitle>Sleep & recovery</ScreenTitle>
       <ScreenCard style={{ gap: 8 }}>
         <ScreenLabel>Daily check-in</ScreenLabel>
@@ -67,6 +69,7 @@ export default function Sleep() {
         <GameButton label="Save recovery check-in" disabled={action.busy} onPress={save} />
         <Notice text={action.status} />
       </ScreenCard>
+      <GameButton label="Open body measurements" tone="neutral" onPress={() => showBody(true)} />
       <ScreenLabel>Recovery history</ScreenLabel>
       <ReadState state={history} />
       {history.rows?.length === 0 && <ScreenSub>No check-ins yet.</ScreenSub>}

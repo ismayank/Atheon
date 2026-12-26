@@ -4,7 +4,7 @@ import { Redirect, useRouter } from 'expo-router';
 import { LoadingScreen } from '@/components/loading-screen';
 import { GoogleCredential } from '@/components/google-credential';
 import { JourneyShell } from '@/components/journey-shell';
-import { PipMascot } from '@/components/pip-mascot';
+import { BrandMark } from '@/components/brand-mark';
 import { GameButton } from '@/components/pixel-ui';
 import { ScreenTitle, ScreenSub } from '@/components/journey-ui';
 import { useAccount } from '@/context/account-context';
@@ -54,10 +54,10 @@ export default function SignInScreen() {
   }
   if (session && snapshot) return <Redirect href={snapshot.completed ? '/home' : '/goal'} />;
   if (busy) return <LoadingScreen label="Contacting Atheon..." />;
-  const input = [styles.input, { color: palette.text, borderColor: palette.border }];
+  const input = [styles.input, { color: palette.text, borderColor: palette.borderStrong, backgroundColor: palette.card }];
   return (
     <JourneyShell stepNumber="01">
-      <PipMascot mood="cheering" size={88} />
+      <BrandMark variant="wordmark" />
       <ScreenTitle>{purpose === 'LOGIN' ? 'Sign in to Atheon' : 'Create your account'}</ScreenTitle>
       <ScreenSub>
         {offerGoogleLink

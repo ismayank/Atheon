@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { JourneyShell } from '@/components/journey-shell';
 import { ErrorState, KeyValueRow, ScreenCard, ScreenChip, ScreenLabel, ScreenSub, ScreenTitle, ScreenTopRow, Skeleton } from '@/components/journey-ui';
-import { Choices, Pager, styles } from '@/components/training/controls';
+import { Choices, Disclosure, Pager, styles } from '@/components/training/controls';
 import { useApiResource } from '@/hooks/use-api-resource';
 import { pagePath, pageSize, pretty, summarizeSet, type Progress, type Workout } from '@/services/training';
 
@@ -18,7 +18,7 @@ function SessionHistory() {
         <ScreenLabel>{s.name || 'Freestyle workout'}</ScreenLabel>
         <ScreenSub>{new Date(s.startedAt).toLocaleString()} · {s.exercises.reduce((n, e) => n + e.sets.length, 0)} sets
           {s.durationSeconds != null ? ` · ${Math.floor(s.durationSeconds / 60)}m ${s.durationSeconds % 60}s` : ''}</ScreenSub>
-        <ScreenChip label={expanded === s.id ? 'Hide session' : 'View session'} onPress={() => setExpanded(expanded === s.id ? '' : s.id)} />
+        <Disclosure label="Session details" expanded={expanded === s.id} onPress={() => setExpanded(expanded === s.id ? '' : s.id)} />
         {expanded === s.id && (!s.exercises.length ? <ScreenSub>No exercises recorded.</ScreenSub> :
           s.exercises.map(e => <React.Fragment key={e.id}>
             <ScreenLabel>{e.exerciseName}</ScreenLabel>

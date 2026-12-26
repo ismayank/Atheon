@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { Redirect, useRouter } from 'expo-router';
 import { JourneyShell } from '@/components/journey-shell';
+import { BrandMark } from '@/components/brand-mark';
 import { ScreenSub, ScreenTitle } from '@/components/journey-ui';
 import { LoadingScreen } from '@/components/loading-screen';
 import { GameButton } from '@/components/pixel-ui';
@@ -42,6 +43,7 @@ export default function VerifyCodeScreen() {
   if (pending) return <LoadingScreen label={pending} />;
   return (
     <JourneyShell stepNumber="01">
+      <BrandMark variant="wordmark" />
       <ScreenTitle>Check your email</ScreenTitle>
       <ScreenSub>Enter the six-digit code for {email}.</ScreenSub>
       <View style={styles.digits}>

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useRouter } from 'expo-router';
 import { JourneyShell } from '@/components/journey-shell';
-import { ErrorState, GameButton, ScreenSub, ScreenTitle, ScreenTopRow, Skeleton } from '@/components/journey-ui';
+import { ErrorState, GameButton, ScreenCard, ScreenSub, ScreenTitle, ScreenTopRow, Skeleton } from '@/components/journey-ui';
 import { Catalog } from '@/components/training/catalog';
 import { Choices, Field, useTrainingAction } from '@/components/training/controls';
 import { Plans } from '@/components/training/plans';
@@ -35,13 +35,13 @@ export default function WorkoutScreen() {
       tab === 'Plans' ? <Plans start={result.data.session ? undefined : start} /> :
       result.data.session ? <ActiveSession key={result.data.session.id} initial={result.data.session} ended={finished => {
         retry(); if (finished) router.push('/overload');
-      }} /> : <>
-        <ScreenSub>Start a freestyle workout, or choose one of your saved plans.</ScreenSub>
+      }} /> : <ScreenCard style={{ gap: 10 }}>
+        <ScreenSub>Start an empty session to add exercises and log sets as you go.</ScreenSub>
         <Field label="Workout name (optional)" value={name} onChangeText={setName} maxLength={150} />
         {action.error ? <ErrorState message={action.error} onRetry={retry} /> : null}
         <GameButton label="Start freestyle workout" disabled={action.busy} onPress={() => void action.run(() => start())} />
         <GameButton tone="neutral" label="Choose a plan" disabled={action.busy} onPress={() => setTab('Plans')} />
-      </>}
+      </ScreenCard>}
     <GameButton tone="neutral" label="View training history & progress" onPress={() => router.push('/overload')} />
   </JourneyShell>;
 }

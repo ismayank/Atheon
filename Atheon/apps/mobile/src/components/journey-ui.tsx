@@ -1,6 +1,7 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { StyleSheet, Text, View, ViewStyle } from 'react-native';
 
+import { FocusPressable, ProgressFill } from '@/components/journey-motion';
 import { GameButton } from '@/components/pixel-ui';
 import { PixelFonts, Radii, Space } from '@/constants/journey-theme';
 import { useTheme } from '@/context/theme-context';
@@ -19,7 +20,7 @@ export function ScreenTopRow({ left, right }: { left: string; right: string; dar
 
 export function ScreenTitle({ children }: { children: React.ReactNode; dark?: boolean }) {
   const { palette } = useTheme();
-  return <Text style={[styles.title, { color: palette.text }]}>{children}</Text>;
+  return <Text accessibilityRole="header" style={[styles.title, { color: palette.text }]}>{children}</Text>;
 }
 
 export function ScreenSub({ children, center = false }: { children: React.ReactNode; dark?: boolean; center?: boolean }) {
@@ -81,27 +82,28 @@ export function ProgressBar({
   pct,
   color,
   large = false,
+  label,
 }: {
   pct: number;
   color?: string;
   large?: boolean;
+  label?: string;
   dark?: boolean;
 }) {
   const { palette } = useTheme();
-  const clamped = Math.max(0, Math.min(100, pct));
+  const clamped = Number.isFinite(pct) ? Math.max(0, Math.min(100, pct)) : 0;
   return (
     <View
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={label ?? 'Progress'}
+      accessibilityValue={{ min: 0, max: 100, now: Math.round(clamped) }}
       style={[
         styles.barTrack,
         large && styles.barLarge,
         { backgroundColor: palette.cardSoft, borderColor: palette.border },
       ]}>
-      <View
-        style={[
-          styles.barFill,
-          { width: `${clamped}%`, backgroundColor: color ?? palette.grass },
-        ]}
-      />
+      <ProgressFill percent={clamped} color={color ?? palette.grass} />
     </View>
   );
 }
@@ -125,7 +127,7 @@ export function MacroRow({
         <Text style={[styles.macroLabel, { color: palette.muted }]}>{label}</Text>
         <Text style={[styles.macroValue, { color: palette.text }]}>{value}</Text>
       </View>
-      <ProgressBar pct={pct} color={color ?? palette.grass} />
+      <ProgressBar pct={pct} color={color ?? palette.grass} label={label} />
     </View>
   );
 }
@@ -179,32 +181,38 @@ export function ScreenCard({
 
 export function ScreenChip({
   label,
-  active = false,
+  active,
   color,
   onPress,
+  disabled = false,
 }: {
   label: string;
   dark?: boolean;
   active?: boolean;
   color?: string;
   onPress?: () => void;
+  disabled?: boolean;
 }) {
   const { palette } = useTheme();
   const accent = color ?? palette.grass;
   const chipStyle = [
     styles.chip,
-    { backgroundColor: palette.cardSoft, borderColor: palette.border },
-    active && { backgroundColor: `${accent}22`, borderColor: accent },
+    { backgroundColor: palette.card, borderColor: onPress ? palette.borderStrong : palette.border },
+    active && { backgroundColor: palette.grassSoft, borderColor: accent },
+    disabled && { backgroundColor: palette.disabledSurface, borderColor: palette.border },
   ];
-  const textStyle = [styles.chipText, { color: active ? accent : palette.muted }];
+  const textStyle = [styles.chipText, { color: disabled ? palette.disabledText : active ? accent : palette.muted }];
   if (onPress) {
     return (
-      <Pressable
+      <FocusPressable
         onPress={onPress}
         accessibilityRole="button"
-        style={({ pressed }) => [...chipStyle, pressed && styles.pressed]}>
-        <Text style={textStyle}>{label}</Text>
-      </Pressable>
+        accessibilityLabel={label}
+        disabled={disabled}
+        accessibilityState={{ selected: active, disabled }}
+        style={({ pressed }) => [...chipStyle, styles.chipTarget, pressed && styles.pressed]}>
+        <Text style={textStyle}>{active ? '✓ ' : ''}{label}</Text>
+      </FocusPressable>
     );
   }
   return (
@@ -219,12 +227,14 @@ export function JourneyButton({
   onPress,
   variant = 'accent',
   done = false,
+  disabled = false,
   style,
 }: {
   label: string;
   onPress: () => void;
   variant?: 'dark' | 'accent' | 'ghost' | 'coral';
   done?: boolean;
+  disabled?: boolean;
   style?: ViewStyle;
 }) {
   const tone = done
@@ -234,7 +244,7 @@ export function JourneyButton({
       : variant === 'ghost'
         ? 'neutral'
         : 'grass';
-  return <GameButton label={label} onPress={onPress} tone={tone} style={style} />;
+  return <GameButton label={label} onPress={onPress} tone={tone} style={style} disabled={disabled} />;
 }
 
 export function StepperControl({
@@ -256,7 +266,7 @@ export function StepperControl({
     <View style={styles.stepperRow}>
       <Text style={[styles.stepperLabel, { color: palette.text }]}>{label}</Text>
       <View style={styles.stepperRight}>
-        <Pressable
+        <FocusPressable
           onPress={onDec}
           accessibilityRole="button"
           accessibilityLabel={`Decrease ${label}`}
@@ -266,9 +276,9 @@ export function StepperControl({
             pressed && styles.pressed,
           ]}>
           <Text style={[styles.stepBtnText, { color: palette.text }]}>−</Text>
-        </Pressable>
+        </FocusPressable>
         <Text style={[styles.stepperVal, { color }]}>{value}</Text>
-        <Pressable
+        <FocusPressable
           onPress={onInc}
           accessibilityRole="button"
           accessibilityLabel={`Increase ${label}`}
@@ -278,7 +288,7 @@ export function StepperControl({
             pressed && styles.pressed,
           ]}>
           <Text style={[styles.stepBtnText, { color: palette.text }]}>+</Text>
-        </Pressable>
+        </FocusPressable>
       </View>
     </View>
   );
@@ -298,14 +308,14 @@ export function VerticalBars({
   return (
     <View style={[styles.vbars, { height }]}>
       {bars.map((b, i) => (
-        <View key={`${b.label}-${i}`} style={styles.vbarCol}>
+        <View key={`${b.label}-${i}`} accessible accessibilityLabel={`${b.label}, ${Math.round(b.pct)} percent`} style={styles.vbarCol}>
           <View style={styles.vbarTrack}>
             <View
               style={[
                 styles.vbarFill,
                 {
-                  height: `${Math.max(8, Math.min(100, b.pct))}%`,
-                  backgroundColor: b.hi ? accent : palette.cardSoft,
+                  height: `${Math.max(0, Math.min(100, b.pct))}%`,
+                  backgroundColor: b.hi ? accent : palette.borderStrong,
                 },
               ]}
             />
@@ -355,8 +365,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   topText: {
-    fontSize: 8.5,
-    fontFamily: PixelFonts.pixel,
+    fontSize: 12,
+    fontFamily: PixelFonts.bodyBold,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
@@ -371,8 +381,8 @@ const styles = StyleSheet.create({
     fontFamily: PixelFonts.body,
   },
   label: {
-    fontSize: 8.5,
-    fontFamily: PixelFonts.pixel,
+    fontSize: 12,
+    fontFamily: PixelFonts.bodyBold,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
@@ -407,12 +417,12 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   scoreLabel: {
-    fontSize: 8.5,
-    fontFamily: PixelFonts.pixel,
+    fontSize: 12,
+    fontFamily: PixelFonts.bodyBold,
     textTransform: 'uppercase',
   },
   scoreSub: {
-    fontSize: 10.5,
+    fontSize: 12,
     fontFamily: PixelFonts.bodySemi,
   },
   barTrack: {
@@ -423,10 +433,6 @@ const styles = StyleSheet.create({
   },
   barLarge: {
     height: 12,
-  },
-  barFill: {
-    height: '100%',
-    borderRadius: Radii.pill,
   },
   macroBlock: {
     gap: 6,
@@ -447,6 +453,8 @@ const styles = StyleSheet.create({
   },
   kvRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
     justifyContent: 'space-between',
     alignItems: 'baseline',
     paddingVertical: 10,
@@ -461,7 +469,7 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   card: {
-    borderWidth: 2,
+    borderWidth: 1,
     borderRadius: Radii.card,
     paddingHorizontal: Space.md,
     paddingVertical: 14,
@@ -475,11 +483,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   chipText: {
-    fontSize: 11.5,
+    fontSize: 13,
     fontFamily: PixelFonts.bodyBold,
+  },
+  chipTarget: {
+    minHeight: 48,
+    minWidth: 48,
+    alignItems: 'center',
   },
   stepperRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingVertical: 6,
@@ -494,9 +509,9 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   stepBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
@@ -535,8 +550,8 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   vbarLabel: {
-    fontSize: 9,
-    fontFamily: PixelFonts.pixel,
+    fontSize: 12,
+    fontFamily: PixelFonts.bodySemi,
   },
   wave: {
     flexDirection: 'row',
@@ -549,6 +564,6 @@ const styles = StyleSheet.create({
     opacity: 0.92,
   },
   pressed: {
-    opacity: 0.78,
+    opacity: 0.94,
   },
 });

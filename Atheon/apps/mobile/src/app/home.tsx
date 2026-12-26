@@ -34,7 +34,6 @@ export default function QuestHomeScreen() {
   } = useRewards();
 
   if (!snapshot?.goal || !snapshot.targets) return null;
-  const targets = snapshot.targets;
   const allDone = quests.every((q) => q.done);
   const pipMood = restDayActive
     ? 'sleeping'
@@ -44,11 +43,7 @@ export default function QuestHomeScreen() {
 
   return (
     <JourneyShell stepNumber="00">
-      <FitnessReport />
-      <GameButton label="Open workout" onPress={() => router.push('/push')} />
-      <Text style={[styles.sectionTitle, { color: palette.text }]}>
-        {GOAL_PRESETS[snapshot.goal].name} · {targets.kcal.toLocaleString('en-IN')} kcal/day
-      </Text>
+      <FitnessReport goal={GOAL_PRESETS[snapshot.goal].name} />
       <GameButton tone="neutral" label="Edit preferences and targets" onPress={() => router.push('/goal')} />
       {/* Level, Coins & Pip hero card */}
       <View

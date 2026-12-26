@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { AppIcon, AppIconName } from '@/components/app-icon';
 import { JourneyShell } from '@/components/journey-shell';
-import { PipMascot } from '@/components/pip-mascot';
+import { BrandMark } from '@/components/brand-mark';
 import { ScreenCard, ScreenLabel, ScreenSub, ScreenTitle } from '@/components/journey-ui';
 import { PixelFonts, Radii, Space } from '@/constants/journey-theme';
 import { useTheme } from '@/context/theme-context';
@@ -26,7 +26,7 @@ export default function HelpScreen() {
   return (
     <JourneyShell stepNumber="16">
       <View style={styles.topRow}>
-        <PipMascot mood="idle" size={52} />
+        <BrandMark variant="emblem" width={44} />
         <View style={{ flex: 1 }}>
           <ScreenTitle>Help &amp; Privacy</ScreenTitle>
           <ScreenSub>Guides, privacy info, and all modules.</ScreenSub>
