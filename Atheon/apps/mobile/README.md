@@ -4,17 +4,19 @@ This is an [Expo](https://expo.dev) project created with [`create-expo-app`](htt
 
 ## Get started
 
-1. Install dependencies
+Run commands from the inner `Atheon` pnpm workspace (the directory containing the lockfile).
 
-   ```bash
-   npm install
-   ```
+1. Restore missing dependencies with `pnpm install --frozen-lockfile`. Provision the API's local environment securely. Use an isolated development database provisioned with the existing schema; do not reset or migrate a shared database to test onboarding.
 
-2. Start the app
+2. Start the API with `pnpm dev:api`. Expo Web development requests use `/api/v1` on the Expo port; Metro forwards them to `127.0.0.1:3000`, so no browser CORS change is needed. Leave `EXPO_PUBLIC_API_URL` unset to use the proxy, and restart Expo after changing its configuration. The Android emulator still uses `http://10.0.2.2:3000/api/v1`. For a physical device or deployed web app set `EXPO_PUBLIC_API_URL` to the reachable API URL **including** `/api/v1`; do not place API keys in Expo variables.
 
-   ```bash
-   npx expo start
-   ```
+3. Run `pnpm dev:mobile` and open the Android development build. Choose **Create a new account** for a new email or **Sign in** for an existing account. Both flows verify an emailed OTP; there is no local password or test fixture. Real email delivery requires a configured backend sender.
+
+### Onboarding acceptance check
+
+A successful email request opens a separate six-digit verification screen. You can paste a code, request another, or change the email. During onboarding, search the timezone dropdown for a city or zone and select a result; Mumbai uses `Asia/Kolkata`. Leaving the timezone unset is supported.
+
+With two authorized development accounts, save a goal, preferences, and edited daily targets as the first user. Reopen the app or sign in on another installation: the dashboard and editor should load the saved values. Check that a failed save leaves the editor open, a retry does not duplicate the goal, and signing into the second account does not display the first account's data. Sensors are optional. Google sign-in and syncing workout or meal history are outside this milestone.
 
 In the output, you'll find options to open the app in a
 

@@ -23,7 +23,27 @@
 
 ## Description
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+Atheon's NestJS API serves `/api/v1`. Interactive endpoint documentation is available at `/api/v1/docs`.
+
+### Authenticated onboarding
+
+Use email OTP signup/login and send the resulting access token as `Authorization: Bearer <token>`. `GET /api/v1/onboarding` reads the current user's settings, primary goal and targets; `completed: false` is a normal first-login result. `PUT /api/v1/onboarding` saves the reviewed values together. Do not send a user ID.
+
+```json
+{
+  "goal": "maintenance",
+  "settings": {
+    "unitSystem": "METRIC",
+    "dietaryPreferences": ["vegetarian"],
+    "allergies": [],
+    "availableEquipment": ["DUMBBELL"],
+    "timezone": "Asia/Kolkata"
+  },
+  "targets": { "kcal": 2200, "p": 110, "c": 260, "f": 80, "stepGoal": 8000, "waterGoalL": 2.5 }
+}
+```
+
+Macros are grams per day; water is litres per day at the API boundary and millilitres in storage. The example is a payload fixture, not a recommended target. Onboarding reuses the existing schema; it does not require a database migration.
 
 ## Project setup
 

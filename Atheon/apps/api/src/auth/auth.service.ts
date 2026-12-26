@@ -1,5 +1,7 @@
 import {
   Injectable,
+  Logger,
+  ServiceUnavailableException,
   InternalServerErrorException,
   HttpException,
   HttpStatus,
@@ -7,7 +9,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Resend } from 'resend';
+import { SmtpMailService } from './smtp-mail.service.js';
 import {
   createHmac,
   randomInt,
@@ -17,6 +19,7 @@ import {
   randomUUID,
 } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { Prisma } from '../generated/prisma/client.js';
 import { RequestOtpDto } from './dto/request-otp.dto.js';
 import { VerifyOtpDto } from './dto/verify-otp.dto.js';
 import { RefreshTokenDto } from './dto/refresh-token.dto.js';
@@ -28,9 +31,8 @@ import { JwtService } from '@nestjs/jwt';
 
 @Injectable()
 export class AuthService {
-  private readonly resend: Resend;
+  private readonly logger = new Logger(AuthService.name);
   private readonly otpSecret: string;
-  private readonly emailFrom: string;
 
   private readonly OTP_EXPIRY_MINUTES = 5;
   private readonly RESEND_COOLDOWN_SECONDS = 60;
@@ -38,14 +40,11 @@ export class AuthService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly config: ConfigService,
+    config: ConfigService,
     private readonly jwt: JwtService,
+    private readonly mail: SmtpMailService,
   ) {
-    this.resend = new Resend(this.config.getOrThrow<string>('RESEND_API_KEY'));
-
-    this.otpSecret = this.config.getOrThrow<string>('AUTH_OTP_SECRET');
-
-    this.emailFrom = this.config.getOrThrow<string>('AUTH_EMAIL_FROM');
+    this.otpSecret = config.getOrThrow<string>('AUTH_OTP_SECRET');
   }
 
   private generateOtp(): string {
@@ -90,6 +89,28 @@ export class AuthService {
     return createHash('sha256').update(token).digest('hex');
   }
 
+  private async findOtpAccount(email: string) {
+    // Retry only this read. Replaying the OTP write or send could deliver two codes.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await this.prisma.user.findUnique({
+          where: { email },
+          select: { id: true, isActive: true },
+        });
+      } catch (error) {
+        if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P1017') {
+          throw error;
+        }
+        if (attempt === 0) {
+          this.logger.warn('Database connection closed during OTP account lookup; retrying once.');
+          continue;
+        }
+        this.logger.error('Database connection closed again during OTP account lookup.');
+        throw new ServiceUnavailableException('Cannot reach the account database. Please try again shortly.');
+      }
+    }
+  }
+
   async requestOtp(dto: RequestOtpDto) {
     const email = dto.email.trim().toLowerCase();
     const purpose = dto.purpose;
@@ -103,13 +124,7 @@ export class AuthService {
     };
 
     // Check whether this email is eligible for the requested operation.
-    const existingUser = await this.prisma.user.findUnique({
-      where: { email },
-      select: {
-        id: true,
-        isActive: true,
-      },
-    });
+    const existingUser = await this.findOtpAccount(email);
 
     if (purpose === 'SIGNUP' && existingUser) {
       return genericResponse;
@@ -118,7 +133,6 @@ export class AuthService {
     if (purpose === 'LOGIN' && (!existingUser || !existingUser.isActive)) {
       return genericResponse;
     }
-
     const now = new Date();
 
     // Only active, unexpired challenges should enforce the cooldown.
@@ -168,8 +182,7 @@ export class AuthService {
     });
 
     try {
-      const { error } = await this.resend.emails.send({
-        from: this.emailFrom,
+      await this.mail.send({
         to: email,
         subject:
           purpose === 'SIGNUP'
@@ -186,10 +199,6 @@ export class AuthService {
           expiryMinutes: this.OTP_EXPIRY_MINUTES,
         }),
       });
-
-      if (error) {
-        throw new Error('Resend email delivery failed.');
-      }
     } catch {
       // Invalidate the challenge if email delivery fails.
       await this.prisma.authOtpChallenge.update({

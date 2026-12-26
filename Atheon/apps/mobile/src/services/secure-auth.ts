@@ -1,53 +1,34 @@
 import { Platform } from 'react-native';
+import type { AuthUser, AuthTokens } from './api-hooks';
 
-const TOKEN_KEY = 'atehon_auth_session_v1';
+const key = 'atehon_auth_session_v1';
+export type Session = { user: AuthUser; tokens: AuthTokens };
 
-/**
- * Stores auth tokens in expo-secure-store on iOS/Android and sessionStorage on Web.
- */
-export const secureAuthStorage = {
-  async saveSession(rawJson: string): Promise<void> {
-    try {
-      if (Platform.OS === 'web') {
-        if (typeof window !== 'undefined' && window.sessionStorage) {
-          window.sessionStorage.setItem(TOKEN_KEY, rawJson);
-        }
-        return;
-      }
-      const SecureStore = await import('expo-secure-store');
-      await SecureStore.setItemAsync(TOKEN_KEY, rawJson);
-    } catch {
-      // Ignore storage error
-    }
-  },
+export async function storeSession(session: Session | null) {
+  if (Platform.OS === 'web') {
+    if (session) sessionStorage.setItem(key, JSON.stringify(session));
+    else sessionStorage.removeItem(key);
+  } else {
+    const store = await import('expo-secure-store');
+    if (session) await store.setItemAsync(key, JSON.stringify(session));
+    else await store.deleteItemAsync(key);
+  }
+}
 
-  async loadSession(): Promise<string | null> {
-    try {
-      if (Platform.OS === 'web') {
-        if (typeof window !== 'undefined' && window.sessionStorage) {
-          return window.sessionStorage.getItem(TOKEN_KEY);
-        }
-        return null;
-      }
-      const SecureStore = await import('expo-secure-store');
-      return await SecureStore.getItemAsync(TOKEN_KEY);
-    } catch {
-      return null;
-    }
-  },
-
-  async clearSession(): Promise<void> {
-    try {
-      if (Platform.OS === 'web') {
-        if (typeof window !== 'undefined' && window.sessionStorage) {
-          window.sessionStorage.removeItem(TOKEN_KEY);
-        }
-        return;
-      }
-      const SecureStore = await import('expo-secure-store');
-      await SecureStore.deleteItemAsync(TOKEN_KEY);
-    } catch {
-      // Ignore
-    }
-  },
-};
+export async function loadSession(): Promise<Session | null> {
+  const raw =
+    Platform.OS === 'web'
+      ? sessionStorage.getItem(key)
+      : await (await import('expo-secure-store')).getItemAsync(key);
+  if (!raw) return null;
+  const session: Session = JSON.parse(raw);
+  if (
+    !session?.user?.id ||
+    !session.user.email ||
+    !session.tokens?.accessToken ||
+    !session.tokens.refreshToken
+  ) {
+    throw new Error('Invalid saved session. Sign out and sign in again.');
+  }
+  return session;
+}

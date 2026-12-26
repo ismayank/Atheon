@@ -27,7 +27,7 @@ export default function ProfileScreen() {
     useJourney();
   const { showToast, resetRewards } = useRewards();
 
-  const [displayName, setDisplayName] = useState(authUser?.displayName ?? 'Mayank');
+  const [displayName, setDisplayName] = useState(authUser?.displayName ?? '');
   const [age, setAge] = useState('23');
   const [heightCm, setHeightCm] = useState('176');
   const [weightKg, setWeightKg] = useState('72');
@@ -51,7 +51,6 @@ export default function ProfileScreen() {
   const handleConfirmSignOut = () => {
     const run = async () => {
       await logout();
-      router.replace('/');
     };
     if (Platform.OS === 'web') {
       run();
@@ -59,7 +58,7 @@ export default function ProfileScreen() {
     }
     Alert.alert(
       'Sign out?',
-      'This revokes your session and clears SecureStore and cached offline data.',
+      'This removes your local session and requests server sign-out.',
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Sign out', style: 'destructive', onPress: run },
@@ -69,10 +68,10 @@ export default function ProfileScreen() {
 
   const handleDeleteAccount = () => {
     const run = async () => {
-      await offlineStorage.clearAll();
+      if (authUser) await Promise.all(['waterL', 'steps', 'sleepHours', 'loggedMeals', 'rewards']
+        .map(key => offlineStorage.removeItem(`${authUser.id}:${key}`)));
       resetRewards();
       await logout();
-      router.replace('/');
     };
     if (Platform.OS === 'web') {
       run();
@@ -94,7 +93,7 @@ export default function ProfileScreen() {
         <PipMascot mood="idle" size={62} />
         <View style={{ flex: 1 }}>
           <ScreenTitle>{displayName || 'ATEHON Athlete'}</ScreenTitle>
-          <ScreenSub>{authUser?.email ?? 'Local test session'}</ScreenSub>
+          <ScreenSub>{authUser?.email}</ScreenSub>
         </View>
       </View>
 

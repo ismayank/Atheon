@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 
 const DEFAULT_API_BASE = Platform.select({
+  web: __DEV__ ? '/api/v1' : 'http://localhost:3000/api/v1',
   android: 'http://10.0.2.2:3000/api/v1',
   default: 'http://localhost:3000/api/v1',
 });
@@ -10,6 +11,26 @@ export const API_BASE_URL = (
 ).replace(/\/+$/, '');
 
 export type AuthPurpose = 'SIGNUP' | 'LOGIN';
+
+export const equipmentOptions = ['NONE', 'DUMBBELL', 'BARBELL', 'KETTLEBELL', 'RESISTANCE_BAND', 'MACHINE', 'CABLE', 'BENCH', 'PULL_UP_BAR', 'TREADMILL', 'STATIONARY_BIKE', 'OTHER'] as const;
+export type Preferences = {
+  unitSystem: 'METRIC' | 'IMPERIAL';
+  dietaryPreferences: string[];
+  allergies: string[];
+  availableEquipment: (typeof equipmentOptions[number])[];
+  timezone: string | null;
+};
+export type OnboardingInput = {
+  settings: Preferences;
+  goal: 'bulking' | 'cutting' | 'maintenance';
+  targets: { kcal: number; p: number; c: number; f: number; stepGoal: number; waterGoalL: number };
+};
+export type OnboardingSnapshot = {
+  completed: boolean;
+  settings: Preferences;
+  goal: OnboardingInput['goal'] | null;
+  targets: OnboardingInput['targets'] | null;
+};
 
 export type AuthUser = {
   id: string;
@@ -147,6 +168,17 @@ export const profileApi = {
         Authorization: `Bearer ${accessToken}`,
       },
       body: JSON.stringify({ displayName: displayName.trim() }),
+    });
+  },
+};
+
+export const onboardingApi = {
+  read(token: string) {
+    return apiRequest<OnboardingSnapshot>('/onboarding', { headers: { Authorization: `Bearer ${token}` } });
+  },
+  save(token: string, input: OnboardingInput) {
+    return apiRequest<OnboardingSnapshot>('/onboarding', {
+      method: 'PUT', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(input),
     });
   },
 };

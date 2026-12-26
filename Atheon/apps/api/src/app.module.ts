@@ -6,6 +6,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { ProfileModule } from './profile/profile.module.js';
 import { AiModule } from './ai/ai.module.js';
+import { OnboardingModule } from './onboarding/onboarding.module.js';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { AiModule } from './ai/ai.module.js';
     AuthModule,
     ProfileModule,
     AiModule,
+    OnboardingModule,
   ],
   controllers: [AppController],
   providers: [AppService],

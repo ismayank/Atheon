@@ -132,7 +132,6 @@ export default function PermissionsScreen() {
 
   const handleLogout = async () => {
     await logout();
-    router.replace('/');
   };
 
   return (

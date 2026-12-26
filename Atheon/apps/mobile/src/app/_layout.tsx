@@ -33,6 +33,7 @@ import { PipMascot } from '@/components/pip-mascot';
 import { Toast } from '@/components/pixel-ui';
 import { PixelFonts, Radii, Space } from '@/constants/journey-theme';
 import { JourneyProvider, useJourney } from '@/context/journey-context';
+import { AccountProvider, useAccount } from '@/context/account-context';
 import { RewardsProvider, useRewards } from '@/context/rewards-context';
 import { PixelThemeProvider, useTheme } from '@/context/theme-context';
 
@@ -103,6 +104,7 @@ function PersistentAppChrome() {
   const pathname = usePathname() || '/';
   const { palette, mode, toggleMode } = useTheme();
   const { authUser, logout, addWaterMl } = useJourney();
+  const { snapshot } = useAccount();
   const { streakDays, restDayActive, awardXP, completeQuest, toastMsg, clearToast } =
     useRewards();
 
@@ -110,7 +112,7 @@ function PersistentAppChrome() {
   const [searchQuery, setSearchQuery] = useState('');
   const [quickAddOpen, setQuickAddOpen] = useState(false);
 
-  const isAuthScreen = pathname === '/' || pathname === '/index';
+  const isAuthScreen = !snapshot?.completed || pathname === '/' || pathname === '/index';
   const activeTab = activeTabForPath(pathname);
   const pills = SUB_PILLS[activeTab];
 
@@ -124,17 +126,16 @@ function PersistentAppChrome() {
 
   const confirmSignOut = () => {
     if (Platform.OS === 'web') {
-      logout().then(() => router.replace('/'));
+      void logout();
       return;
     }
-    Alert.alert('Sign out?', 'This clears your local session and cached data.', [
+    Alert.alert('Sign out?', 'Your local session will be removed.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Sign out',
         style: 'destructive',
         onPress: async () => {
           await logout();
-          router.replace('/');
         },
       },
     ]);
@@ -201,7 +202,7 @@ function PersistentAppChrome() {
                   { backgroundColor: palette.grassSoft, borderColor: palette.grass },
                 ]}>
                 <Text style={[styles.avatarText, { color: palette.grass }]}>
-                  {(authUser?.displayName ?? 'M').charAt(0).toUpperCase()}
+                  {(authUser?.displayName || authUser?.email || '').charAt(0).toUpperCase()}
                 </Text>
               </Pressable>
             </View>
@@ -253,10 +254,17 @@ function PersistentAppChrome() {
             contentStyle: { backgroundColor: palette.canvas },
           }}>
           <Stack.Screen name="index" />
-          <Stack.Screen name="home" />
+          <Stack.Protected guard={!authUser}><Stack.Screen name="verify-code" /></Stack.Protected>
+          <Stack.Protected guard={!!authUser && !!snapshot?.completed}>
+            <Stack.Screen name="home" />
+          </Stack.Protected>
+          <Stack.Protected guard={!!authUser}>
           <Stack.Screen name="permissions" />
           <Stack.Screen name="goal" />
           <Stack.Screen name="targets" />
+          </Stack.Protected>
+          <Stack.Protected guard={!!authUser && !!snapshot?.completed}>
+          <Stack.Screen name="explore" />
           <Stack.Screen name="push" />
           <Stack.Screen name="overload" />
           <Stack.Screen name="steps" />
@@ -270,6 +278,7 @@ function PersistentAppChrome() {
           <Stack.Screen name="voicecoach" />
           <Stack.Screen name="help" />
           <Stack.Screen name="profile" />
+          </Stack.Protected>
         </Stack>
       </View>
 
@@ -544,14 +553,17 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <PixelThemeProvider>
-        <RewardsProvider>
-          <JourneyProvider>
-            <PersistentAppChrome />
-          </JourneyProvider>
-        </RewardsProvider>
+        <AccountProvider><AccountJourney /></AccountProvider>
       </PixelThemeProvider>
     </GestureHandlerRootView>
   );
+}
+
+function AccountJourney() {
+  const { session } = useAccount();
+  return <RewardsProvider key={session?.user.id ?? 'signed-out'} userId={session?.user.id}>
+    <JourneyProvider><PersistentAppChrome /></JourneyProvider>
+  </RewardsProvider>;
 }
 
 const styles = StyleSheet.create({

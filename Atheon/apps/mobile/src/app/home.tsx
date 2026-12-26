@@ -14,13 +14,16 @@ import {
 } from '@/components/pixel-ui';
 import { PixelFonts, Radii, Space } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
+import { useAccount } from '@/context/account-context';
+import { GOAL_PRESETS } from '@/data/mock-data';
 import { useRewards } from '@/context/rewards-context';
 import { useTheme } from '@/context/theme-context';
 
 export default function QuestHomeScreen() {
   const router = useRouter();
   const { palette } = useTheme();
-  const { readinessScore, nutritionTotals, targets, steps, waterL } = useJourney();
+  const { readinessScore, nutritionTotals, steps, waterL, sleepHours } = useJourney();
+  const { snapshot } = useAccount();
   const {
     level,
     xpInLevel,
@@ -33,6 +36,8 @@ export default function QuestHomeScreen() {
     toggleRestDay,
   } = useRewards();
 
+  if (!snapshot?.goal || !snapshot.targets) return null;
+  const targets = snapshot.targets;
   const kcalLeft = Math.max(0, targets.kcal - nutritionTotals.kcal);
   const allDone = quests.every((q) => q.done);
   const pipMood = restDayActive
@@ -45,6 +50,10 @@ export default function QuestHomeScreen() {
 
   return (
     <JourneyShell stepNumber="00">
+      <Text style={[styles.sectionTitle, { color: palette.text }]}>
+        {GOAL_PRESETS[snapshot.goal].name} · {targets.kcal.toLocaleString('en-IN')} kcal/day
+      </Text>
+      <GameButton tone="neutral" label="Edit preferences and targets" onPress={() => router.push('/goal')} />
       {/* Level, Coins & Pip hero card */}
       <View
         style={[
@@ -65,7 +74,8 @@ export default function QuestHomeScreen() {
 
       {/* Readiness Ring + Metric Strip (Home ONLY) */}
       <View style={styles.ringRow}>
-        <ReadinessRing score={readinessScore} label="READY" size={126} />
+        {sleepHours > 0 ? <ReadinessRing score={readinessScore} label="READY" size={126} />
+          : <Text style={{ color: palette.muted }}>No sleep logged yet</Text>}
         <View style={styles.tileCol}>
           <StatTile
             label="KCAL LEFT"

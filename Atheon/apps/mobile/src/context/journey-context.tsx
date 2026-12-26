@@ -6,7 +6,6 @@ import {
   GoalKey,
   INITIAL_CHAT_MESSAGES,
   INITIAL_FOOD_DB,
-  INITIAL_LOGGED_MEALS,
   INITIAL_WORKOUT_EXERCISES,
   LoggedMealItem,
   MealCategory,
@@ -14,10 +13,10 @@ import {
   WEEKLY_VOLUME_HISTORY,
   WorkoutExerciseItem,
 } from '@/data/mock-data';
-import { apiHooks, authApi, AuthTokens, AuthUser } from '@/services/api-hooks';
+import { apiHooks, AuthTokens, AuthUser, type Preferences } from '@/services/api-hooks';
 import { HealthSummary } from '@/services/permissions';
 import { CoachContextSnapshot, sarvamAi } from '@/services/sarvam-ai';
-import { secureAuthStorage } from '@/services/secure-auth';
+import { useAccount } from './account-context';
 import { offlineStorage } from '@/services/storage';
 
 export type TargetsConfig = {
@@ -36,8 +35,9 @@ type JourneyContextValue = {
   setEmail: (v: string) => void;
   authUser: AuthUser | null;
   authTokens: AuthTokens | null;
-  setAuthSession: (user: AuthUser, tokens: AuthTokens) => void;
-  clearAuthSession: () => void;
+  settings: Preferences;
+  setSettings: (s: Preferences) => void;
+  saveOnboarding: () => Promise<void>;
   logout: () => Promise<void>;
 
   // Permissions & Health
@@ -112,15 +112,20 @@ type JourneyContextValue = {
 const JourneyContext = createContext<JourneyContextValue | null>(null);
 
 export function JourneyProvider({ children }: { children: React.ReactNode }) {
-  const [email, setEmail] = useState('');
-  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
-  const [authTokens, setAuthTokens] = useState<AuthTokens | null>(null);
+  const { session, snapshot, logout, save } = useAccount();
+  const authUser = session?.user ?? null;
+  const authTokens = session?.tokens ?? null;
+  const userId = authUser?.id;
+  const [email, setEmail] = useState(authUser?.email ?? '');
+  const [settings, setSettings] = useState<Preferences>(snapshot?.settings ?? {
+    unitSystem: 'METRIC', dietaryPreferences: [], allergies: [], availableEquipment: [], timezone: null,
+  });
 
   const [healthConnect, setHealthConnect] = useState(false);
   const [healthSummary, setHealthSummary] = useState<HealthSummary | null>(null);
   const [micEnabled, setMicEnabled] = useState(false);
 
-  const [goal, setGoalState] = useState<GoalKey>('bulking');
+  const [goal, setGoalState] = useState<GoalKey>(snapshot?.goal ?? 'bulking');
   const [targets, setTargets] = useState<TargetsConfig>({
     kcal: GOAL_PRESETS.bulking.kcal,
     p: GOAL_PRESETS.bulking.p,
@@ -129,6 +134,8 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
     workoutDays: GOAL_PRESETS.bulking.workoutDays,
     stepGoal: GOAL_PRESETS.bulking.stepGoal,
     waterGoalL: GOAL_PRESETS.bulking.waterGoalL,
+    ...snapshot?.targets,
+    ...(snapshot?.goal && { workoutDays: GOAL_PRESETS[snapshot.goal].workoutDays }),
   });
 
   const [exercises, setExercises] = useState<WorkoutExerciseItem[]>(INITIAL_WORKOUT_EXERCISES);
@@ -136,55 +143,51 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
   const [nextBenchWeightKg, setNextBenchWeightKg] = useState(52.5);
   const [overloadAccepted, setOverloadAccepted] = useState(false);
 
-  const [steps, setSteps] = useState(8420);
+  const [steps, setSteps] = useState(0);
 
   const [foodDb, setFoodDb] = useState<FoodDbItem[]>(INITIAL_FOOD_DB);
-  const [loggedMeals, setLoggedMeals] = useState<LoggedMealItem[]>(INITIAL_LOGGED_MEALS);
+  const [loggedMeals, setLoggedMeals] = useState<LoggedMealItem[]>([]);
 
-  const [sleepHours, setSleepHours] = useState(7.3);
+  const [sleepHours, setSleepHours] = useState(0);
   const [soreness, setSoreness] = useState<'Low' | 'Moderate' | 'High'>('Low');
 
-  const [waterL, setWaterL] = useState(2.4);
+  const [waterL, setWaterL] = useState(0);
 
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>(INITIAL_CHAT_MESSAGES);
   const [chatLoading, setChatLoading] = useState(false);
 
-  // Restore saved session & offline logs on startup.
+  const [cacheReady, setCacheReady] = useState(false);
   useEffect(() => {
-    secureAuthStorage.loadSession().then((raw) => {
-      if (!raw) return;
-      try {
-        const parsed = JSON.parse(raw) as { user: AuthUser; tokens: AuthTokens };
-        if (parsed?.user?.email && parsed?.tokens?.accessToken) {
-          setAuthUser(parsed.user);
-          setAuthTokens(parsed.tokens);
-          setEmail(parsed.user.email);
-        }
-      } catch {
-        // Ignore corrupt session
-      }
+    if (!userId) return;
+    let active = true;
+    Promise.all([
+      offlineStorage.getItem(`${userId}:waterL`, 0),
+      offlineStorage.getItem(`${userId}:steps`, 0),
+      offlineStorage.getItem(`${userId}:sleepHours`, 0),
+      offlineStorage.getItem<LoggedMealItem[]>(`${userId}:loggedMeals`, []),
+    ]).then(([water, count, hours, meals]) => {
+      if (!active) return;
+      setWaterL(water); setSteps(count); setSleepHours(hours); setLoggedMeals(meals);
+      setCacheReady(true);
     });
-    offlineStorage.getItem<number>('waterL', 2.4).then(setWaterL);
-    offlineStorage.getItem<number>('steps', 8420).then(setSteps);
-    offlineStorage.getItem<number>('sleepHours', 7.3).then(setSleepHours);
-    offlineStorage.getItem<LoggedMealItem[]>('loggedMeals', INITIAL_LOGGED_MEALS).then(setLoggedMeals);
-  }, []);
+    return () => { active = false; };
+  }, [userId]);
 
   useEffect(() => {
-    offlineStorage.setItem('waterL', waterL);
-  }, [waterL]);
+    if (cacheReady) offlineStorage.setItem(`${userId}:waterL`, waterL);
+  }, [waterL, cacheReady, userId]);
 
   useEffect(() => {
-    offlineStorage.setItem('steps', steps);
-  }, [steps]);
+    if (cacheReady) offlineStorage.setItem(`${userId}:steps`, steps);
+  }, [steps, cacheReady, userId]);
 
   useEffect(() => {
-    offlineStorage.setItem('sleepHours', sleepHours);
-  }, [sleepHours]);
+    if (cacheReady) offlineStorage.setItem(`${userId}:sleepHours`, sleepHours);
+  }, [sleepHours, cacheReady, userId]);
 
   useEffect(() => {
-    offlineStorage.setItem('loggedMeals', loggedMeals);
-  }, [loggedMeals]);
+    if (cacheReady) offlineStorage.setItem(`${userId}:loggedMeals`, loggedMeals);
+  }, [loggedMeals, cacheReady, userId]);
 
   const setGoal = (g: GoalKey) => {
     setGoalState(g);
@@ -198,7 +201,6 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
       stepGoal: preset.stepGoal,
       waterGoalL: preset.waterGoalL,
     });
-    apiHooks.saveGoal(g);
   };
 
   const updateTarget = <K extends keyof TargetsConfig>(key: K, value: TargetsConfig[K]) => {
@@ -310,39 +312,17 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const setAuthSession = (user: AuthUser, tokens: AuthTokens) => {
-    setAuthUser(user);
-    setAuthTokens(tokens);
-    setEmail(user.email);
-    secureAuthStorage.saveSession(JSON.stringify({ user, tokens }));
-  };
-
-  const clearAuthSession = () => {
-    setAuthUser(null);
-    setAuthTokens(null);
-    secureAuthStorage.clearSession();
-  };
-
-  const logout = async () => {
-    const refreshToken = authTokens?.refreshToken;
-    clearAuthSession();
-    await offlineStorage.clearAll();
-    if (refreshToken && refreshToken !== 'local-test-refresh') {
-      try {
-        await authApi.logout(refreshToken);
-      } catch {
-        // Ignore network errors on logout
-      }
-    }
-  };
-
   const value: JourneyContextValue = {
     email,
     setEmail,
     authUser,
     authTokens,
-    setAuthSession,
-    clearAuthSession,
+    settings,
+    setSettings,
+    saveOnboarding: () => {
+      const { kcal, p, c, f, stepGoal, waterGoalL } = targets;
+      return save({ goal, settings, targets: { kcal, p, c, f, stepGoal, waterGoalL } });
+    },
     logout,
     healthConnect,
     setHealthConnect: (v) => {

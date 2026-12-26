@@ -76,7 +76,10 @@ export class ProfileService {
 
       const profileData = {
         ...(dto.dateOfBirth !== undefined && {
-          dateOfBirth: new Date(`${dto.dateOfBirth}T00:00:00.000Z`),
+          dateOfBirth:
+            dto.dateOfBirth === null
+              ? null
+              : new Date(`${dto.dateOfBirth}T00:00:00.000Z`),
         }),
         ...(dto.gender !== undefined && { gender: dto.gender }),
         ...(dto.heightCm !== undefined && { heightCm: dto.heightCm }),

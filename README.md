@@ -877,7 +877,7 @@ Atheon/
 
 **Implemented**
 - **Database:** Prisma 7 schema & initial Supabase migration (`20261225104600_init`) with Auth, Profile, Settings, Goals, Workouts, Nutrition, BodyMetric, and AI models.
-- **Auth & Profile (`@atheon/api`):** Email OTP signup/login (Resend), JWT access/refresh tokens, `logout` / `logout-all`, `JwtAuthGuard`, `GET` / `PUT /api/v1/profile`.
+- **Auth & Profile (`@atheon/api`):** Email OTP signup/login (Gmail SMTP via Nodemailer), JWT access/refresh tokens, `logout` / `logout-all`, `JwtAuthGuard`, `GET` / `PUT /api/v1/profile`.
 - **Sarvam AI (`@atheon/api`):** `AiModule` + standalone `ai-dev-server.mjs` using `sarvamai`:
   - Chat & meal parsing: `sarvam-105b-conversations`
   - Speech-to-Text: `saaras:v4`
@@ -926,8 +926,9 @@ corepack pnpm dev:mobile
 | `DATABASE_URL` | Supabase PostgreSQL connection string (port `5432`) |
 | `JWT_ACCESS_SECRET` | Secret for signing JWT access tokens |
 | `AUTH_OTP_SECRET` | HMAC secret for hashing email OTP codes |
-| `RESEND_API_KEY` | Resend API key for transactional OTP emails |
-| `AUTH_EMAIL_FROM` | Verified sender email address for OTP emails |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE` | Gmail: `smtp.gmail.com`, `465`, `true` (implicit TLS) |
+| `SMTP_USER`, `SMTP_APP_PASSWORD` | Gmail SMTP account and its app password; backend only |
+| `AUTH_EMAIL_FROM` | Bare sender email address (Gmail account or approved alias); displayed as **Atheon** |
 | `SARVAM_API_KEY` | Sarvam AI API key (**backend-only**, never in mobile client) |
 
 **Optional (`Atheon/apps/mobile`)**

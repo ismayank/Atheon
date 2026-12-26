@@ -10,6 +10,7 @@ import {
   IsUrl,
   Max,
   MaxLength,
+  Matches,
   Min,
 } from 'class-validator';
 
@@ -45,10 +46,17 @@ export class UpdateProfileDto {
   @MaxLength(2048)
   avatarUrl?: string;
 
-  @ApiPropertyOptional({ example: '2002-05-15' })
+  @ApiPropertyOptional({
+    type: String,
+    format: 'date',
+    example: '2002-05-15',
+    nullable: true,
+    description: 'Calendar date (YYYY-MM-DD). Omit to keep it, or send null to clear it.',
+  })
   @IsOptional()
-  @IsDateString()
-  dateOfBirth?: string;
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true })
+  dateOfBirth?: string | null;
 
   @ApiPropertyOptional({ example: 'Male' })
   @IsOptional()

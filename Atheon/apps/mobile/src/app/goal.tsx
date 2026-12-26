@@ -1,18 +1,23 @@
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { JourneyShell } from '@/components/journey-shell';
-import { JourneyButton, ScreenSub, ScreenTitle, ScreenTopRow } from '@/components/journey-ui';
+import { TimezonePicker } from '@/components/timezone-picker';
+import { JourneyButton, ScreenChip, ScreenLabel, ScreenSub, ScreenTitle, ScreenTopRow } from '@/components/journey-ui';
 import { JourneyColors, JourneyFonts, JourneyRadii } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
 import { GOAL_PRESETS, GoalKey } from '@/data/mock-data';
+import { equipmentOptions } from '@/services/api-hooks';
 
 const GOAL_KEYS: GoalKey[] = ['bulking', 'cutting', 'maintenance'];
 
 export default function GoalOnboardingScreen() {
   const router = useRouter();
-  const { goal, setGoal } = useJourney();
+  const { goal, setGoal, settings, setSettings } = useJourney();
+  const [diet, setDiet] = useState(settings.dietaryPreferences.join(', '));
+  const [allergies, setAllergies] = useState(settings.allergies.join(', '));
+  const split = (text: string) => text.split(',').map(item => item.trim()).filter(Boolean);
 
   return (
     <JourneyShell stepNumber="03">
@@ -49,13 +54,35 @@ export default function GoalOnboardingScreen() {
         })}
       </View>
 
+      <ScreenLabel>Preferred units</ScreenLabel>
+      <View style={styles.chips}>{(['METRIC', 'IMPERIAL'] as const).map(unit =>
+        <ScreenChip key={unit} label={unit} active={settings.unitSystem === unit} onPress={() => setSettings({ ...settings, unitSystem: unit })} />)}</View>
+      <ScreenLabel>Dietary preferences (comma separated)</ScreenLabel>
+      <TextInput style={styles.input} accessibilityLabel="Dietary preferences" value={diet} onChangeText={setDiet} />
+      <ScreenLabel>Food allergies (comma separated)</ScreenLabel>
+      <TextInput style={styles.input} accessibilityLabel="Food allergies" value={allergies} onChangeText={setAllergies} />
+      <ScreenLabel>Available equipment</ScreenLabel>
+      <View style={styles.chips}>{equipmentOptions.map(item => {
+        const selected = settings.availableEquipment.includes(item);
+        return <ScreenChip key={item} label={item.replace(/_/g, ' ')} active={selected} onPress={() => setSettings({
+          ...settings, availableEquipment: selected ? settings.availableEquipment.filter(eq => eq !== item)
+            : item === 'NONE' ? ['NONE'] : [...settings.availableEquipment.filter(eq => eq !== 'NONE'), item],
+        })} />;
+      })}</View>
+      <ScreenLabel>Timezone</ScreenLabel>
+      <TimezonePicker value={settings.timezone} onChange={timezone => setSettings({ ...settings, timezone })} />
       <View style={styles.spacer} />
-      <JourneyButton label="Customize Daily Targets" onPress={() => router.push('/targets')} />
+      <JourneyButton label="Customize Daily Targets" onPress={() => {
+        setSettings({ ...settings, dietaryPreferences: split(diet), allergies: split(allergies), timezone: settings.timezone?.trim() || null });
+        router.push('/targets');
+      }} />
     </JourneyShell>
   );
 }
 
 const styles = StyleSheet.create({
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  input: { borderWidth: 1, borderColor: JourneyColors.borderStrong, color: JourneyColors.text, borderRadius: 8, padding: 10 },
   opts: {
     gap: 10,
     marginTop: 4,
