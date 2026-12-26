@@ -36,7 +36,7 @@ export default function HelpScreen() {
       <ScreenCard style={{ borderColor: palette.grass, backgroundColor: palette.grassSoft, gap: 6 }}>
         <ScreenLabel>Privacy &amp; Safety</ScreenLabel>
         <Text style={[styles.body, { color: palette.text }]}>
-          Your auth tokens are stored in device SecureStore and logs persist offline in SQLite. No Sarvam AI keys are bundled in the mobile client.
+          Fitness logs are saved to your signed-in account on the API. Native session tokens use SecureStore. Coach and voice requests are processed by Sarvam via the backend; sharing your fitness summary is optional.
         </Text>
       </ScreenCard>
 

@@ -1,111 +1,54 @@
-import React from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
-
+import React, { useState } from 'react';
 import { JourneyShell } from '@/components/journey-shell';
-import {
-  JourneyButton,
-  KeyValueRow,
-  ProgressBar,
-  ScreenCard,
-  ScreenLabel,
-  ScreenSub,
-  ScreenTopRow,
-  StatHero,
-  VerticalBars,
-} from '@/components/journey-ui';
-import { JourneyColors, JourneyFonts, JourneyRadii } from '@/constants/journey-theme';
-import { useJourney } from '@/context/journey-context';
-import { WEEKLY_STEP_HISTORY } from '@/data/mock-data';
+import { GameButton, KeyValueRow, ProgressBar, ScreenCard, ScreenLabel, ScreenSub, ScreenTitle, StatHero } from '@/components/journey-ui';
+import { DayNav, LogField, Notice, ReadState, useLogAction, useLogRead, writeJson } from '@/components/health-log-ui';
+import { useAccount } from '@/context/account-context';
+import { numberField, syncMeasuredSteps, type ActivityDay } from '@/services/health-log';
+import { requestHealthAccess } from '@/services/permissions';
 
-export default function StepTrackingScreen() {
-  const router = useRouter();
-  const { steps, addSteps, targets, healthSummary } = useJourney();
-  const pct = Math.min(100, Math.round((steps / Math.max(1, targets.stepGoal)) * 100));
-  const distanceKm = (steps * 0.00072).toFixed(1);
-  const activeCalories = healthSummary?.activeCalories ?? Math.round(steps * 0.048);
-  const sourceLabel =
-    healthSummary?.source === 'healthkit'
-      ? 'Apple Health'
-      : healthSummary?.source === 'health-connect'
-        ? 'Health Connect'
-        : Platform.OS === 'ios'
-          ? 'Live Mock · Editable'
-          : 'Live Mock · Editable';
-
-  const maxSteps = Math.max(targets.stepGoal, steps, ...WEEKLY_STEP_HISTORY.map((d) => d.steps));
-  const bars = [
-    ...WEEKLY_STEP_HISTORY.map((d) => ({
-      label: d.day,
-      pct: Math.round((d.steps / maxSteps) * 100),
-    })),
-    { label: 'S', pct: Math.round((steps / maxSteps) * 100), hi: true },
-  ];
-
-  return (
-    <JourneyShell stepNumber="07">
-      <ScreenTopRow left="Today" right={sourceLabel} />
-      <StatHero value={steps.toLocaleString('en-IN')} unit="steps" color={JourneyColors.cyan} />
-      <ProgressBar pct={pct} large color={JourneyColors.cyan} />
-      <ScreenSub>
-        {pct}% of your {targets.stepGoal.toLocaleString('en-IN')} step goal
-      </ScreenSub>
-
-      <View style={styles.quickRow}>
-        <Pressable onPress={() => addSteps(-500)} style={styles.quickBtn}>
-          <Text style={styles.quickText}>−500</Text>
-        </Pressable>
-        <Pressable onPress={() => addSteps(500)} style={[styles.quickBtn, styles.quickBtnHi]}>
-          <Text style={[styles.quickText, { color: JourneyColors.cyan }]}>+500</Text>
-        </Pressable>
-        <Pressable onPress={() => addSteps(1000)} style={[styles.quickBtn, styles.quickBtnHi]}>
-          <Text style={[styles.quickText, { color: JourneyColors.cyan }]}>+1,000</Text>
-        </Pressable>
-      </View>
-
-      <ScreenCard>
-        <KeyValueRow label="Distance" value={`${distanceKm} km`} first />
-        <KeyValueRow label="Active calories" value={`${activeCalories} kcal`} />
-        <KeyValueRow label="Remaining" value={`${Math.max(0, targets.stepGoal - steps).toLocaleString('en-IN')} steps`} />
-      </ScreenCard>
-
-      <ScreenCard style={{ gap: 10 }}>
-        <ScreenLabel>This week</ScreenLabel>
-        <VerticalBars bars={bars} height={92} activeColor={JourneyColors.cyan} />
-      </ScreenCard>
-
-      <View style={styles.spacer} />
-      <JourneyButton label="View Weekly Analytics" onPress={() => router.push('/analytics')} />
-    </JourneyShell>
-  );
+export default function Steps() {
+  const { request, snapshot } = useAccount();
+  const [date, setDate] = useState('');
+  const day = useLogRead<ActivityDay>(`/activity/daily${date ? `?date=${date}` : ''}`);
+  const [steps, setSteps] = useState('');
+  const action = useLogAction();
+  const activity = day.data?.activity;
+  const goal = snapshot?.targets?.stepGoal;
+  function save(native: boolean) {
+    void action.run(async () => {
+      let saved: { date: string; steps: number };
+      if (native) saved = await syncMeasuredSteps(() => requestHealthAccess(false), request);
+      else {
+        const count = numberField(steps, 'Steps', 0, 2147483647, true);
+        if (count === undefined) throw new Error('Enter a measured step total.');
+        saved = await request('/activity/sync', writeJson({ steps: count, source: 'manual', date: day.data?.date }));
+      }
+      setDate(saved.date); setSteps(''); day.refresh();
+      return `${saved.steps.toLocaleString()} steps saved for ${saved.date}.`;
+    });
+  }
+  return <JourneyShell stepNumber="07">
+    <ScreenTitle>Step tracking</ScreenTitle>
+    <ReadState state={day} />
+    {day.data && <ScreenCard style={{ gap: 8 }}>
+      <ScreenLabel>{day.data.date} · {activity?.source ?? 'Not recorded'}</ScreenLabel>
+      <StatHero value={activity?.steps?.toLocaleString() ?? '—'} unit="steps" />
+      {!!goal && <><ScreenSub>Daily goal: {goal.toLocaleString()} steps</ScreenSub>
+        {activity?.steps != null && <ProgressBar pct={100 * activity.steps / goal} />}</>}
+      <KeyValueRow label="Active energy" value={activity?.activeCalories == null ? 'Not recorded' : `${activity.activeCalories} kcal`} />
+      <KeyValueRow label="Distance" value={activity?.distanceMeters == null ? 'Not recorded' : `${activity.distanceMeters} m`} />
+      <DayNav date={day.data.date} selected={date} set={value => { setDate(value); setSteps(''); }} />
+    </ScreenCard>}
+    <ScreenCard style={{ gap: 8 }}>
+      <ScreenLabel>Device sync</ScreenLabel>
+      <ScreenSub>Read today’s measured steps from Apple Health or Health Connect with your permission. This replaces the total for the device’s local day.</ScreenSub>
+      <GameButton label="Sync today from device" disabled={action.busy} onPress={() => save(true)} />
+    </ScreenCard>
+    <ScreenCard style={{ gap: 8 }}>
+      <LogField label={`Manual step total · ${day.data?.date ?? 'selected day'}`} value={steps} onChange={setSteps} />
+      <ScreenSub>A manual total replaces the day’s activity, including any device energy or distance measurements.</ScreenSub>
+      <GameButton label="Save manual total" disabled={!day.data || action.busy} tone="neutral" onPress={() => save(false)} />
+    </ScreenCard>
+    <Notice text={action.status} />
+  </JourneyShell>;
 }
-
-const styles = StyleSheet.create({
-  quickRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  quickBtn: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: JourneyRadii.pill,
-    backgroundColor: JourneyColors.card,
-    borderWidth: 1,
-    borderColor: JourneyColors.border,
-    alignItems: 'center',
-  },
-  quickBtnHi: {
-    backgroundColor: JourneyColors.cyanSoft,
-    borderColor: 'rgba(56,189,248,0.35)',
-  },
-  quickText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: JourneyColors.textMuted,
-    fontFamily: JourneyFonts.mono,
-  },
-  spacer: {
-    flex: 1,
-    minHeight: 12,
-  },
-});

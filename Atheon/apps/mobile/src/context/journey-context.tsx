@@ -1,481 +1,55 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import {
-  ChatMessage,
-  FoodDbItem,
-  GOAL_PRESETS,
-  GoalKey,
-  INITIAL_CHAT_MESSAGES,
-  INITIAL_FOOD_DB,
-  INITIAL_WORKOUT_EXERCISES,
-  LoggedMealItem,
-  MealCategory,
-  MuscleGroup,
-  WEEKLY_VOLUME_HISTORY,
-  WorkoutExerciseItem,
-} from '@/data/mock-data';
-import { apiHooks, AuthTokens, AuthUser, type Preferences } from '@/services/api-hooks';
-import { HealthSummary } from '@/services/permissions';
-import { CoachContextSnapshot, sarvamAi } from '@/services/sarvam-ai';
+import React, { createContext, useContext, useState } from 'react';
+import { GOAL_PRESETS, type GoalKey } from '@/data/mock-data';
+import type { OnboardingInput, Preferences } from '@/services/api-hooks';
+import type { HealthSummary } from '@/services/permissions';
 import { useAccount } from './account-context';
-import { offlineStorage } from '@/services/storage';
 
-export type TargetsConfig = {
-  kcal: number;
-  p: number;
-  c: number;
-  f: number;
-  workoutDays: number;
-  stepGoal: number;
-  waterGoalL: number;
-};
+export type TargetsConfig = OnboardingInput['targets'] & { workoutDays: number };
 
-type JourneyContextValue = {
-  // Auth
-  email: string;
-  setEmail: (v: string) => void;
-  authUser: AuthUser | null;
-  authTokens: AuthTokens | null;
-  settings: Preferences;
-  setSettings: (s: Preferences) => void;
-  saveOnboarding: () => Promise<void>;
-  logout: () => Promise<void>;
+function presetTargets(goal: GoalKey): TargetsConfig {
+  const { kcal, p, c, f, workoutDays, stepGoal, waterGoalL } = GOAL_PRESETS[goal];
+  return { kcal, p, c, f, workoutDays, stepGoal, waterGoalL };
+}
 
-  // Permissions & Health
-  healthConnect: boolean;
-  setHealthConnect: (v: boolean) => void;
-  healthSummary: HealthSummary | null;
-  setHealthSummary: (s: HealthSummary | null) => void;
-  micEnabled: boolean;
-  setMicEnabled: (v: boolean) => void;
-
-  // Goal & Editable Targets
-  goal: GoalKey;
-  setGoal: (g: GoalKey) => void;
-  targets: TargetsConfig;
-  updateTarget: <K extends keyof TargetsConfig>(key: K, value: TargetsConfig[K]) => void;
-
-  // Live Workout
-  exercises: WorkoutExerciseItem[];
-  addExercise: (name: string, muscle: MuscleGroup) => void;
-  addSet: (exerciseId: string, weightKg: number, reps: number) => void;
-  toggleSetDone: (exerciseId: string, setId: string) => void;
-  updateSet: (exerciseId: string, setId: string, weightKg: number, reps: number) => void;
-  removeSet: (exerciseId: string, setId: string) => void;
-  workoutDone: boolean;
-  finishWorkout: () => void;
-
-  // Overload
-  nextBenchWeightKg: number;
-  setNextBenchWeightKg: (w: number) => void;
-  overloadAccepted: boolean;
-  acceptOverload: () => void;
-
-  // Steps
-  steps: number;
-  addSteps: (delta: number) => void;
-  setSteps: (v: number) => void;
-
-  // Food & Nutrition
-  foodDb: FoodDbItem[];
-  addCustomFood: (item: Omit<FoodDbItem, 'id'>) => void;
-  loggedMeals: LoggedMealItem[];
-  addMealItem: (item: Omit<LoggedMealItem, 'id'>) => void;
-  addVoiceMeals: (items: LoggedMealItem[]) => void;
-  removeMealItem: (id: string) => void;
-  nutritionTotals: { kcal: number; p: number; c: number; f: number };
-
-  // Sleep & Recovery
-  sleepHours: number;
-  setSleepHours: (h: number) => void;
-  soreness: 'Low' | 'Moderate' | 'High';
-  setSoreness: (s: 'Low' | 'Moderate' | 'High') => void;
-  readinessScore: number;
-
-  // Hydration
-  waterL: number;
-  addWaterMl: (ml: number) => void;
-  resetWater: () => void;
-
-  // Computed Analytics
-  todayVolumeKg: number;
-  totalWeeklyVolumeKg: number;
-  sessionsCount: number;
-  muscleSplit: { label: MuscleGroup; pct: number }[];
-  coachSnapshot: CoachContextSnapshot;
-
-  // AI Chat
-  chatMessages: ChatMessage[];
-  chatLoading: boolean;
-  sendCoachMessage: (prompt: string) => Promise<void>;
-};
-
-const JourneyContext = createContext<JourneyContextValue | null>(null);
-
-export function JourneyProvider({ children }: { children: React.ReactNode }) {
+function useJourneyDraft() {
   const { session, snapshot, logout, save } = useAccount();
-  const authUser = session?.user ?? null;
-  const authTokens = session?.tokens ?? null;
-  const userId = authUser?.id;
-  const [email, setEmail] = useState(authUser?.email ?? '');
   const [settings, setSettings] = useState<Preferences>(snapshot?.settings ?? {
     unitSystem: 'METRIC', dietaryPreferences: [], allergies: [], availableEquipment: [], timezone: null,
   });
-
   const [healthConnect, setHealthConnect] = useState(false);
   const [healthSummary, setHealthSummary] = useState<HealthSummary | null>(null);
   const [micEnabled, setMicEnabled] = useState(false);
-
   const [goal, setGoalState] = useState<GoalKey>(snapshot?.goal ?? 'bulking');
-  const [targets, setTargets] = useState<TargetsConfig>({
-    kcal: GOAL_PRESETS.bulking.kcal,
-    p: GOAL_PRESETS.bulking.p,
-    c: GOAL_PRESETS.bulking.c,
-    f: GOAL_PRESETS.bulking.f,
-    workoutDays: GOAL_PRESETS.bulking.workoutDays,
-    stepGoal: GOAL_PRESETS.bulking.stepGoal,
-    waterGoalL: GOAL_PRESETS.bulking.waterGoalL,
-    ...snapshot?.targets,
-    ...(snapshot?.goal && { workoutDays: GOAL_PRESETS[snapshot.goal].workoutDays }),
-  });
-
-  const [exercises, setExercises] = useState<WorkoutExerciseItem[]>(INITIAL_WORKOUT_EXERCISES);
-  const [workoutDone, setWorkoutDone] = useState(false);
-  const [nextBenchWeightKg, setNextBenchWeightKg] = useState(52.5);
-  const [overloadAccepted, setOverloadAccepted] = useState(false);
-
-  const [steps, setSteps] = useState(0);
-
-  const [foodDb, setFoodDb] = useState<FoodDbItem[]>(INITIAL_FOOD_DB);
-  const [loggedMeals, setLoggedMeals] = useState<LoggedMealItem[]>([]);
-
-  const [sleepHours, setSleepHours] = useState(0);
-  const [soreness, setSoreness] = useState<'Low' | 'Moderate' | 'High'>('Low');
-
-  const [waterL, setWaterL] = useState(0);
-
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>(INITIAL_CHAT_MESSAGES);
-  const [chatLoading, setChatLoading] = useState(false);
-
-  const [cacheReady, setCacheReady] = useState(false);
-  useEffect(() => {
-    if (!userId) return;
-    let active = true;
-    Promise.all([
-      offlineStorage.getItem(`${userId}:waterL`, 0),
-      offlineStorage.getItem(`${userId}:steps`, 0),
-      offlineStorage.getItem(`${userId}:sleepHours`, 0),
-      offlineStorage.getItem<LoggedMealItem[]>(`${userId}:loggedMeals`, []),
-    ]).then(([water, count, hours, meals]) => {
-      if (!active) return;
-      setWaterL(water); setSteps(count); setSleepHours(hours); setLoggedMeals(meals);
-      setCacheReady(true);
-    });
-    return () => { active = false; };
-  }, [userId]);
-
-  useEffect(() => {
-    if (cacheReady) offlineStorage.setItem(`${userId}:waterL`, waterL);
-  }, [waterL, cacheReady, userId]);
-
-  useEffect(() => {
-    if (cacheReady) offlineStorage.setItem(`${userId}:steps`, steps);
-  }, [steps, cacheReady, userId]);
-
-  useEffect(() => {
-    if (cacheReady) offlineStorage.setItem(`${userId}:sleepHours`, sleepHours);
-  }, [sleepHours, cacheReady, userId]);
-
-  useEffect(() => {
-    if (cacheReady) offlineStorage.setItem(`${userId}:loggedMeals`, loggedMeals);
-  }, [loggedMeals, cacheReady, userId]);
-
-  const setGoal = (g: GoalKey) => {
-    setGoalState(g);
-    const preset = GOAL_PRESETS[g];
-    setTargets({
-      kcal: preset.kcal,
-      p: preset.p,
-      c: preset.c,
-      f: preset.f,
-      workoutDays: preset.workoutDays,
-      stepGoal: preset.stepGoal,
-      waterGoalL: preset.waterGoalL,
-    });
+  const [targets, setTargets] = useState<TargetsConfig>(() => ({
+    ...presetTargets(goal), ...snapshot?.targets,
+  }));
+  function setGoal(next: GoalKey) {
+    setGoalState(next);
+    setTargets(presetTargets(next));
+  }
+  function updateTarget<K extends keyof TargetsConfig>(key: K, value: TargetsConfig[K]) {
+    setTargets(previous => ({ ...previous, [key]: value }));
+  }
+  function saveOnboarding() {
+    const { kcal, p, c, f, stepGoal, waterGoalL } = targets;
+    return save({ goal, settings, targets: { kcal, p, c, f, stepGoal, waterGoalL } });
+  }
+  return {
+    authUser: session?.user ?? null, logout,
+    settings, setSettings, healthConnect, setHealthConnect, healthSummary, setHealthSummary,
+    micEnabled, setMicEnabled, goal, setGoal, targets, updateTarget, saveOnboarding,
   };
+}
 
-  const updateTarget = <K extends keyof TargetsConfig>(key: K, value: TargetsConfig[K]) => {
-    setTargets((prev) => ({ ...prev, [key]: value }));
-  };
+const JourneyContext = createContext<ReturnType<typeof useJourneyDraft> | null>(null);
 
-  const effectiveSteps = healthSummary?.steps ?? steps;
-
-  const nutritionTotals = useMemo(() => {
-    return loggedMeals.reduce(
-      (acc, m) => ({
-        kcal: acc.kcal + m.kcal,
-        p: acc.p + m.p,
-        c: acc.c + m.c,
-        f: acc.f + m.f,
-      }),
-      { kcal: 0, p: 0, c: 0, f: 0 },
-    );
-  }, [loggedMeals]);
-
-  const todayVolumeKg = useMemo(() => {
-    return Math.round(
-      exercises.reduce(
-        (sum, ex) =>
-          sum + ex.sets.reduce((s, set) => s + (set.done ? set.weightKg * set.reps : 0), 0),
-        0,
-      ),
-    );
-  }, [exercises]);
-
-  const totalWeeklyVolumeKg = useMemo(() => {
-    const historySum = WEEKLY_VOLUME_HISTORY.reduce((sum, d) => sum + d.kg, 0);
-    return historySum + todayVolumeKg;
-  }, [todayVolumeKg]);
-
-  const sessionsCount = workoutDone ? 5 : 4;
-
-  const muscleSplit = useMemo(() => {
-    const counts: Record<MuscleGroup, number> = {
-      Chest: 1200,
-      Back: 2200,
-      Legs: 2100,
-      Arms: 1500,
-      Shoulders: 900,
-    };
-    for (const ex of exercises) {
-      const vol = ex.sets.reduce((s, set) => s + (set.done ? set.weightKg * set.reps : 0), 0);
-      counts[ex.muscle] = (counts[ex.muscle] ?? 0) + vol;
-    }
-    const total = Math.max(1, Object.values(counts).reduce((a, b) => a + b, 0));
-    return (['Chest', 'Back', 'Legs', 'Arms', 'Shoulders'] as MuscleGroup[]).map((label) => ({
-      label,
-      pct: Math.round((counts[label] / total) * 100),
-    }));
-  }, [exercises]);
-
-  const readinessScore = useMemo(() => {
-    const sleepScore = Math.min(100, (sleepHours / 8) * 100);
-    const hydrationBonus = Math.min(10, (waterL / Math.max(1, targets.waterGoalL)) * 10);
-    const sorenessPenalty = soreness === 'High' ? 18 : soreness === 'Moderate' ? 8 : 0;
-    return Math.max(25, Math.min(99, Math.round(sleepScore * 0.88 + hydrationBonus - sorenessPenalty)));
-  }, [sleepHours, waterL, targets.waterGoalL, soreness]);
-
-  const coachSnapshot: CoachContextSnapshot = useMemo(
-    () => ({
-      goalName: GOAL_PRESETS[goal].name,
-      kcalTarget: targets.kcal,
-      kcalConsumed: nutritionTotals.kcal,
-      proteinTarget: targets.p,
-      proteinConsumed: nutritionTotals.p,
-      steps: effectiveSteps,
-      stepGoal: targets.stepGoal,
-      waterL,
-      waterGoalL: targets.waterGoalL,
-      sleepHours,
-      readiness: readinessScore,
-      totalVolumeKg: totalWeeklyVolumeKg,
-      sessionsCount,
-    }),
-    [
-      goal,
-      targets,
-      nutritionTotals,
-      effectiveSteps,
-      waterL,
-      sleepHours,
-      readinessScore,
-      totalWeeklyVolumeKg,
-      sessionsCount,
-    ],
-  );
-
-  const sendCoachMessage = async (prompt: string) => {
-    const text = prompt.trim();
-    if (!text) return;
-
-    const userMsg: ChatMessage = { id: `u-${Date.now()}`, role: 'user', text };
-    setChatMessages((prev) => [...prev, userMsg]);
-    setChatLoading(true);
-    try {
-      const res = await sarvamAi.chatWithCoach(text, coachSnapshot);
-      setChatMessages((prev) => [
-        ...prev,
-        { id: `t-${Date.now()}`, role: 'tool', text: res.toolLabel },
-        { id: `a-${Date.now() + 1}`, role: 'assistant', text: res.reply },
-      ]);
-    } finally {
-      setChatLoading(false);
-    }
-  };
-
-  const value: JourneyContextValue = {
-    email,
-    setEmail,
-    authUser,
-    authTokens,
-    settings,
-    setSettings,
-    saveOnboarding: () => {
-      const { kcal, p, c, f, stepGoal, waterGoalL } = targets;
-      return save({ goal, settings, targets: { kcal, p, c, f, stepGoal, waterGoalL } });
-    },
-    logout,
-    healthConnect,
-    setHealthConnect: (v) => {
-      setHealthConnect(v);
-      apiHooks.syncPermissions(v, micEnabled);
-    },
-    healthSummary,
-    setHealthSummary,
-    micEnabled,
-    setMicEnabled: (v) => {
-      setMicEnabled(v);
-      apiHooks.syncPermissions(healthConnect, v);
-    },
-    goal,
-    setGoal,
-    targets,
-    updateTarget,
-    exercises,
-    addExercise: (name, muscle) => {
-      const trimmed = name.trim();
-      if (!trimmed) return;
-      setExercises((prev) => [
-        ...prev,
-        {
-          id: `ex-${Date.now()}`,
-          name: trimmed,
-          muscle,
-          targetSets: 3,
-          sets: [{ id: `s-${Date.now()}`, weightKg: 20, reps: 10, done: false }],
-        },
-      ]);
-    },
-    addSet: (exerciseId, weightKg, reps) => {
-      setExercises((prev) =>
-        prev.map((ex) =>
-          ex.id === exerciseId
-            ? {
-                ...ex,
-                sets: [
-                  ...ex.sets,
-                  { id: `s-${Date.now()}-${Math.random()}`, weightKg, reps, done: false },
-                ],
-              }
-            : ex,
-        ),
-      );
-    },
-    toggleSetDone: (exerciseId, setId) => {
-      setExercises((prev) =>
-        prev.map((ex) =>
-          ex.id === exerciseId
-            ? {
-                ...ex,
-                sets: ex.sets.map((s) => (s.id === setId ? { ...s, done: !s.done } : s)),
-              }
-            : ex,
-        ),
-      );
-    },
-    updateSet: (exerciseId, setId, weightKg, reps) => {
-      setExercises((prev) =>
-        prev.map((ex) =>
-          ex.id === exerciseId
-            ? {
-                ...ex,
-                sets: ex.sets.map((s) =>
-                  s.id === setId ? { ...s, weightKg: Math.max(0, weightKg), reps: Math.max(1, reps) } : s,
-                ),
-              }
-            : ex,
-        ),
-      );
-    },
-    removeSet: (exerciseId, setId) => {
-      setExercises((prev) =>
-        prev.map((ex) =>
-          ex.id === exerciseId ? { ...ex, sets: ex.sets.filter((s) => s.id !== setId) } : ex,
-        ),
-      );
-    },
-    workoutDone,
-    finishWorkout: () => {
-      setWorkoutDone(true);
-      apiHooks.finishWorkoutSession();
-    },
-    nextBenchWeightKg,
-    setNextBenchWeightKg: (w) => {
-      setNextBenchWeightKg(Math.max(20, Math.round(w * 2) / 2));
-      setOverloadAccepted(false);
-    },
-    overloadAccepted,
-    acceptOverload: () => {
-      setOverloadAccepted(true);
-      apiHooks.acceptOverloadSuggestion(nextBenchWeightKg);
-    },
-    steps: effectiveSteps,
-    addSteps: (delta) => {
-      setHealthSummary(null);
-      setSteps((prev) => Math.max(0, prev + delta));
-    },
-    setSteps: (v) => {
-      setHealthSummary(null);
-      setSteps(Math.max(0, v));
-    },
-    foodDb,
-    addCustomFood: (item) => {
-      const created: FoodDbItem = { ...item, id: `custom-${Date.now()}` };
-      setFoodDb((prev) => [created, ...prev]);
-    },
-    loggedMeals,
-    addMealItem: (item) => {
-      setLoggedMeals((prev) => [...prev, { ...item, id: `meal-${Date.now()}-${Math.random()}` }]);
-      apiHooks.addFoodItem(item.name);
-    },
-    addVoiceMeals: (items) => {
-      setLoggedMeals((prev) => [
-        ...prev,
-        ...items.map((it, idx) => ({ ...it, id: `voice-${Date.now()}-${idx}` })),
-      ]);
-      apiHooks.confirmVoiceMeal();
-    },
-    removeMealItem: (id) => {
-      setLoggedMeals((prev) => prev.filter((m) => m.id !== id));
-    },
-    nutritionTotals,
-    sleepHours,
-    setSleepHours: (h) => setSleepHours(Math.max(3, Math.min(12, Math.round(h * 10) / 10))),
-    soreness,
-    setSoreness,
-    readinessScore,
-    waterL,
-    addWaterMl: (ml) => {
-      setWaterL((prev) =>
-        Math.max(0, Math.min(6, Math.round((prev + ml / 1000) * 100) / 100)),
-      );
-      apiHooks.logWater(ml);
-    },
-    resetWater: () => setWaterL(0),
-    todayVolumeKg,
-    totalWeeklyVolumeKg,
-    sessionsCount,
-    muscleSplit,
-    coachSnapshot,
-    chatMessages,
-    chatLoading,
-    sendCoachMessage,
-  };
-
-  return <JourneyContext.Provider value={value}>{children}</JourneyContext.Provider>;
+export function JourneyProvider({ children }: { children: React.ReactNode }) {
+  const draft = useJourneyDraft();
+  return <JourneyContext.Provider value={draft}>{children}</JourneyContext.Provider>;
 }
 
 export function useJourney() {
-  const ctx = useContext(JourneyContext);
-  if (!ctx) throw new Error('useJourney must be used within JourneyProvider');
-  return ctx;
+  const value = useContext(JourneyContext);
+  if (!value) throw new Error('JourneyProvider is required.');
+  return value;
 }

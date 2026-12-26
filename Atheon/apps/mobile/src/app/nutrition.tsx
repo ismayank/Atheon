@@ -1,175 +1,84 @@
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
-
+import React, { useState } from 'react';
+import { View } from 'react-native';
+import { router } from 'expo-router';
 import { JourneyShell } from '@/components/journey-shell';
-import {
-  JourneyButton,
-  MacroRow,
-  ProgressBar,
-  ScreenCard,
-  ScreenLabel,
-  ScreenTopRow,
-  StatHero,
-} from '@/components/journey-ui';
-import { JourneyColors, JourneyFonts, JourneyRadii } from '@/constants/journey-theme';
-import { useJourney } from '@/context/journey-context';
-import { sarvamAi } from '@/services/sarvam-ai';
+import { GameButton, KeyValueRow, ScreenCard, ScreenChip, ScreenLabel, ScreenSub, ScreenTitle, StatHero } from '@/components/journey-ui';
+import { DayNav, Notice, Pager, ReadState, useLogAction, useLogPage, useLogRead, writeJson } from '@/components/health-log-ui';
+import { MealCategoryPicker, MealFields } from '@/components/meal-fields';
+import { useAccount } from '@/context/account-context';
+import { manualMeal, nutrients, type DailyNutrition, type Form, type Meal, type MealType } from '@/services/health-log';
 
-export default function DailyNutritionScreen() {
-  const router = useRouter();
-  const { targets, loggedMeals, removeMealItem, nutritionTotals, coachSnapshot } = useJourney();
-  const left = Math.max(0, targets.kcal - nutritionTotals.kcal);
-  const suggestion = sarvamAi.generateDietPlan(coachSnapshot);
-
-  return (
-    <JourneyShell stepNumber="11">
-      <ScreenTopRow left="Today" right="Live macros" />
-      <StatHero
-        value={nutritionTotals.kcal.toLocaleString('en-IN')}
-        unit={`of ${targets.kcal.toLocaleString('en-IN')} kcal`}
-        color={JourneyColors.emerald}
-      />
-      <ProgressBar pct={(nutritionTotals.kcal / Math.max(1, targets.kcal)) * 100} large color={JourneyColors.emerald} />
-
-      <ScreenCard style={{ gap: 10 }}>
-        <MacroRow
-          label="Protein"
-          value={`${nutritionTotals.p} / ${targets.p} g`}
-          pct={(nutritionTotals.p / Math.max(1, targets.p)) * 100}
-          color={JourneyColors.emerald}
-        />
-        <MacroRow
-          label="Carbs"
-          value={`${nutritionTotals.c} / ${targets.c} g`}
-          pct={(nutritionTotals.c / Math.max(1, targets.c)) * 100}
-          color={JourneyColors.amber}
-        />
-        <MacroRow
-          label="Fat"
-          value={`${nutritionTotals.f} / ${targets.f} g`}
-          pct={(nutritionTotals.f / Math.max(1, targets.f)) * 100}
-          color={JourneyColors.cyan}
-        />
-      </ScreenCard>
-
-      <ScreenCard style={{ gap: 2 }}>
-        <ScreenLabel>Logged meals (tap × to remove)</ScreenLabel>
-        {loggedMeals.length === 0 ? (
-          <Text style={styles.empty}>No meals logged yet today.</Text>
-        ) : (
-          loggedMeals.map((m, idx) => (
-            <View key={m.id} style={[styles.mealRow, idx > 0 && styles.mealBorder]}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.mealName}>{m.name}</Text>
-                <Text style={styles.mealMeta}>
-                  {m.category} · P {m.p}g · C {m.c}g · F {m.f}g
-                </Text>
-              </View>
-              <Text style={styles.mealKcal}>{m.kcal}</Text>
-              <Pressable onPress={() => removeMealItem(m.id)} style={styles.delBtn}>
-                <Text style={styles.delText}>×</Text>
-              </Pressable>
-            </View>
-          ))
-        )}
-        <View style={styles.totalRow}>
-          <Text style={styles.totalLabel}>Budget left</Text>
-          <Text style={styles.totalVal}>{left.toLocaleString('en-IN')} kcal</Text>
-        </View>
-      </ScreenCard>
-
-      <ScreenCard style={styles.suggestCard}>
-        <ScreenLabel>AI Diet Suggestion (LLM hook)</ScreenLabel>
-        <Text style={styles.suggestTitle}>{suggestion}</Text>
-      </ScreenCard>
-
-      <View style={styles.spacer} />
-      <JourneyButton label="Check Sleep & Recovery" onPress={() => router.push('/sleep')} />
-    </JourneyShell>
-  );
+export default function Nutrition() {
+  const { request } = useAccount();
+  const [date, setDate] = useState('');
+  const daily = useLogRead<DailyNutrition>(`/nutrition/daily${date ? `?date=${date}` : ''}`);
+  const history = useLogPage<Meal>('/meals');
+  const [editor, setEditor] = useState<Meal | null>(null);
+  const [remove, setRemove] = useState<Meal | null>(null);
+  const [form, setForm] = useState<Form>({});
+  const [type, setType] = useState<MealType>('OTHER');
+  const action = useLogAction();
+  const day = daily.data;
+  function edit(meal: Meal) {
+    setRemove(null); setEditor(meal); setType(meal.mealType);
+    setForm(Object.fromEntries(Object.entries(meal).map(([k, v]) => [k, v == null ? '' : String(v)])));
+  }
+  function save() {
+    void action.run(async () => {
+      if (!editor) throw new Error('Choose an entry.');
+      const data = manualMeal(form, type);
+      // The API permits partial updates but not clearing a recorded nutrient to null.
+      for (const key of Object.keys(nutrients) as (keyof typeof nutrients)[]) {
+        if (editor[key] != null && !form[key]?.trim()) throw new Error(`Provide ${nutrients[key]} or keep the original value.`);
+      }
+      await request(`/meals/${editor.id}`, writeJson(data, 'PATCH'));
+      setEditor(null); history.reset(); daily.refresh();
+      return 'Meal updated.';
+    });
+  }
+  function confirmRemoval(meal: Meal) {
+    void action.run(async () => {
+      await request(`/meals/${meal.id}`, { method: 'DELETE' });
+      setRemove(null); history.reset(); daily.refresh();
+      return `${meal.name} removed.`;
+    });
+  }
+  return <JourneyShell stepNumber="11">
+    <ScreenTitle>Daily nutrition</ScreenTitle>
+    <ReadState state={daily} />
+    {day && <ScreenCard style={{ gap: 8 }}>
+      <ScreenLabel>{day.date}</ScreenLabel>
+      <StatHero value={String(day.totals.calories)} unit={day.targets?.calorieTarget == null ? 'kcal' : `of ${day.targets.calorieTarget} kcal`} />
+      {([['Protein', 'proteinGrams', 'proteinTarget'], ['Carbs', 'carbsGrams', 'carbTarget'], ['Fat', 'fatGrams', 'fatTarget']] as const)
+        .map(([label, k, t]) => <KeyValueRow key={k} label={label} value={`${day.totals[k]}${day.targets?.[t] == null ? '' : ` / ${day.targets[t]}`} g`} />)}
+      <KeyValueRow label="Fiber" value={`${day.totals.fiberGrams} g`} />
+      <DayNav date={day.date} selected={date} set={setDate} />
+    </ScreenCard>}
+    <GameButton label="Find or enter food" onPress={() => router.push('/foodsearch')} />
+    <GameButton label="Voice meal log" onPress={() => router.push({ pathname: '/voicelog', params: { mode: 'food' } })} tone="neutral" />
+    <ScreenLabel>Meal history · all days</ScreenLabel>
+    <Notice text={action.status} />
+    <ReadState state={history} />
+    {history.rows?.length === 0 && <ScreenSub>No meals logged yet.</ScreenSub>}
+    {history.rows?.map(meal => <ScreenCard key={meal.id} style={{ gap: 8 }}>
+      <ScreenLabel>{meal.name} · {meal.mealType.toLowerCase()}</ScreenLabel>
+      <ScreenSub>{new Date(meal.consumedAt).toLocaleString()} · {meal.calories ?? '—'} kcal
+        {meal.quantity != null ? ` · ${meal.quantity} × ${meal.quantityUnit || 'serving'}` : ''}</ScreenSub>
+      <ScreenSub>P {meal.proteinGrams ?? '—'} g · C {meal.carbsGrams ?? '—'} g · F {meal.fatGrams ?? '—'} g · Fiber {meal.fiberGrams ?? '—'} g</ScreenSub>
+      {editor?.id === meal.id ? <>
+        <MealCategoryPicker value={type} onChange={setType} />
+        <MealFields form={form} set={setForm} />
+        <GameButton label="Save changes" disabled={action.busy} onPress={save} />
+        <GameButton label="Cancel" tone="neutral" disabled={action.busy} onPress={() => setEditor(null)} />
+      </> : remove?.id === meal.id ? <>
+        <ScreenSub>Remove this meal from your journal?</ScreenSub>
+        <GameButton label="Confirm removal" tone="berry" disabled={action.busy} onPress={() => confirmRemoval(meal)} />
+        <GameButton label="Keep meal" tone="neutral" disabled={action.busy} onPress={() => setRemove(null)} />
+      </> : <View style={{ flexDirection: 'row', gap: 8 }}>
+        <ScreenChip label="Edit" onPress={() => { if (!action.busy) edit(meal); }} />
+        <ScreenChip label="Remove" onPress={() => { if (!action.busy) { setRemove(meal); setEditor(null); } }} />
+      </View>}
+    </ScreenCard>)}
+    <Pager state={history} />
+  </JourneyShell>;
 }
-
-const styles = StyleSheet.create({
-  empty: {
-    fontSize: 13,
-    color: JourneyColors.textSubtle,
-    paddingVertical: 10,
-  },
-  mealRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: 9,
-  },
-  mealBorder: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: JourneyColors.border,
-  },
-  mealName: {
-    fontSize: 13.5,
-    fontWeight: '600',
-    color: JourneyColors.text,
-    fontFamily: JourneyFonts.sans,
-  },
-  mealMeta: {
-    fontSize: 11,
-    color: JourneyColors.textSubtle,
-    marginTop: 2,
-    fontFamily: JourneyFonts.mono,
-  },
-  mealKcal: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: JourneyColors.text,
-    fontFamily: JourneyFonts.mono,
-  },
-  delBtn: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: JourneyColors.coralSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  delText: {
-    color: JourneyColors.coral,
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  totalRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingTop: 10,
-    marginTop: 4,
-    borderTopWidth: 1,
-    borderTopColor: JourneyColors.borderStrong,
-  },
-  totalLabel: {
-    fontSize: 13,
-    color: JourneyColors.textMuted,
-    fontWeight: '600',
-  },
-  totalVal: {
-    fontSize: 15,
-    color: JourneyColors.emerald,
-    fontWeight: '700',
-    fontFamily: JourneyFonts.mono,
-  },
-  suggestCard: {
-    gap: 6,
-    borderColor: JourneyColors.emeraldBorder,
-    backgroundColor: JourneyColors.emeraldSoft,
-  },
-  suggestTitle: {
-    fontSize: 13.5,
-    lineHeight: 19,
-    color: JourneyColors.text,
-    fontWeight: '600',
-    fontFamily: JourneyFonts.sans,
-  },
-  spacer: {
-    flex: 1,
-    minHeight: 12,
-  },
-});

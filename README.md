@@ -888,11 +888,12 @@ Atheon/
   - `expo-secure-store` for tokens and platform-split offline storage (`expo-sqlite` on iOS/Android, `localStorage` on Web).
   - Real microphone permission (`expo-audio` / Web `getUserMedia`) and `react-native-health-connect` / `@kingstinct/react-native-healthkit` adapters.
 
-**Pending / Mocked**
-- The Nest API now provides the training, nutrition, wellness, reporting, Google identity and coach routes listed below. Mobile screens still use local data until the separate UI integration phase.
-- Device Google sign-in, device health sync to the API, and OS push notification scheduling.
+- The mobile app uses the authenticated Nest API for training, nutrition, wellness, daily and weekly reports, profile and coaching. See the [mobile acceptance flow](./Atheon/apps/mobile/README.md#connected-ui-acceptance-flow) for a screen-by-screen verification sequence.
+
+**Pending / Requires device setup**
+- Device Google sign-in and health sync require platform configuration and a compatible native build. OS push notification scheduling is not implemented.
 - External food provider, photo-based logging and general model-directed tool execution. The current coach can read a seven-day summary with consent and preview logs, not mutate health records.
-- Data export file download.
+- Full-account export; the Profile screen exports the weekly summary only.
 
 ## 14.3 Local Setup & Quick Start
 

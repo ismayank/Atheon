@@ -16,7 +16,34 @@ Run commands from the inner `Atheon` pnpm workspace (the directory containing th
 
 A successful email request opens a separate six-digit verification screen. You can paste a code, request another, or change the email. During onboarding, search the timezone dropdown for a city or zone and select a result; Mumbai uses `Asia/Kolkata`. Leaving the timezone unset is supported.
 
-With two authorized development accounts, save a goal, preferences, and edited daily targets as the first user. Reopen the app or sign in on another installation: the dashboard and editor should load the saved values. Check that a failed save leaves the editor open, a retry does not duplicate the goal, and signing into the second account does not display the first account's data. Sensors are optional. Google sign-in and syncing workout or meal history are outside this milestone.
+With two authorized development accounts, save a goal, preferences, and edited daily targets as the first user. Reopen the app or sign in on another installation: the dashboard and editor should load the saved values. Check that a failed save leaves the editor open, a retry does not duplicate the goal, and signing into the second account does not display the first account's data. Sensors are optional.
+
+### Google sign-in and linking
+
+Google is optional. With no Google configuration, email signup, OTP login, session restore and onboarding still work. Use app-specific OAuth registrations for each environment. Only public client IDs belong in the mobile build; never copy server environment files, OAuth client secrets, signing keys or service-account JSON into the app.
+
+- **All platforms:** set `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` in the mobile build environment to this app's **Web application** client ID. Configure the API separately to accept this audience in its `GOOGLE_CLIENT_IDS` allowlist. Use HTTPS for deployed API endpoints.
+- **Web:** register the exact authorized JavaScript origin (scheme, host and port, including the Expo localhost origin during development). The button uses Google's hosted Identity Services library. A restrictive CSP must permit the [Google Identity Services script, frame, style and connect origins](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid).
+- **Android:** register an Android OAuth client in the same project for the build's package (`com.atheon.mobile` by default) and signing certificate SHA-1. Debug, EAS release and Play App Signing may use different certificates. No Android client secret or ID goes in JS. Test on a device/emulator with Google Play Services.
+- **iOS:** register an iOS OAuth client using the build's exact `ios.bundleIdentifier`. Set `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` to its public client ID. `app.config.js` registers the reversed client ID as the native callback scheme. No Firebase configuration files are required.
+- Restart Expo after changing public values, and **rebuild the native app** after changing native configuration. The native Google SDK is not included in Expo Go.
+
+Both signup and login offer **Continue with Google**. A new account follows normal onboarding. A Google email matching an existing OTP account cannot sign in or merge by email alone. After the API returns `GOOGLE_LINK_REQUIRED`, verify the existing email by OTP, then explicitly choose **Link Google to this account** and select the matching Google account. Selecting **Continue to Atheon** instead leaves Google unlinked. Linking is also available later in Profile. A failed link leaves the OTP session intact. The app never stores or logs Google ID tokens; only Atheon's own session is persisted.
+
+**Offline checks:** from `apps/mobile`, run `pnpm exec tsc --noEmit` and `node --test test/account-request.test.mjs test/session-access.test.mjs`. No Google account or credentials are needed. For an isolated integration test, use mocked credential callbacks and a test API: exercise fresh signup, returning login, `409 GOOGLE_LINK_REQUIRED` → OTP → skip/link, cancellation, mismatched-account rejection, and a relaunch with the saved Atheon session. Check that no link request occurs before explicit consent and no Google credential appears in route parameters or session storage.
+
+### Connected UI acceptance flow
+
+Use a test account: saves are real and shared across installations, not local demo logs. Device appearance and rewards are local. For a clean comparison, note existing totals on **Train → Home** first.
+
+1. **Train → Workout:** start an empty session (or select a saved routine). Add Bench press and record 10 reps at 20 kg. Leave the screen and return: the same session should be active. Finish it. Check history, progress, and weekly analytics. Today's dashboard should show one more completed workout and 200 kg additional volume.
+2. **Food:** search for a catalog food and log a serving. Add a manual food with known nutrient totals, edit it, and delete it. Compare the totals to the daily nutrition summary. Refresh or restart to verify the saved entry persists.
+3. **Recover:** log 250 mL water, a sleep check-in, daily steps, and a body measurement. Compare daily and history views. Native sensors require permission and a compatible device/build; use manual input on web. A daily activity snapshot replaces the day rather than incrementing it.
+4. **Coach:** send a prompt, continue the same conversation, then reopen it from history. Share the seven-day summary only if desired. Test voice recording and reply playback with device audio enabled. Inspect a parsed log before confirming; a preview alone should not change your fitness records.
+5. **Me:** edit your profile, save, reopen, and confirm its values. Change targets and check the dashboard. Exporting the weekly summary exports the current aggregate, not your entire account.
+6. **Failure and isolation:** stop the test API and open a data screen. Expect a recoverable error, not example data or a successful save. Restart the API and retry. Sign out and use a second test account; its dashboard, workouts, meals and conversations should not contain the first account's data.
+
+**Health sync:** open Steps in a rebuilt iOS or Android development build. Android needs Health Connect with readable records (minimum app SDK 26); iOS needs Apple Health. Test denial first: no activity write should occur. With permission, sync the device's local-day step total and any measured active energy. Syncing twice replaces the daily snapshot rather than adding steps twice. Manual entry works without a sensor. Under Sleep & Recovery, **Open body measurements** opens the measurements journal. Run `node --test test/health-log.test.mjs` from `apps/mobile` for offline contract checks.
 
 In the output, you'll find options to open the app in a
 

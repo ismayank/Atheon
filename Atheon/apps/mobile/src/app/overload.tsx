@@ -1,189 +1,78 @@
-import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
-
+import React, { useState } from 'react';
 import { JourneyShell } from '@/components/journey-shell';
-import {
-  JourneyButton,
-  ScreenCard,
-  ScreenChip,
-  ScreenLabel,
-  ScreenTitle,
-  ScreenTopRow,
-  StepperControl,
-} from '@/components/journey-ui';
-import { JourneyColors, JourneyFonts, JourneyRadii } from '@/constants/journey-theme';
-import { useJourney } from '@/context/journey-context';
-import { PREVIOUS_BENCH_BEST } from '@/data/mock-data';
+import { ErrorState, KeyValueRow, ScreenCard, ScreenChip, ScreenLabel, ScreenSub, ScreenTitle, ScreenTopRow, Skeleton } from '@/components/journey-ui';
+import { Choices, Pager, styles } from '@/components/training/controls';
+import { useApiResource } from '@/hooks/use-api-resource';
+import { pagePath, pageSize, pretty, summarizeSet, type Progress, type Workout } from '@/services/training';
 
-export default function ProgressiveOverloadScreen() {
-  const router = useRouter();
-  const {
-    exercises,
-    nextBenchWeightKg,
-    setNextBenchWeightKg,
-    overloadAccepted,
-    acceptOverload,
-  } = useJourney();
-
-  const bench = exercises.find((e) => e.name.toLowerCase().includes('bench'));
-  const bestToday = bench?.sets.reduce(
-    (best, s) => (s.reps > best.reps && s.weightKg >= PREVIOUS_BENCH_BEST.weightKg ? s : best),
-    bench.sets[0] ?? { weightKg: 50, reps: 12 },
-  ) ?? { weightKg: 50, reps: 12 };
-
-  const repDelta = bestToday.reps - PREVIOUS_BENCH_BEST.reps;
-
-  return (
-    <JourneyShell stepNumber="06">
-      <ScreenTopRow left="Progressive overload" right="Bench Press" />
-      <ScreenTitle>
-        {repDelta > 0 ? `+${repDelta} reps at ${bestToday.weightKg} kg` : 'Steady progression'}
-      </ScreenTitle>
-
-      <View style={styles.cmpRow}>
-        <View style={styles.cmpBox}>
-          <Text style={styles.cmpLabel}>LAST SESSION</Text>
-          <Text style={styles.cmpVal}>
-            {PREVIOUS_BENCH_BEST.weightKg} kg × {PREVIOUS_BENCH_BEST.reps}
-          </Text>
-        </View>
-        <View style={[styles.cmpBox, styles.cmpBoxOn]}>
-          <Text style={[styles.cmpLabel, { color: JourneyColors.emerald }]}>TODAY</Text>
-          <Text style={styles.cmpVal}>
-            {bestToday.weightKg} kg × {bestToday.reps}
-          </Text>
-        </View>
-      </View>
-
-      <View style={styles.trendWrap}>
-        <ScreenLabel>Last 3 sessions</ScreenLabel>
-        <View style={styles.trendRow}>
-          {PREVIOUS_BENCH_BEST.history.map((h) => (
-            <View key={h.label} style={styles.trendItem}>
-              <Text style={styles.trendText}>{h.label}</Text>
-            </View>
-          ))}
-          <View style={[styles.trendItem, styles.trendOn]}>
-            <Text style={[styles.trendText, styles.trendOnText]}>
-              {bestToday.weightKg} × {bestToday.reps}
-            </Text>
-          </View>
-        </View>
-      </View>
-
-      <ScreenCard style={styles.cardGap}>
-        <Text style={styles.tipText}>
-          Adjust your next working weight below if technique and effort feel solid.
-        </Text>
-        <StepperControl
-          label="Next session target"
-          value={`${nextBenchWeightKg} kg`}
-          onDec={() => setNextBenchWeightKg(nextBenchWeightKg - 2.5)}
-          onInc={() => setNextBenchWeightKg(nextBenchWeightKg + 2.5)}
-          accent={JourneyColors.amber}
-        />
-      </ScreenCard>
-
-      <View style={styles.chips}>
-        <ScreenChip label="get_workout_history" active color={JourneyColors.amber} />
-      </View>
-
-      <View style={styles.spacer} />
-      <JourneyButton
-        label={
-          overloadAccepted
-            ? `${nextBenchWeightKg} kg saved · Continue`
-            : `Accept ${nextBenchWeightKg} kg for next session`
-        }
-        done={overloadAccepted}
-        onPress={() => {
-          acceptOverload();
-          router.push('/steps');
-        }}
-      />
-    </JourneyShell>
-  );
+function SessionHistory() {
+  const [status, setStatus] = useState('COMPLETED');
+  const [page, setPage] = useState(0);
+  const [expanded, setExpanded] = useState('');
+  const { result, retry } = useApiResource<Workout[]>(pagePath('/workouts/history', page, { status }));
+  return <>
+    <Choices values={['COMPLETED', 'CANCELLED']} value={status} onChange={v => { setStatus(v); setPage(0); setExpanded(''); }} />
+    {'loading' in result ? <Skeleton height={64} /> : 'error' in result ? <ErrorState message={result.error} onRetry={retry} /> : <>
+      {!result.data.length && <ScreenSub>No {pretty(status)} workouts on this page.</ScreenSub>}
+      {result.data.map(s => <ScreenCard key={s.id} style={styles.section}>
+        <ScreenLabel>{s.name || 'Freestyle workout'}</ScreenLabel>
+        <ScreenSub>{new Date(s.startedAt).toLocaleString()} · {s.exercises.reduce((n, e) => n + e.sets.length, 0)} sets
+          {s.durationSeconds != null ? ` · ${Math.floor(s.durationSeconds / 60)}m ${s.durationSeconds % 60}s` : ''}</ScreenSub>
+        <ScreenChip label={expanded === s.id ? 'Hide session' : 'View session'} onPress={() => setExpanded(expanded === s.id ? '' : s.id)} />
+        {expanded === s.id && (!s.exercises.length ? <ScreenSub>No exercises recorded.</ScreenSub> :
+          s.exercises.map(e => <React.Fragment key={e.id}>
+            <ScreenLabel>{e.exerciseName}</ScreenLabel>
+            {e.notes && <ScreenSub>{e.notes}</ScreenSub>}
+            {!e.sets.length && <ScreenSub>No sets recorded.</ScreenSub>}
+            {e.sets.map(set => <ScreenSub key={set.id}>Set {set.setNumber} · {summarizeSet(set)}</ScreenSub>)}
+          </React.Fragment>))}
+      </ScreenCard>)}
+      <Pager page={page} more={result.data.length === pageSize} change={setPage} />
+    </>}
+  </>;
 }
 
-const styles = StyleSheet.create({
-  cmpRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  cmpBox: {
-    flex: 1,
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    borderRadius: JourneyRadii.m,
-    backgroundColor: JourneyColors.card,
-    borderWidth: 1.5,
-    borderColor: JourneyColors.border,
-  },
-  cmpBoxOn: {
-    borderColor: JourneyColors.emerald,
-    backgroundColor: JourneyColors.emeraldSoft,
-  },
-  cmpLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.7,
-    color: JourneyColors.textSubtle,
-    fontFamily: JourneyFonts.mono,
-  },
-  cmpVal: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: JourneyColors.text,
-    fontFamily: JourneyFonts.sans,
-  },
-  trendWrap: {
-    gap: 8,
-  },
-  trendRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  trendItem: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: JourneyRadii.s,
-    backgroundColor: JourneyColors.card,
-    borderWidth: 1,
-    borderColor: JourneyColors.border,
-    alignItems: 'center',
-  },
-  trendOn: {
-    backgroundColor: JourneyColors.emerald,
-    borderColor: JourneyColors.emerald,
-  },
-  trendText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: JourneyColors.textMuted,
-    fontFamily: JourneyFonts.mono,
-  },
-  trendOnText: {
-    color: '#0E1230',
-    fontWeight: '700',
-  },
-  cardGap: {
-    gap: 8,
-  },
-  tipText: {
-    fontSize: 13,
-    lineHeight: 18,
-    color: JourneyColors.textMuted,
-    fontFamily: JourneyFonts.sans,
-  },
-  chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  spacer: {
-    flex: 1,
-    minHeight: 16,
-  },
-});
+function TrainingProgress() {
+  const [period, setPeriod] = useState('28 days');
+  const [exercise, setExercise] = useState('');
+  const [page, setPage] = useState(0);
+  const { result, retry } = useApiResource<Progress>(`/workouts/progress?days=${parseInt(period, 10)}`);
+  const data = 'data' in result ? result.data : undefined;
+  const exercises = new Map(data?.performance.map(p => [p.exerciseId, p.exerciseName]));
+  const selected = exercises.has(exercise) ? exercise : exercises.keys().next().value;
+  const rows = data?.performance.filter(p => p.exerciseId === selected).reverse() ?? [];
+  return <>
+    <Choices values={['7 days', '28 days', '90 days']} value={period} onChange={v => { setPeriod(v); setPage(0); }} />
+    {'loading' in result ? <Skeleton height={64} /> : 'error' in result ? <ErrorState message={result.error} onRetry={retry} /> : data && <>
+      <ScreenCard>
+        <KeyValueRow first label="Completed workouts with sets" value={String(data.completedWorkoutsWithSets)} />
+        <KeyValueRow label="Total volume" value={data.volumeKg == null ? 'Not recorded' : `${data.volumeKg.toLocaleString()} kg`} />
+        {Object.entries(data.setsByPrimaryMuscle).map(([group, n]) => <KeyValueRow key={group} label={pretty(group)} value={`${n} sets`} />)}
+      </ScreenCard>
+      {!rows.length ? <ScreenSub>No completed sets in this period. Finish a workout to see exercise trends.</ScreenSub> : <>
+        <ScreenLabel>Performance by exercise</ScreenLabel>
+        {Array.from(exercises, ([id, name]) => <ScreenChip key={id} label={name} active={selected === id} onPress={() => { setExercise(id); setPage(0); }} />)}
+        {rows.slice(page * pageSize, (page + 1) * pageSize).map(p => <ScreenCard key={p.workoutId} style={styles.section}>
+          <ScreenLabel>{new Date(p.startedAt).toLocaleString()}</ScreenLabel>
+          <KeyValueRow first label="Completed sets" value={String(p.completedSets)} />
+          {p.maxWeightKg != null && <KeyValueRow label="Heaviest load" value={`${p.maxWeightKg} kg`} />}
+          {p.maxReps != null && <KeyValueRow label="Most reps in a set" value={String(p.maxReps)} />}
+          {p.volumeKg != null && <KeyValueRow label="Volume" value={`${p.volumeKg.toLocaleString()} kg`} />}
+          {p.durationSeconds != null && <KeyValueRow label="Duration" value={`${p.durationSeconds} s`} />}
+          {p.distanceMeters != null && <KeyValueRow label="Distance" value={`${p.distanceMeters} m`} />}
+        </ScreenCard>)}
+        <Pager page={page} more={rows.length > (page + 1) * pageSize} change={setPage} />
+      </>}
+    </>}
+  </>;
+}
+
+export default function ProgressScreen() {
+  const [tab, setTab] = useState('Progress');
+  return <JourneyShell stepNumber="06">
+    <ScreenTopRow left="Training" right="Workout insights" />
+    <ScreenTitle>{tab === 'History' ? 'Session history' : 'Your progress'}</ScreenTitle>
+    <Choices values={['Progress', 'History']} value={tab} onChange={setTab} />
+    {tab === 'Progress' ? <TrainingProgress /> : <SessionHistory />}
+  </JourneyShell>;
+}

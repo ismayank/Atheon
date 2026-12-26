@@ -1,9 +1,11 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Button, Text, View } from 'react-native';
 import { LoadingScreen } from '@/components/loading-screen';
+import { GoogleLinkForm } from '@/components/google-link-form';
 import { useTheme } from './theme-context';
 import {
   ApiError,
+  apiRequest,
   authApi,
   type AuthPurpose,
   onboardingApi,
@@ -12,14 +14,17 @@ import {
 } from '@/services/api-hooks';
 import { loadSession, storeSession, type Session } from '@/services/secure-auth';
 import { createSessionAccess } from '@/services/session-access';
+import { bindAccountRequest } from '@/services/account-request';
 
 type Account = {
-  challenge: { email: string; purpose: AuthPurpose } | null;
+  challenge: { email: string; purpose: AuthPurpose; offerGoogleLink?: boolean } | null;
   setChallenge: (challenge: Account['challenge']) => void;
   session: Session | null;
   snapshot: OnboardingSnapshot | null;
-  login: (session: Session) => Promise<void>;
+  login: (session: Session, offerGoogleLink?: boolean) => Promise<void>;
   logout: () => Promise<void>;
+  logoutAll: () => Promise<void>;
+  request: <T>(path: string, options?: RequestInit) => Promise<T>;
   save: (input: OnboardingInput) => Promise<void>;
 };
 
@@ -33,6 +38,7 @@ export function useAccount() {
 export function AccountProvider({ children }: { children: React.ReactNode }) {
   const { palette } = useTheme();
   const [challenge, setChallenge] = useState<Account['challenge']>(null);
+  const [linkFor, setLinkFor] = useState<string | null>(null);
   const current = useRef<Session | null>(null);
   const lastWrite = useRef(Promise.resolve());
   const [session, setSession] = useState<Session | null>(null);
@@ -53,6 +59,8 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
     if (!next) setSnapshot(null);
   }
 
+  // The factory stores these callbacks; it only dereferences the session when a request runs.
+  // eslint-disable-next-line react-hooks/refs
   const [authorized] = useState(() =>
     createSessionAccess({
       current: () => current.current,
@@ -64,6 +72,17 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
       unauthorized: (e) => e instanceof ApiError && e.status === 401,
     }),
   );
+
+  const userId = session?.user.id;
+  const request = useCallback(<T,>(path: string, options?: RequestInit) =>
+    bindAccountRequest(userId, () => current.current, authorized, apiRequest)<T>(path, options),
+  [authorized, userId]);
+
+  async function logoutAll() {
+    await request('/auth/logout-all', { method: 'POST' });
+    await changeSession(null);
+    setChallenge(null);
+  }
 
   useEffect(() => {
     let active = true;
@@ -125,22 +144,32 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
         session,
         snapshot,
         logout,
-        login: async (s) => {
+        logoutAll,
+        request,
+        login: async (s, offerGoogleLink = false) => {
           await changeSession(s);
+          setLinkFor(offerGoogleLink ? s.user.id : null);
           setChallenge(null);
           reload();
         },
         save: async (input) => {
-          const s = current.current;
-          if (!s) throw new Error('Sign in to save your onboarding.');
-          const data = await authorized(s, (token) => onboardingApi.save(token, input));
-          if (current.current?.user.id !== s.user.id) throw new Error('Account changed.');
+          if (!userId) throw new Error('Sign in to save your onboarding.');
+          const data = await request<OnboardingSnapshot>('/onboarding', {
+            method: 'PUT', body: JSON.stringify(input),
+          });
           if (!data.completed) throw new Error('Onboarding was not completed.');
           setSnapshot(data);
         },
       }}
     >
-      {children}
+      {linkFor && session?.user.id === linkFor ? (
+        <View style={{ flex: 1, padding: 24, justifyContent: 'center', gap: 16, backgroundColor: palette.canvas }}>
+          <Text accessibilityRole="header" style={{ color: palette.text, fontSize: 22 }}>Signed in with email</Text>
+          <Text style={{ color: palette.text }}>Google has not been linked. Link it now or keep using email codes.</Text>
+          <GoogleLinkForm key={linkFor} email={session.user.email} request={request} />
+          <Button title="Continue to Atheon" onPress={() => setLinkFor(null)} />
+        </View>
+      ) : children}
     </AccountContext.Provider>
   );
 }

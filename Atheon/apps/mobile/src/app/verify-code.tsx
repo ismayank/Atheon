@@ -31,7 +31,7 @@ export default function VerifyCodeScreen() {
         setResent(true);
       } else {
         const { user, tokens } = await authApi.verifyOtp(email, purpose, code);
-        await login({ user, tokens });
+        await login({ user, tokens }, challenge?.offerGoogleLink);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to complete verification.');

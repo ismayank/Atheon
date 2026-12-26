@@ -1,114 +1,82 @@
-import React from 'react';
-import { StyleSheet, View } from 'react-native';
-import { useRouter } from 'expo-router';
-
+import React, { useState } from 'react';
+import { router } from 'expo-router';
 import { JourneyShell } from '@/components/journey-shell';
-import {
-  JourneyButton,
-  KeyValueRow,
-  ScoreBadge,
-  ScreenCard,
-  ScreenChip,
-  ScreenLabel,
-  ScreenSub,
-  ScreenTopRow,
-  StepperControl,
-} from '@/components/journey-ui';
-import { JourneyColors, JourneyRadii } from '@/constants/journey-theme';
-import { useJourney } from '@/context/journey-context';
+import { GameButton, KeyValueRow, ScreenCard, ScreenLabel, ScreenSub, ScreenTitle } from '@/components/journey-ui';
+import { LogField, Notice, Pager, ReadState, useLogAction, useLogPage, writeJson } from '@/components/health-log-ui';
+import { useAccount } from '@/context/account-context';
+import { bodyEntry, bodyFields, recoveryEntry, type BodyMetric, type Form, type Recovery } from '@/services/health-log';
 
-export default function SleepRecoveryScreen() {
-  const router = useRouter();
-  const { sleepHours, setSleepHours, soreness, setSoreness, readinessScore } = useJourney();
-
-  const scoreColor =
-    readinessScore >= 70
-      ? JourneyColors.emerald
-      : readinessScore >= 45
-        ? JourneyColors.amber
-        : JourneyColors.coral;
-
-  const deepMin = Math.round(sleepHours * 60 * 0.22);
-  const remMin = Math.round(sleepHours * 60 * 0.2);
-  const fmtHm = (m: number) => `${Math.floor(m / 60)}h ${m % 60}m`;
-
-  return (
-    <JourneyShell stepNumber="12">
-      <ScreenTopRow left="Recovery" right="WHOOP readiness" />
-
-      <ScoreBadge
-        score={readinessScore}
-        label="Readiness"
-        sub={readinessScore >= 70 ? 'Peak to push' : readinessScore >= 45 ? 'Train steady' : 'Recover today'}
-        color={scoreColor}
-      />
-
-      <View style={styles.sleepBar}>
-        <View style={[styles.sleepSeg, { flex: 3, backgroundColor: JourneyColors.sleepDeep }]} />
-        <View style={[styles.sleepSeg, { flex: 5, backgroundColor: JourneyColors.sleepLight }]} />
-        <View style={[styles.sleepSeg, { flex: 2, backgroundColor: JourneyColors.sleepRem }]} />
-        <View style={[styles.sleepSeg, { flex: 1, backgroundColor: JourneyColors.sleepAwake }]} />
-      </View>
-
-      <ScreenCard style={{ gap: 6 }}>
-        <StepperControl
-          label="Sleep duration"
-          value={`${sleepHours.toFixed(1)} h`}
-          onDec={() => setSleepHours(sleepHours - 0.5)}
-          onInc={() => setSleepHours(sleepHours + 0.5)}
-          accent={JourneyColors.violet}
-        />
-        <ScreenLabel>Muscle soreness check-in</ScreenLabel>
-        <View style={styles.chips}>
-          {(['Low', 'Moderate', 'High'] as const).map((lvl) => (
-            <ScreenChip
-              key={lvl}
-              label={lvl}
-              active={soreness === lvl}
-              color={lvl === 'Low' ? JourneyColors.emerald : lvl === 'Moderate' ? JourneyColors.amber : JourneyColors.coral}
-              onPress={() => setSoreness(lvl)}
-            />
-          ))}
-        </View>
-      </ScreenCard>
-
-      <ScreenCard>
-        <KeyValueRow label="Deep sleep" value={fmtHm(deepMin)} first />
-        <KeyValueRow label="REM sleep" value={fmtHm(remMin)} />
-        <KeyValueRow label="Sleep goal" value="8h 00m" />
-      </ScreenCard>
-
-      <ScreenSub center>
-        {readinessScore >= 70
-          ? 'Green zone — recovery looks great. Train as planned.'
-          : 'Adjust training intensity based on how you feel today.'}
-      </ScreenSub>
-
-      <View style={styles.spacer} />
-      <JourneyButton label="Log Hydration" onPress={() => router.push('/hydration')} />
-    </JourneyShell>
-  );
+function BodyJournal() {
+  const { request } = useAccount();
+  const [form, setForm] = useState<Form>({});
+  const history = useLogPage<BodyMetric>('/body-metrics/history');
+  const action = useLogAction();
+  function save() {
+    void action.run(async () => {
+      await request('/body-metrics', writeJson(bodyEntry(form)));
+      setForm({}); history.reset(); return 'Measurements logged.';
+    });
+  }
+  return <>
+    <ScreenTitle>Body measurements</ScreenTitle>
+    <ScreenSub>Record only what you measured. Blank values are not stored as zero.</ScreenSub>
+    <ScreenCard style={{ gap: 8 }}>
+      {Object.entries(bodyFields).map(([key, label]) => <LogField key={key} label={label} value={form[key]}
+        onChange={v => setForm({ ...form, [key]: v })} />)}
+      <LogField label="Notes (optional)" value={form.notes} onChange={notes => setForm({ ...form, notes })} text maxLength={2000} />
+      <GameButton label="Save measurements" disabled={action.busy} onPress={save} />
+      <Notice text={action.status} />
+    </ScreenCard>
+    <ScreenLabel>Measurement history</ScreenLabel>
+    <ReadState state={history} />
+    {history.rows?.length === 0 && <ScreenSub>No measurements yet.</ScreenSub>}
+    {history.rows?.map(row => <ScreenCard key={row.id} style={{ gap: 6 }}>
+      <ScreenLabel>{new Date(row.recordedAt).toLocaleString()}</ScreenLabel>
+      {(Object.keys(bodyFields) as (keyof typeof bodyFields)[]).map(key => row[key] != null &&
+        <KeyValueRow key={key} label={bodyFields[key]} value={String(row[key])} />)}
+      {!!row.notes && <ScreenSub>{row.notes}</ScreenSub>}
+    </ScreenCard>)}
+    <Pager state={history} />
+  </>;
 }
 
-const styles = StyleSheet.create({
-  sleepBar: {
-    flexDirection: 'row',
-    gap: 3,
-    height: 10,
-    borderRadius: JourneyRadii.pill,
-    overflow: 'hidden',
-  },
-  sleepSeg: {
-    height: '100%',
-    borderRadius: 3,
-  },
-  chips: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 4,
-  },
-  spacer: {
-    flex: 1,
-    minHeight: 12,
-  },
-});
+export default function Sleep() {
+  const { request } = useAccount();
+  const [body, showBody] = useState(false);
+  const [date, setDate] = useState('');
+  const [minutes, setMinutes] = useState('');
+  const [soreness, setSoreness] = useState('');
+  const action = useLogAction();
+  const history = useLogPage<Recovery>('/recovery/history');
+  function save() {
+    void action.run(async () => {
+      const row = await request<Recovery>('/recovery/check-in', writeJson(recoveryEntry(minutes, soreness, date)));
+      setMinutes(''); setSoreness(''); setDate(''); history.reset(); return `Check-in saved for ${row.date}.`;
+    });
+  }
+  return <JourneyShell stepNumber="12">
+    <GameButton label={body ? 'Back to sleep & recovery' : 'Open body measurements'} tone="neutral" onPress={() => showBody(!body)} />
+    {body ? <BodyJournal /> : <>
+      <ScreenTitle>Sleep & recovery</ScreenTitle>
+      <ScreenCard style={{ gap: 8 }}>
+        <ScreenLabel>Daily check-in</ScreenLabel>
+        <ScreenSub>This replaces the check-in for that date. Log at least one measurement; an empty field means not recorded.</ScreenSub>
+        <LogField text label="Date (optional)" placeholder="YYYY-MM-DD · defaults to today" value={date} onChange={setDate} maxLength={10} />
+        <LogField label="Sleep duration (minutes)" value={minutes} onChange={setMinutes} />
+        <LogField label="Muscle soreness (0–10)" value={soreness} onChange={setSoreness} />
+        <GameButton label="Save recovery check-in" disabled={action.busy} onPress={save} />
+        <Notice text={action.status} />
+      </ScreenCard>
+      <ScreenLabel>Recovery history</ScreenLabel>
+      <ReadState state={history} />
+      {history.rows?.length === 0 && <ScreenSub>No check-ins yet.</ScreenSub>}
+      {history.rows?.map(row => <ScreenCard key={row.date}>
+        <ScreenLabel>{row.date} · {row.source}</ScreenLabel>
+        <KeyValueRow label="Sleep" value={row.sleepMinutes == null ? 'Not recorded' : `${Math.floor(row.sleepMinutes / 60)} h ${row.sleepMinutes % 60} min`} />
+        <KeyValueRow label="Soreness" value={row.soreness == null ? 'Not recorded' : `${row.soreness} / 10`} />
+      </ScreenCard>)}
+      <Pager state={history} />
+      <GameButton label="Log hydration" tone="neutral" onPress={() => router.push('/hydration')} />
+    </>}
+  </JourneyShell>;
+}

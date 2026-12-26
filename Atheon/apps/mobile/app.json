@@ -12,6 +12,7 @@
       "bundleIdentifier": "com.anonymous.mobile"
     },
     "android": {
+      "package": "com.atheon.mobile",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -20,6 +21,9 @@
       },
       "predictiveBackGestureEnabled": false,
       "permissions": [
+        "android.permission.health.READ_STEPS",
+        "android.permission.health.READ_ACTIVE_CALORIES_BURNED",
+        "android.permission.health.READ_SLEEP",
         "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS",
         "android.permission.FOREGROUND_SERVICE",
@@ -48,8 +52,13 @@
       ],
       "react-native-health-connect",
       [
+        "expo-build-properties",
+        { "android": { "minSdkVersion": 26 } }
+      ],
+      [
         "@kingstinct/react-native-healthkit",
         {
+          "NSHealthUpdateUsageDescription": false,
           "NSHealthShareUsageDescription": "Allow ATEHON to read your steps, active calories, and sleep data to personalize your fitness dashboard."
         }
       ],

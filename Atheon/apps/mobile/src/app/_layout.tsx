@@ -45,7 +45,7 @@ const SUB_PILLS: Record<TabKey, { label: string; route: string }[]> = {
   train: [
     { label: 'Home', route: '/home' },
     { label: 'Workout', route: '/push' },
-    { label: 'Overload', route: '/overload' },
+    { label: 'Progress', route: '/overload' },
     { label: 'Analytics', route: '/analytics' },
   ],
   food: [
@@ -81,7 +81,7 @@ function activeTabForPath(pathname: string): TabKey {
 
 const SEARCH_ITEMS = [
   { title: 'Quest Home', keywords: 'home quests xp level streak', route: '/home' },
-  { title: 'Workout (Push Day)', keywords: 'workout gym bench press sets', route: '/push' },
+  { title: 'Workout & plans', keywords: 'workout gym bench press sets plans', route: '/push' },
   { title: 'Progressive Overload', keywords: 'strength bench pr history', route: '/overload' },
   { title: 'Weekly Analytics', keywords: 'volume muscle split chart', route: '/analytics' },
   { title: 'Daily Nutrition', keywords: 'calories protein carbs fat meal', route: '/nutrition' },
@@ -103,9 +103,9 @@ function PersistentAppChrome() {
   const router = useRouter();
   const pathname = usePathname() || '/';
   const { palette, mode, toggleMode } = useTheme();
-  const { authUser, logout, addWaterMl } = useJourney();
+  const { authUser, logout } = useJourney();
   const { snapshot } = useAccount();
-  const { streakDays, restDayActive, awardXP, completeQuest, toastMsg, clearToast } =
+  const { streakDays, restDayActive, toastMsg, clearToast } =
     useRewards();
 
   const [searchOpen, setSearchOpen] = useState(false);
@@ -436,13 +436,11 @@ function PersistentAppChrome() {
                 }}
               />
               <QuickAddTile
-                label="+250 ml Water"
+                label="Log Water"
                 color={palette.sky}
                 onPress={() => {
-                  addWaterMl(250);
-                  completeQuest('log_water');
-                  awardXP(10, 5, 'Water logged');
                   setQuickAddOpen(false);
+                  router.navigate('/hydration');
                 }}
               />
               <QuickAddTile

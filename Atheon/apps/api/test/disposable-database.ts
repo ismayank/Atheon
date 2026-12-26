@@ -1,10 +1,10 @@
 import { createRequire } from 'node:module';
 import { readdir, readFile } from 'node:fs/promises';
-import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma/client.js';
+import { pgAdapter } from '../src/prisma/pg-adapter.js';
 
 /** Run the checked-in migration chain in memory; never use application credentials. */
-export async function disposableDatabase() {
+export async function disposableDatabase({ nonUtcClock = false } = {}) {
   const require = createRequire(import.meta.url);
   const cli = createRequire(require.resolve('prisma/package.json'));
   const dev = createRequire(cli.resolve('@prisma/dev'));
@@ -34,9 +34,10 @@ export async function disposableDatabase() {
       { once: true },
     ),
   );
+  if (nonUtcClock) await db.exec("SET TIME ZONE 'Asia/Kolkata'");
   await server.start();
   const client = new PrismaClient({
-    adapter: new PrismaPg({
+    adapter: pgAdapter({
       host,
       port: await listening,
       user: 'postgres',

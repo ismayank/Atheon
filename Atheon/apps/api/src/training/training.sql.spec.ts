@@ -19,7 +19,7 @@ describe('training on disposable PostgreSQL', () => {
   const page = { limit: 30, offset: 0 };
 
   beforeAll(async () => {
-    db = await disposableDatabase();
+    db = await disposableDatabase({ nonUtcClock: true });
     training = new TrainingService(db.client as PrismaService);
     progress = new TrainingProgressService(db.client as PrismaService);
     bench = (
@@ -97,6 +97,7 @@ describe('training on disposable PostgreSQL', () => {
       name: 'Plan',
       exercises: [{ exerciseId: bench, targetSets: 2, notes: 'Slow' }],
     });
+    const beforeStart = Date.now();
     const session = await training.start(alice, { planId: plan.id });
     await training.savePlan(
       alice,
@@ -118,6 +119,12 @@ describe('training on disposable PostgreSQL', () => {
       training.logSet(alice, session.id, dto),
     ]);
     const completed = await training.end(alice, session.id, 'COMPLETED');
+    const afterEnd = Date.now();
+    expect(completed.durationSeconds).toBeLessThanOrEqual(
+      Math.ceil((afterEnd - beforeStart) / 1000),
+    );
+    expect(+completed.completedAt!).toBeGreaterThanOrEqual(beforeStart);
+    expect(+completed.completedAt!).toBeLessThanOrEqual(afterEnd);
     expect(completed.durationSeconds).toBe(
       Math.floor((+completed.completedAt! - +completed.startedAt) / 1000),
     );

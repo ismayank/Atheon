@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, Platform, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Pressable, Share, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { JourneyShell } from '@/components/journey-shell';
@@ -18,34 +18,72 @@ import { useRewards } from '@/context/rewards-context';
 import { useTheme } from '@/context/theme-context';
 import { GOAL_PRESETS } from '@/data/mock-data';
 import { offlineStorage } from '@/services/storage';
+import { useAccount } from '@/context/account-context';
+import { useApiResource } from '@/hooks/use-api-resource';
+import { GoogleLinkButton } from '@/components/google-link-button';
+
+type Profile = {
+  user: { displayName: string | null; email: string };
+  profile: { dateOfBirth: string | null; heightCm: number | null; gender: string | null; activityLevel: string | null } | null;
+};
+
+function ProfileEditor({ initial, onSaved }: { initial: Profile; onSaved: () => void }) {
+  const { palette } = useTheme();
+  const { request } = useAccount();
+  const [name, setName] = useState(initial.user.displayName ?? '');
+  const [birth, setBirth] = useState(initial.profile?.dateOfBirth ?? '');
+  const [height, setHeight] = useState(initial.profile?.heightCm?.toString() ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function save() {
+    setError('');
+    if (height && (!Number.isFinite(Number(height)) || Number(height) < 1 || Number(height) > 300)) {
+      setError('Height must be between 1 and 300 cm.'); return;
+    }
+    if (!height && initial.profile?.heightCm != null) { setError('Enter a height to replace your saved measurement.'); return; }
+    setBusy(true);
+    try {
+      await request('/profile', { method: 'PUT', body: JSON.stringify({
+        displayName: name.trim(), dateOfBirth: birth.trim() || null, ...(height && {heightCm: Number(height)}),
+      }) });
+      onSaved();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to save profile.'); }
+    finally { setBusy(false); }
+  }
+  const style = [styles.input, { color: palette.text, borderColor: palette.border, backgroundColor: palette.cardSoft }];
+  return <ScreenCard style={{gap:10}}>
+    <ScreenLabel>Personal details</ScreenLabel>
+    <ScreenSub>Display name</ScreenSub>
+    <TextInput accessibilityLabel="Display name" style={style} value={name} maxLength={100} onChangeText={setName} />
+    <ScreenSub>Date of birth (YYYY-MM-DD)</ScreenSub>
+    <TextInput accessibilityLabel="Date of birth" style={style} placeholder="YYYY-MM-DD" value={birth} onChangeText={setBirth} />
+    <ScreenSub>Height in cm</ScreenSub>
+    <TextInput accessibilityLabel="Height in cm" style={style} keyboardType="decimal-pad" value={height} onChangeText={setHeight} />
+    {error ? <Text accessibilityRole="alert" style={{color:palette.text}}>{error}</Text> : null}
+    {busy ? <ActivityIndicator accessibilityLabel="Saving profile" /> : <GameButton label="Save profile" onPress={save} />}
+  </ScreenCard>;
+}
 
 export default function ProfileScreen() {
   const router = useRouter();
   const { palette, mode, setMode, hapticsEnabled, setHapticsEnabled, soundEnabled, setSoundEnabled } =
     useTheme();
-  const { authUser, goal, targets, logout, healthConnect, micEnabled, loggedMeals, steps, waterL, sleepHours } =
+  const { authUser, goal, targets, logout, healthConnect, micEnabled } =
     useJourney();
   const { showToast, resetRewards } = useRewards();
 
-  const [displayName, setDisplayName] = useState(authUser?.displayName ?? '');
-  const [age, setAge] = useState('23');
-  const [heightCm, setHeightCm] = useState('176');
-  const [weightKg, setWeightKg] = useState('72');
-  const [waterReminder, setWaterReminder] = useState(true);
-  const [workoutReminder, setWorkoutReminder] = useState(true);
-  const [bedtimeReminder, setBedtimeReminder] = useState(false);
-
-  const handleExport = () => {
-    const payload = {
-      exportedAt: new Date().toISOString(),
-      goal,
-      targets,
-      steps,
-      waterL,
-      sleepHours,
-      mealsCount: loggedMeals.length,
-    };
-    showToast(`Data ready (${Object.keys(payload).length} sections exported)`);
+  const { logoutAll, request } = useAccount();
+  const { result, retry } = useApiResource<Profile>('/profile');
+  const handleExport = async () => {
+    try {
+      const report = await request('/analytics/weekly');
+      const text = JSON.stringify(report, null, 2);
+      if (Platform.OS === 'web') {
+        const url = URL.createObjectURL(new Blob([text], {type:'application/json'}));
+        const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'atheon-weekly-summary.json'; anchor.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } else { await Share.share({ message: text, title: 'Weekly fitness summary' }); }
+    } catch (e) { showToast(e instanceof Error ? e.message : 'Unable to export summary.'); }
   };
 
   const handleConfirmSignOut = () => {
@@ -92,7 +130,7 @@ export default function ProfileScreen() {
       <View style={styles.heroCard}>
         <PipMascot mood="idle" size={62} />
         <View style={{ flex: 1 }}>
-          <ScreenTitle>{displayName || 'ATEHON Athlete'}</ScreenTitle>
+          <ScreenTitle>{('data' in result && result.data.user.displayName) || 'Atheon Athlete'}</ScreenTitle>
           <ScreenSub>{authUser?.email}</ScreenSub>
         </View>
       </View>
@@ -134,60 +172,9 @@ export default function ProfileScreen() {
         </View>
       </ScreenCard>
 
-      {/* Biometrics */}
-      <ScreenCard style={{ gap: 10 }}>
-        <ScreenLabel>Personal Details</ScreenLabel>
-        <TextInput
-          style={[styles.input, { backgroundColor: palette.cardSoft, borderColor: palette.border, color: palette.text }]}
-          value={displayName}
-          onChangeText={setDisplayName}
-          placeholder="Name"
-          placeholderTextColor={palette.subtle}
-        />
-        <View style={styles.row3}>
-          <TextInput
-            style={[styles.input, { flex: 1, backgroundColor: palette.cardSoft, borderColor: palette.border, color: palette.text }]}
-            value={age}
-            onChangeText={setAge}
-            placeholder="Age"
-            placeholderTextColor={palette.subtle}
-            keyboardType="number-pad"
-          />
-          <TextInput
-            style={[styles.input, { flex: 1, backgroundColor: palette.cardSoft, borderColor: palette.border, color: palette.text }]}
-            value={heightCm}
-            onChangeText={setHeightCm}
-            placeholder="cm"
-            placeholderTextColor={palette.subtle}
-            keyboardType="number-pad"
-          />
-          <TextInput
-            style={[styles.input, { flex: 1, backgroundColor: palette.cardSoft, borderColor: palette.border, color: palette.text }]}
-            value={weightKg}
-            onChangeText={setWeightKg}
-            placeholder="kg"
-            placeholderTextColor={palette.subtle}
-            keyboardType="number-pad"
-          />
-        </View>
-      </ScreenCard>
-
-      {/* Optional Reminders */}
-      <ScreenCard style={{ gap: 6 }}>
-        <ScreenLabel>Optional Reminders</ScreenLabel>
-        <View style={styles.toggleRow}>
-          <Text style={[styles.toggleLabel, { color: palette.text }]}>Water reminders</Text>
-          <Switch value={waterReminder} onValueChange={setWaterReminder} trackColor={{ false: palette.cardSoft, true: palette.sky }} thumbColor="#FFFFFF" />
-        </View>
-        <View style={styles.toggleRow}>
-          <Text style={[styles.toggleLabel, { color: palette.text }]}>Workout reminders</Text>
-          <Switch value={workoutReminder} onValueChange={setWorkoutReminder} trackColor={{ false: palette.cardSoft, true: palette.berry }} thumbColor="#FFFFFF" />
-        </View>
-        <View style={styles.toggleRow}>
-          <Text style={[styles.toggleLabel, { color: palette.text }]}>Bedtime reminders</Text>
-          <Switch value={bedtimeReminder} onValueChange={setBedtimeReminder} trackColor={{ false: palette.cardSoft, true: palette.dusk }} thumbColor="#FFFFFF" />
-        </View>
-      </ScreenCard>
+      {'loading' in result ? <ActivityIndicator accessibilityLabel="Loading profile" /> :
+        'error' in result ? <ScreenCard><ScreenSub>{result.error}</ScreenSub><GameButton label="Retry profile" onPress={retry} /></ScreenCard> :
+        <ProfileEditor initial={result.data} onSaved={() => { showToast('Profile saved'); retry(); }} />}
 
       {/* Shortcuts */}
       <ScreenCard style={{ gap: 2 }}>
@@ -210,10 +197,11 @@ export default function ProfileScreen() {
         </Pressable>
       </ScreenCard>
 
-      <GameButton label="Save Profile" tone="grass" onPress={() => showToast('Profile saved locally')} />
-      <GameButton label="Export My Data" tone="sky" onPress={handleExport} />
+      <GameButton label="Export weekly summary" tone="sky" onPress={handleExport} />
+      <GoogleLinkButton />
       <GameButton label="Sign Out" tone="neutral" onPress={handleConfirmSignOut} />
-      <GameButton label="Delete Account Data" tone="berry" onPress={handleDeleteAccount} />
+      <GameButton label="Sign out on all devices" tone="neutral" onPress={() => { void logoutAll().catch(e => showToast(e instanceof Error ? e.message : 'Sign-out failed.')); }} />
+      <GameButton label="Clear local data and sign out" tone="berry" onPress={handleDeleteAccount} />
 
       <ScreenSub center>
         ATEHON tracks fitness estimates for personal wellness only and does not provide medical advice.

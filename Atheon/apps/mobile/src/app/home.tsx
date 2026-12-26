@@ -8,12 +8,10 @@ import {
   CoinBadge,
   GameButton,
   QuestCard,
-  ReadinessRing,
-  StatTile,
   XPBar,
 } from '@/components/pixel-ui';
 import { PixelFonts, Radii, Space } from '@/constants/journey-theme';
-import { useJourney } from '@/context/journey-context';
+import { FitnessReport } from '@/components/fitness-report';
 import { useAccount } from '@/context/account-context';
 import { GOAL_PRESETS } from '@/data/mock-data';
 import { useRewards } from '@/context/rewards-context';
@@ -22,7 +20,6 @@ import { useTheme } from '@/context/theme-context';
 export default function QuestHomeScreen() {
   const router = useRouter();
   const { palette } = useTheme();
-  const { readinessScore, nutritionTotals, steps, waterL, sleepHours } = useJourney();
   const { snapshot } = useAccount();
   const {
     level,
@@ -38,18 +35,17 @@ export default function QuestHomeScreen() {
 
   if (!snapshot?.goal || !snapshot.targets) return null;
   const targets = snapshot.targets;
-  const kcalLeft = Math.max(0, targets.kcal - nutritionTotals.kcal);
   const allDone = quests.every((q) => q.done);
   const pipMood = restDayActive
     ? 'sleeping'
     : allDone
       ? 'cheering'
-      : waterL < targets.waterGoalL * 0.5
-        ? 'thirsty'
-        : 'idle';
+      : 'idle';
 
   return (
     <JourneyShell stepNumber="00">
+      <FitnessReport />
+      <GameButton label="Open workout" onPress={() => router.push('/push')} />
       <Text style={[styles.sectionTitle, { color: palette.text }]}>
         {GOAL_PRESETS[snapshot.goal].name} · {targets.kcal.toLocaleString('en-IN')} kcal/day
       </Text>
@@ -70,43 +66,6 @@ export default function QuestHomeScreen() {
             <XPBar level={level} current={xpInLevel} max={xpForNextLevel} />
           </View>
         </View>
-      </View>
-
-      {/* Readiness Ring + Metric Strip (Home ONLY) */}
-      <View style={styles.ringRow}>
-        {sleepHours > 0 ? <ReadinessRing score={readinessScore} label="READY" size={126} />
-          : <Text style={{ color: palette.muted }}>No sleep logged yet</Text>}
-        <View style={styles.tileCol}>
-          <StatTile
-            label="KCAL LEFT"
-            value={kcalLeft.toLocaleString('en-IN')}
-            color={palette.coin}
-            onPress={() => router.push('/nutrition')}
-          />
-          <StatTile
-            label="STEPS"
-            value={steps.toLocaleString('en-IN')}
-            color={palette.sky}
-            onPress={() => router.push('/steps')}
-          />
-        </View>
-      </View>
-
-      <View style={styles.tileRow}>
-        <StatTile
-          label="WATER"
-          value={`${waterL.toFixed(1)} L`}
-          sub={`of ${targets.waterGoalL.toFixed(1)} L`}
-          color={palette.sky}
-          onPress={() => router.push('/hydration')}
-        />
-        <StatTile
-          label="PROTEIN"
-          value={`${nutritionTotals.p} g`}
-          sub={`of ${targets.p} g`}
-          color={palette.grass}
-          onPress={() => router.push('/nutrition')}
-        />
       </View>
 
       {/* Today's 3 Quests (rewarding logging & consistency only) */}
