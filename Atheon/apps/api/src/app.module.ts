@@ -7,6 +7,10 @@ import { AuthModule } from './auth/auth.module.js';
 import { ProfileModule } from './profile/profile.module.js';
 import { AiModule } from './ai/ai.module.js';
 import { OnboardingModule } from './onboarding/onboarding.module.js';
+import { NutritionModule } from './nutrition/nutrition.module.js';
+import { TrainingModule } from './training/training.module.js';
+import { WellnessModule } from './wellness/wellness.module.js';
+import { ReportsModule } from './reports/reports.module.js';
 
 @Module({
   imports: [
@@ -16,6 +20,10 @@ import { OnboardingModule } from './onboarding/onboarding.module.js';
     ProfileModule,
     AiModule,
     OnboardingModule,
+    TrainingModule,
+    NutritionModule,
+    WellnessModule,
+    ReportsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

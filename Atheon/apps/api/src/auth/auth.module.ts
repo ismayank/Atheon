@@ -5,6 +5,8 @@ import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { SmtpMailService } from './smtp-mail.service.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
+import { GoogleAuthService } from './google-auth.service.js';
+import { GoogleTokenVerifier } from './google-token-verifier.js';
 
 @Module({
   imports: [
@@ -19,7 +21,7 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtAuthGuard, SmtpMailService],
+  providers: [AuthService, JwtAuthGuard, SmtpMailService, GoogleAuthService, GoogleTokenVerifier],
   exports: [JwtAuthGuard, JwtModule],
 })
 export class AuthModule {}

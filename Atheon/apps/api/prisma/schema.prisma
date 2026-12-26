@@ -140,6 +140,9 @@ model User {
   workoutSessions WorkoutSession[]
   nutritionEntries NutritionEntry[]
   bodyMetrics      BodyMetric[]
+  activityDays     ActivityDaily[]
+  hydrationLogs    HydrationLog[]
+  recoveryCheckIns RecoveryCheckIn[]
 
   aiConversations AIConversation[]
 
@@ -441,12 +444,57 @@ model BodyMetric {
   hipsCm       Decimal? @db.Decimal(6, 2)
   recordedAt   DateTime @default(now()) @db.Timestamptz(6)
   notes        String?  @db.Text
+  source       String?  @db.VarChar(32)
   createdAt    DateTime @default(now()) @db.Timestamptz(6)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, recordedAt])
   @@map("body_metrics")
+}
+
+model ActivityDaily {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @db.Uuid
+  date           DateTime @db.Date
+  steps          Int?
+  activeCalories Int?
+  distanceMeters Int?
+  source         String   @db.VarChar(32)
+  recordedAt     DateTime @db.Timestamptz(6)
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@map("activity_days")
+}
+
+model HydrationLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  amountMl   Int
+  source     String   @db.VarChar(32)
+  recordedAt DateTime @db.Timestamptz(6)
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, recordedAt])
+  @@map("hydration_logs")
+}
+
+model RecoveryCheckIn {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @db.Uuid
+  date         DateTime @db.Date
+  sleepMinutes Int?
+  soreness     Int?
+  source       String   @db.VarChar(32)
+  recordedAt   DateTime @db.Timestamptz(6)
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@map("recovery_check_ins")
 }
 
 // -----------------------------------------------------

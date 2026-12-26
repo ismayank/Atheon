@@ -29,6 +29,14 @@ import {
 } from './templates/otp-email.template.js';
 import { JwtService } from '@nestjs/jwt';
 
+export const sessionUserSelect = {
+  id: true,
+  email: true,
+  displayName: true,
+  avatarUrl: true,
+} as const;
+type SessionUser = Prisma.UserGetPayload<{ select: typeof sessionUserSelect }>;
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -285,17 +293,7 @@ export class AuthService {
       throw new BadRequestException('Invalid or expired verification code.');
     }
 
-    // Generate refresh-token credentials.
-    const refreshToken = this.generateRefreshToken();
-    const refreshTokenHash = this.hashRefreshToken(refreshToken);
-    const tokenFamilyId = randomUUID();
-
-    const refreshTokenExpiresAt = new Date(
-      now.getTime() + this.REFRESH_TOKEN_EXPIRY_DAYS * 24 * 60 * 60 * 1000,
-    );
-
-    // Consume OTP, perform account operation, and create session atomically.
-    const user = await this.prisma.$transaction(async (tx) => {
+    return this.startSession('Email verified successfully.', async (tx) => {
       const consumed = await tx.authOtpChallenge.updateMany({
         where: {
           id: challenge.id,
@@ -313,45 +311,32 @@ export class AuthService {
         throw new BadRequestException('Invalid or expired verification code.');
       }
 
-      let authenticatedUser: {
-        id: string;
-        email: string;
-        displayName: string | null;
-        avatarUrl: string | null;
-      };
+      let authenticatedUser: SessionUser;
 
       if (purpose === 'SIGNUP') {
         // Create the account only after successful verification.
-        const newUser = await tx.user.create({
-          data: {
-            email,
-            emailVerifiedAt: now,
-          },
-          select: {
-            id: true,
-            email: true,
-            displayName: true,
-            avatarUrl: true,
-          },
-        });
+        try {
+          authenticatedUser = await tx.user.create({
+            data: { email, emailVerifiedAt: now },
+            select: sessionUserSelect,
+          });
+        } catch (error) {
+          // A concurrent signup may have claimed the email since OTP issuance.
+          if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+            throw new BadRequestException('Invalid or expired verification code.');
+          }
+          throw error;
+        }
 
         await tx.authOtpChallenge.update({
           where: { id: challenge.id },
-          data: { userId: newUser.id },
+          data: { userId: authenticatedUser.id },
         });
-
-        authenticatedUser = newUser;
       } else {
         // LOGIN: ensure the account still exists and is active.
         const existingUser = await tx.user.findUnique({
           where: { email },
-          select: {
-            id: true,
-            email: true,
-            displayName: true,
-            avatarUrl: true,
-            isActive: true,
-          },
+          select: { ...sessionUserSelect, isActive: true },
         });
 
         if (!existingUser || !existingUser.isActive) {
@@ -363,22 +348,28 @@ export class AuthService {
         authenticatedUser = await tx.user.update({
           where: { id: existingUser.id },
           data: { lastLoginAt: now },
-          select: {
-            id: true,
-            email: true,
-            displayName: true,
-            avatarUrl: true,
-          },
+          select: sessionUserSelect,
         });
       }
 
-      // Store only the hash of the refresh token.
+      return authenticatedUser;
+    });
+  }
+
+  async startSession(
+    message: string,
+    authenticate: (tx: Prisma.TransactionClient) => Promise<SessionUser>,
+  ) {
+    const refreshToken = this.generateRefreshToken();
+    const refreshTokenExpiresIn = this.REFRESH_TOKEN_EXPIRY_DAYS * 24 * 60 * 60;
+    const user = await this.prisma.$transaction(async (tx) => {
+      const authenticatedUser = await authenticate(tx);
       await tx.authSession.create({
         data: {
           userId: authenticatedUser.id,
-          refreshTokenHash,
-          tokenFamilyId,
-          expiresAt: refreshTokenExpiresAt,
+          refreshTokenHash: this.hashRefreshToken(refreshToken),
+          tokenFamilyId: randomUUID(),
+          expiresAt: new Date(Date.now() + refreshTokenExpiresIn * 1000),
         },
       });
 
@@ -389,14 +380,14 @@ export class AuthService {
     const accessToken = await this.generateAccessToken(user.id);
 
     return {
-      message: 'Email verified successfully.',
+      message,
       user,
       tokens: {
         accessToken,
         refreshToken,
         tokenType: 'Bearer',
         expiresIn: 15 * 60,
-        refreshTokenExpiresIn: this.REFRESH_TOKEN_EXPIRY_DAYS * 24 * 60 * 60,
+        refreshTokenExpiresIn,
       },
     };
   }

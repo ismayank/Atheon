@@ -1,22 +1,13 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadGatewayException,
+  BadRequestException,
+  Injectable,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { SarvamAIClient } from 'sarvamai';
 
-export type CoachContextPayload = {
-  goalName?: string;
-  kcalTarget?: number;
-  kcalConsumed?: number;
-  proteinTarget?: number;
-  proteinConsumed?: number;
-  steps?: number;
-  stepGoal?: number;
-  waterL?: number;
-  waterGoalL?: number;
-  sleepHours?: number;
-  readiness?: number;
-  totalVolumeKg?: number;
-  sessionsCount?: number;
-};
+import type { ReportsService } from '../reports/reports.service.js';
 
 export type ParsedMealItem = {
   name: string;
@@ -55,34 +46,66 @@ export class AiService {
     };
   }
 
-  async chat(prompt: string, context?: CoachContextPayload) {
+  async chat(
+    prompt: string,
+    summary?: Awaited<ReturnType<ReportsService['weekly']>>,
+    history: { role: string; content: string }[] = [],
+  ) {
     const client = this.requireClient();
 
-    const statsLine = context
-      ? `User live data — Goal: ${context.goalName ?? 'General'}, Calories: ${context.kcalConsumed ?? 0}/${context.kcalTarget ?? 2400} kcal, Protein: ${context.proteinConsumed ?? 0}/${context.proteinTarget ?? 150} g, Steps: ${context.steps ?? 0}/${context.stepGoal ?? 10000}, Water: ${context.waterL ?? 0}/${context.waterGoalL ?? 3} L, Sleep: ${context.sleepHours ?? 0} h, Readiness: ${context.readiness ?? 0}%, Weekly volume: ${context.totalVolumeKg ?? 0} kg, Sessions: ${context.sessionsCount ?? 0}.`
-      : 'No live user metrics provided.';
+    const statsLine = summary
+      ? `Verified seven-day summary: ${JSON.stringify(summary)}`
+      : 'No personal records were shared. Do not assume personal metrics.';
 
-    const response = await client.chat.completions({
-      model: 'sarvam-105b-conversations',
-      messages: [
-        {
-          role: 'system',
-          content: `You are ATEHON Coach, a concise, encouraging, practical fitness and Indian nutrition companion. Use the user's live data below to answer accurately. Never give medical diagnoses. Keep replies short (2–4 sentences max).\n${statsLine}`,
-        },
-        { role: 'user', content: prompt },
-      ],
-      max_tokens: 280,
-      temperature: 0.6,
-    });
+    const response = await providerResult(
+      client.chat.completions({
+        model: 'sarvam-105b-conversations',
+        messages: [
+          {
+            role: 'system',
+            content: `You are Atheon Coach. Answer in the user's language. Use only the supplied records for statements about personal progress. Missing logs are not evidence of inactivity. Do not diagnose medical conditions or claim to save anything.\n${statsLine}`,
+          },
+          ...history
+            .filter((m) => m.role === 'USER' || m.role === 'ASSISTANT')
+            .map((m) => ({
+              role:
+                m.role === 'USER' ? ('user' as const) : ('assistant' as const),
+              content: m.content,
+            })),
+          { role: 'user', content: prompt },
+        ],
+        max_tokens: 280,
+        temperature: 0.6,
+      }),
+    );
 
-    const reply =
-      response.choices?.[0]?.message?.content?.trim() ||
-      'I could not generate a reply right now. Please try again.';
+    const reply = response.choices?.[0]?.message?.content?.trim();
+    if (!reply) throw new BadGatewayException('Coach returned no reply.');
 
     return {
       reply,
       toolLabel: 'sarvam-105b-conversations · live',
       provider: 'sarvam-backend' as const,
+    };
+  }
+
+  async speak(text: string, language: 'en-IN' | 'hi-IN' = 'en-IN') {
+    const response = await providerResult(
+      this.requireClient().textToSpeech.convert({
+        text,
+        language_code: language,
+        model: 'bulbul:v3',
+        output_audio_codec: 'wav',
+      }),
+    );
+    const audioBase64 = response.audios?.[0];
+    if (!audioBase64)
+      throw new BadGatewayException('Speech synthesis returned no audio.');
+    return {
+      audioBase64,
+      mimeType: 'audio/wav',
+      language,
+      provider: 'sarvam-backend',
     };
   }
 
@@ -94,19 +117,39 @@ export class AiService {
     const client = this.requireClient();
 
     const cleanBase64 = audioBase64.includes(',')
-      ? audioBase64.split(',')[1] ?? ''
+      ? (audioBase64.split(',')[1] ?? '')
       : audioBase64;
+    if (
+      !cleanBase64 ||
+      !/^[A-Za-z0-9+/]+={0,2}$/.test(cleanBase64) ||
+      cleanBase64.length % 4 !== 0
+    ) {
+      throw new BadRequestException(
+        'audioBase64 must contain a base64 recording.',
+      );
+    }
     const buffer = Buffer.from(cleanBase64, 'base64');
+    if (buffer.length > 5 * 1024 * 1024)
+      throw new BadRequestException('Recording exceeds 5 MiB.');
 
     let ext = 'webm';
     let cleanMime = mimeType.split(';')[0].trim().toLowerCase();
-    if (buffer.length >= 12 && buffer.subarray(4, 8).toString('ascii') === 'ftyp') {
+    if (
+      buffer.length >= 12 &&
+      buffer.subarray(4, 8).toString('ascii') === 'ftyp'
+    ) {
       ext = 'm4a';
       cleanMime = 'audio/mp4';
-    } else if (buffer.length >= 4 && buffer.subarray(0, 4).toString('ascii') === 'RIFF') {
+    } else if (
+      buffer.length >= 4 &&
+      buffer.subarray(0, 4).toString('ascii') === 'RIFF'
+    ) {
       ext = 'wav';
       cleanMime = 'audio/wav';
-    } else if (buffer.length >= 4 && buffer.subarray(0, 4).toString('ascii') === 'OggS') {
+    } else if (
+      buffer.length >= 4 &&
+      buffer.subarray(0, 4).toString('ascii') === 'OggS'
+    ) {
       ext = 'ogg';
       cleanMime = 'audio/ogg';
     } else if (
@@ -118,7 +161,11 @@ export class AiService {
     ) {
       ext = 'webm';
       cleanMime = 'audio/webm';
-    } else if (cleanMime.includes('mp4') || cleanMime.includes('m4a') || cleanMime.includes('aac')) {
+    } else if (
+      cleanMime.includes('mp4') ||
+      cleanMime.includes('m4a') ||
+      cleanMime.includes('aac')
+    ) {
       ext = 'm4a';
       cleanMime = 'audio/mp4';
     } else if (cleanMime.includes('wav')) {
@@ -134,11 +181,13 @@ export class AiService {
 
     const file = new File([buffer], `recording.${ext}`, { type: cleanMime });
 
-    const res = await client.speechToText.transcribe({
-      file,
-      model: 'saaras:v4',
-      language_code: language,
-    });
+    const res = await providerResult(
+      client.speechToText.transcribe({
+        file,
+        model: 'saaras:v4',
+        language_code: language,
+      }),
+    );
 
     return {
       transcript: res.transcript ?? '',
@@ -147,47 +196,115 @@ export class AiService {
     };
   }
 
-  async parseMeal(transcript: string): Promise<{
-    items: ParsedMealItem[];
-    provider: 'sarvam-backend';
-  }> {
+  private async parseItems(
+    transcript: string,
+    instruction: string,
+  ): Promise<Record<string, unknown>[]> {
     const client = this.requireClient();
 
-    const response = await client.chat.completions({
-      model: 'sarvam-105b-conversations',
-      messages: [
-        {
-          role: 'system',
-          content:
-            'Extract food items from the user meal description. Return ONLY a raw JSON array (no markdown fences) where each object has keys: name (string), serving (string), kcal (integer), p (integer protein grams), c (integer carb grams), f (integer fat grams). Use accurate Indian nutrition estimates.',
-        },
-        { role: 'user', content: transcript },
-      ],
-      max_tokens: 400,
-      temperature: 0.2,
-    });
+    const response = await providerResult(
+      client.chat.completions({
+        model: 'sarvam-105b-conversations',
+        messages: [
+          {
+            role: 'system',
+            content: `Extract only items mentioned in the transcript. ${instruction} Return only a JSON array without markdown; return [] if no matching items.`,
+          },
+          { role: 'user', content: transcript },
+        ],
+        max_tokens: 400,
+        temperature: 0.2,
+      }),
+    );
 
-    const raw = response.choices?.[0]?.message?.content?.trim() ?? '[]';
-    const jsonMatch = raw.match(/\[[\s\S]*\]/);
-    let items: ParsedMealItem[] = [];
-    if (jsonMatch) {
-      try {
-        const parsed = JSON.parse(jsonMatch[0]) as unknown[];
-        items = parsed
-          .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
-          .map((x) => ({
-            name: String(x.name ?? 'Food item'),
-            serving: String(x.serving ?? '1 serving'),
-            kcal: Math.max(0, Math.round(Number(x.kcal) || 0)),
-            p: Math.max(0, Math.round(Number(x.p) || 0)),
-            c: Math.max(0, Math.round(Number(x.c) || 0)),
-            f: Math.max(0, Math.round(Number(x.f) || 0)),
-          }));
-      } catch {
-        items = [];
-      }
+    const raw = response.choices?.[0]?.message?.content?.trim() ?? '';
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new BadGatewayException('Coach returned malformed JSON.');
     }
+    if (
+      !Array.isArray(parsed) ||
+      parsed.length > 50 ||
+      !parsed.every((x) => x && typeof x === 'object' && !Array.isArray(x))
+    ) {
+      throw new BadGatewayException('Coach returned an invalid item list.');
+    }
+    return parsed;
+  }
 
-    return { items, provider: 'sarvam-backend' };
+  async parseMeal(transcript: string) {
+    const rows = await this.parseItems(
+      transcript,
+      'For each food estimate name, serving (strings), kcal, p, c and f (nonnegative numbers, macros in grams).',
+    );
+    const items: ParsedMealItem[] = rows.map(
+      ({ name, serving, kcal, p, c, f }) => {
+        if (
+          !shortText(name) ||
+          !shortText(serving) ||
+          !amount(kcal) ||
+          !amount(p) ||
+          !amount(c) ||
+          !amount(f)
+        ) {
+          throw new BadGatewayException(
+            'Coach returned invalid nutrition estimates.',
+          );
+        }
+        return { name, serving, kcal, p, c, f };
+      },
+    );
+    return {
+      items,
+      estimated: true,
+      requiresConfirmation: true,
+      provider: 'sarvam-backend',
+    };
+  }
+
+  async parseWorkout(transcript: string) {
+    const rows = await this.parseItems(
+      transcript,
+      'One row per reported strength set: exercise (string), reps (positive integer), weightKg (number or null for unspecified). Do not infer missing weights.',
+    );
+    const sets = rows.map(({ exercise, reps, weightKg }) => {
+      if (
+        !shortText(exercise) ||
+        !amount(reps) ||
+        !Number.isInteger(reps) ||
+        reps < 1 ||
+        !(weightKg === null || amount(weightKg))
+      ) {
+        throw new BadGatewayException('Coach returned an invalid workout set.');
+      }
+      return { exercise, reps, weightKg };
+    });
+    return { sets, requiresConfirmation: true, provider: 'sarvam-backend' };
+  }
+}
+
+function shortText(value: unknown): value is string {
+  return typeof value === 'string' && !!value.trim() && value.length <= 200;
+}
+
+function amount(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    value >= 0 &&
+    value <= 100000
+  );
+}
+
+// SDK errors can carry request metadata. Do not expose or log the original error.
+async function providerResult<T>(request: Promise<T>): Promise<T> {
+  try {
+    return await request;
+  } catch {
+    throw new BadGatewayException(
+      'The AI provider could not complete this request.',
+    );
   }
 }

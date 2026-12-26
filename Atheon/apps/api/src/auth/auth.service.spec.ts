@@ -182,6 +182,17 @@ describe('email OTP', () => {
     },
   );
 
+  it('rejects a signup OTP if Google signup already claimed the address', async () => {
+    const { otp } = await issue('SIGNUP');
+    users.create.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError(
+      'fixture', { code: 'P2002', clientVersion: 'test' },
+    ));
+    await expect(service.verifyOtp({ email, purpose: 'SIGNUP', otp }))
+      .rejects.toMatchObject({ status: 400 });
+    expect(sessions.create).not.toHaveBeenCalled();
+    expect(signAsync).not.toHaveBeenCalled();
+  });
+
   it('rejects a wrong code without issuing a session and counts the attempt', async () => {
     await issue('LOGIN');
     await expect(

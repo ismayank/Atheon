@@ -889,8 +889,9 @@ Atheon/
   - Real microphone permission (`expo-audio` / Web `getUserMedia`) and `react-native-health-connect` / `@kingstinct/react-native-healthkit` adapters.
 
 **Pending / Mocked**
-- Backend CRUD modules for workouts, nutrition, activity, hydration, and analytics (currently seeded locally in `apps/mobile/src/data/mock-data.ts`).
-- Google OAuth callback & OS push notification scheduling.
+- The Nest API now provides the training, nutrition, wellness, reporting, Google identity and coach routes listed below. Mobile screens still use local data until the separate UI integration phase.
+- Device Google sign-in, device health sync to the API, and OS push notification scheduling.
+- External food provider, photo-based logging and general model-directed tool execution. The current coach can read a seven-day summary with consent and preview logs, not mutate health records.
 - Data export file download.
 
 ## 14.3 Local Setup & Quick Start
@@ -902,8 +903,10 @@ Atheon/
 cd Atheon
 corepack pnpm install
 
-# 2. Database migrations (Prisma 7 uses prisma7.config.ts)
-corepack pnpm --filter @atheon/api exec prisma migrate dev --config prisma7.config.ts --name init
+# 2. Check DIRECT_URL points to your intended disposable/local dev database.
+# Apply the checked-in migrations (initial schema, exercise catalog, wellness tables).
+corepack pnpm --filter @atheon/api exec prisma migrate deploy --config prisma7.config.ts
+corepack pnpm --filter @atheon/api exec prisma generate --config prisma7.config.ts
 
 # 3a. Run the full NestJS API (port 3000, Swagger at /api/v1/docs)
 corepack pnpm dev:api
@@ -924,6 +927,8 @@ corepack pnpm dev:mobile
 | Variable | Purpose |
 | --- | --- |
 | `DATABASE_URL` | Supabase PostgreSQL connection string (port `5432`) |
+| `DIRECT_URL` | Direct migration connection for the intended database; review the target before running migrations |
+| `GOOGLE_CLIENT_IDS` | Comma-separated allowed Google client IDs; optional for OTP-only deployments |
 | `JWT_ACCESS_SECRET` | Secret for signing JWT access tokens |
 | `AUTH_OTP_SECRET` | HMAC secret for hashing email OTP codes |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE` | Gmail: `smtp.gmail.com`, `465`, `true` (implicit TLS) |
@@ -952,6 +957,22 @@ Swagger docs are served at **`http://localhost:3000/api/v1/docs`**.
 | GET | `/api/v1/profile` | Fetch authenticated user profile (Bearer JWT) |
 | PUT | `/api/v1/profile` | Create/update authenticated user profile (Bearer JWT) |
 | GET | `/api/v1/ai/health` | Check Sarvam AI configuration & active models |
-| POST | `/api/v1/ai/chat` | Chat with AI Coach (`sarvam-105b-conversations`) using live user context |
+| POST | `/api/v1/ai/chat` | Send `prompt`, optional `conversationId`; set `includeSummary: true` to share your recorded seven-day aggregate with Sarvam |
 | POST | `/api/v1/ai/speech-to-text` | Transcribe base64 audio (`saaras:v4`, `en-IN` / `hi-IN` / `unknown`) |
 | POST | `/api/v1/ai/parse-meal` | Parse structured Indian nutrition items from a meal transcript |
+
+### Core fitness API handoff
+
+Paths below are relative to `/api/v1`. Use the **full Nest server**, not the standalone AI prototype. Fitness, reports, onboarding and AI routes require a bearer access token. Swagger shows the individual methods, request DTOs and enums.
+
+| Area | Routes | Integration notes |
+| --- | --- | --- |
+| Identity | `POST /auth/google`, `POST /auth/google/link` | Send `{ "idToken": "…" }`. Existing OTP accounts are **not** linked by email: on `409 GOOGLE_LINK_REQUIRED`, authenticate first and call `/link` with the bearer token. |
+| Onboarding | `/onboarding`, `/onboarding/settings`, `/onboarding/targets` | Read and save the signed-in user's settings, goal and daily targets. |
+| Training | `/exercises`, `/workout-plans`, `/workouts`, `/workouts/active`, `/workouts/history`, `/workouts/progress` | Use the session ID for exercise, set, finish and cancel operations. |
+| Food | `GET /food/search?q=`, `/meals`, `/meals/:id`, `GET /nutrition/daily?date=` | Search 15 estimated Indian servings or submit manual nutrients; each meal record represents one food entry. |
+| Wellness | `/activity/sync`, `/activity/daily`, `/hydration`, `/hydration/daily`, `/hydration/history`, `/recovery/check-in`, `/recovery/history`, `/body-metrics`, `/body-metrics/history` | The backend accepts client-supplied observations; it does not read phone sensors. Hydration is in mL, sleep in minutes, body weight in kg. |
+| Reports | `GET /dashboard?date=`, `GET /analytics/weekly?date=` | `date` is an optional local `YYYY-MM-DD`; weekly covers the seven dates ending on that date. Returns nutrition, completed workouts and lifted volume, activity, hydration, recovery, and daily targets. Missing observations are distinguished from logged zeroes using counts and nullable aggregates. |
+| Coach | `/ai/chat`, `GET /ai/conversations`, `GET /ai/conversations/:id`, `POST /ai/parse-workout`, `POST /ai/text-to-speech` | Chat returns `conversationId`. History returns the latest 100 messages in chronological order. Food and workout parses are previews; submit confirmed records via their own API. TTS returns base64 WAV. |
+
+**Verification before UI integration:** Run `corepack pnpm --filter @atheon/api test` and `corepack pnpm --filter @atheon/api test:e2e`. Fitness persistence tests replay the migrations against disposable in-memory PostgreSQL-compatible databases. Google and Sarvam checks in CI are offline; verify real credentials separately in staging.

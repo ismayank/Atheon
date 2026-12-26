@@ -1,11 +1,32 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import { AiService, CoachContextPayload } from './ai.service.js';
+import {
+  Body,
+  Controller,
+  Get,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ThrottlerGuard } from '@nestjs/throttler';
+import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { ReportsService } from '../reports/reports.service.js';
+import { AudioDto, ChatDto, SynthesisDto, TranscriptDto } from './ai.dto.js';
+import { AiService } from './ai.service.js';
+import { PrismaService } from '../prisma/prisma.service.js';
 
 @ApiTags('AI Coach & Voice')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, ThrottlerGuard)
 @Controller('ai')
 export class AiController {
-  constructor(private readonly aiService: AiService) {}
+  constructor(
+    private readonly aiService: AiService,
+    private readonly reports: ReportsService,
+    private readonly db: PrismaService,
+  ) {}
 
   @Get('health')
   @ApiOperation({ summary: 'Check Sarvam AI configuration status' })
@@ -14,31 +35,107 @@ export class AiController {
   }
 
   @Post('chat')
-  @ApiOperation({ summary: 'Chat with ATEHON Coach powered by Sarvam 105B' })
-  chat(@Body() body: { prompt: string; context?: CoachContextPayload }) {
-    return this.aiService.chat(body.prompt ?? '', body.context);
+  @ApiOperation({
+    summary:
+      'Chat with Atheon Coach; save the exchange to your conversation history',
+  })
+  async chat(@CurrentUser() userId: string, @Body() body: ChatDto) {
+    const thread = body.conversationId
+      ? await this.history(userId, body.conversationId)
+      : undefined;
+    const summary = body.includeSummary
+      ? await this.reports.weekly(userId)
+      : undefined;
+    const response = await this.aiService.chat(
+      body.prompt,
+      summary,
+      thread?.messages.slice(-10),
+    );
+    const messages = {
+      create: [
+        { role: 'USER' as const, content: body.prompt },
+        { role: 'ASSISTANT' as const, content: response.reply },
+      ],
+    };
+    const saved = thread
+      ? await this.db.aIConversation.update({
+          where: { id: thread.id, userId },
+          data: { updatedAt: new Date(), messages },
+          select: { id: true },
+        })
+      : await this.db.aIConversation.create({
+          data: { userId, title: body.prompt.slice(0, 100), messages },
+          select: { id: true },
+        });
+    return { ...response, conversationId: saved.id };
+  }
+
+  @Get('conversations')
+  conversations(@CurrentUser() userId: string) {
+    return this.db.aIConversation.findMany({
+      where: { userId },
+      select: { id: true, title: true, updatedAt: true },
+      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+      take: 50,
+    });
+  }
+
+  @Get('conversations/:id')
+  async history(
+    @CurrentUser() userId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    const thread = await this.db.aIConversation.findFirst({
+      where: { id, userId },
+      select: {
+        id: true,
+        title: true,
+        messages: {
+          take: 100,
+          orderBy: [{ createdAt: 'desc' }, { role: 'desc' }, { id: 'desc' }],
+          select: { role: true, content: true, createdAt: true },
+        },
+      },
+    });
+    if (!thread) throw new NotFoundException('Conversation not found.');
+    return { ...thread, messages: thread.messages.reverse() };
   }
 
   @Post('speech-to-text')
   @ApiOperation({ summary: 'Transcribe audio using Sarvam Saaras v4' })
   speechToText(
     @Body()
-    body: {
-      audioBase64: string;
-      mimeType?: string;
-      language?: 'en-IN' | 'hi-IN' | 'unknown';
-    },
+    body: AudioDto,
   ) {
     return this.aiService.transcribeAudio(
-      body.audioBase64 ?? '',
+      body.audioBase64,
       body.mimeType,
       body.language,
     );
   }
 
   @Post('parse-meal')
-  @ApiOperation({ summary: 'Parse structured nutrition items from a meal transcript' })
-  parseMeal(@Body() body: { transcript: string }) {
-    return this.aiService.parseMeal(body.transcript ?? '');
+  @ApiOperation({
+    summary: 'Parse structured nutrition items from a meal transcript',
+  })
+  parseMeal(@Body() body: TranscriptDto) {
+    return this.aiService.parseMeal(body.transcript);
+  }
+
+  @Post('text-to-speech')
+  @ApiOperation({
+    summary: 'Synthesize an English or Hindi response as base64 WAV audio',
+  })
+  speak(@Body() body: SynthesisDto) {
+    return this.aiService.speak(body.text, body.language);
+  }
+
+  @Post('parse-workout')
+  @ApiOperation({
+    summary:
+      'Preview sets from a transcript; confirm and log them using the workouts API',
+  })
+  parseWorkout(@Body() body: TranscriptDto) {
+    return this.aiService.parseWorkout(body.transcript);
   }
 }

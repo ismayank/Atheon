@@ -9,6 +9,7 @@ import { ProfileController } from '../profile/profile.controller.js';
 import { ProfileService } from '../profile/profile.service.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
+import { GoogleAuthService } from './google-auth.service.js';
 
 import { SmtpMailService } from './smtp-mail.service.js';
 
@@ -34,6 +35,7 @@ describe('authenticated session routes', () => {
       controllers: [AuthController, ProfileController],
       providers: [
         AuthService,
+        { provide: GoogleAuthService, useValue: { link: vi.fn(), signIn: vi.fn() } },
         { provide: SmtpMailService, useValue: { send: vi.fn() } },
         ProfileService,
         { provide: JwtService, useValue: jwt },

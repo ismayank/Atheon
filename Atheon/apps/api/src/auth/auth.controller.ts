@@ -16,11 +16,30 @@ import { VerifyOtpDto } from './dto/verify-otp.dto.js';
 import { RefreshTokenDto } from './dto/refresh-token.dto.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 import { CurrentUser } from './decorators/current-user.decorator.js';
+import { GoogleTokenDto } from './dto/google-token.dto.js';
+import { GoogleAuthService } from './google-auth.service.js';
 
 @ApiTags('Authentication')
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly google: GoogleAuthService,
+  ) {}
+
+  @Post('google')
+  @ApiOperation({ summary: 'Sign in with a Google ID token' })
+  googleSignIn(@Body() dto: GoogleTokenDto) {
+    return this.google.signIn(dto.idToken);
+  }
+
+  @Post('google/link')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Link Google to the authenticated account' })
+  linkGoogle(@CurrentUser() userId: string, @Body() dto: GoogleTokenDto) {
+    return this.google.link(userId, dto.idToken);
+  }
 
   @Post('request-otp')
   @ApiOperation({ summary: 'Request an email verification OTP' })
