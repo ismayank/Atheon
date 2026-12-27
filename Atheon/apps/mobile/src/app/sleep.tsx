@@ -15,7 +15,6 @@ import {
   ScreenTopRow,
   StepperControl,
 } from '@/components/journey-ui';
-import { JourneyRadii } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
 import { useTheme } from '@/context/theme-context';
 
@@ -43,7 +42,11 @@ export default function SleepRecoveryScreen() {
         color={palette.metrics.readiness}
       />
 
-      <View style={styles.sleepBar}>
+      <View
+        style={[
+          styles.sleepBar,
+          { borderColor: palette.borderStrong, backgroundColor: palette.cardSoft },
+        ]}>
         <View style={[styles.sleepSeg, { flex: 3, backgroundColor: palette.metrics.sleep }]} />
         <View style={[styles.sleepSeg, { flex: 5, backgroundColor: palette.metrics.water }]} />
         <View style={[styles.sleepSeg, { flex: 2, backgroundColor: palette.metrics.xp }]} />
@@ -92,14 +95,15 @@ export default function SleepRecoveryScreen() {
 const styles = StyleSheet.create({
   sleepBar: {
     flexDirection: 'row',
-    gap: 3,
-    height: 10,
-    borderRadius: JourneyRadii.pill,
-    overflow: 'hidden',
+    gap: 2,
+    height: 16,
+    padding: 2,
+    borderWidth: 2,
+    borderRadius: 3,
   },
   sleepSeg: {
     height: '100%',
-    borderRadius: 3,
+    borderRadius: 1,
   },
   chips: {
     flexDirection: 'row',

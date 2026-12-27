@@ -263,6 +263,77 @@ export function QuestCard({
   );
 }
 
+export function PixelProgressBar({
+  pct,
+  color,
+  segments = 16,
+  height = 12,
+  borderColor,
+}: {
+  pct: number;
+  color?: string;
+  segments?: number;
+  height?: number;
+  borderColor?: string;
+}) {
+  const { palette, reduceMotion } = useTheme();
+  const clamped = Math.max(0, Math.min(100, pct));
+  const targetFilled = Math.round((clamped / 100) * segments);
+  const [filledCount, setFilledCount] = useState(reduceMotion ? targetFilled : 0);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      const t = setTimeout(() => setFilledCount(targetFilled), 0);
+      return () => clearTimeout(t);
+    }
+    const start = Date.now();
+    const duration = 450;
+    const from = filledCount;
+    if (from === targetFilled) return;
+    let rafId = 0;
+    const tick = () => {
+      const t = Math.min(1, (Date.now() - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      setFilledCount(Math.round(from + (targetFilled - from) * eased));
+      if (t < 1) rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetFilled, reduceMotion]);
+
+  const fillColor = color ?? palette.accent;
+  const frameBorder = borderColor ?? palette.borderStrong;
+
+  return (
+    <View
+      style={[
+        styles.pxBarTrack,
+        {
+          height,
+          borderColor: frameBorder,
+          backgroundColor: palette.cardSoft,
+        },
+      ]}>
+      {Array.from({ length: segments }).map((_, i) => {
+        const lit = i < filledCount;
+        return (
+          <View
+            key={i}
+            style={[
+              styles.pxBarBlock,
+              {
+                backgroundColor: lit ? fillColor : palette.border,
+                opacity: lit ? 1 : 0.35,
+              },
+            ]}
+          />
+        );
+      })}
+    </View>
+  );
+}
+
 export function XPBar({
   level,
   current,
@@ -272,24 +343,8 @@ export function XPBar({
   current: number;
   max: number;
 }) {
-  const { palette, reduceMotion } = useTheme();
+  const { palette } = useTheme();
   const pct = Math.max(0, Math.min(100, (current / Math.max(1, max)) * 100));
-  const fillPct = useSharedValue(reduceMotion ? pct : 0);
-
-  useEffect(() => {
-    if (reduceMotion) {
-      fillPct.value = pct;
-      return;
-    }
-    fillPct.value = withTiming(pct, {
-      duration: 500,
-      easing: Easing.out(Easing.cubic),
-    });
-  }, [pct, reduceMotion, fillPct]);
-
-  const fillStyle = useAnimatedStyle(() => ({
-    width: `${fillPct.value}%`,
-  }));
 
   return (
     <View
@@ -304,19 +359,7 @@ export function XPBar({
           {current}/{max} XP
         </Text>
       </View>
-      <View
-        style={[
-          styles.xpTrack,
-          { backgroundColor: palette.cardSoft, borderColor: palette.border },
-        ]}>
-        <Reanimated.View
-          style={[
-            styles.xpFill,
-            { backgroundColor: palette.metrics.xp },
-            fillStyle,
-          ]}
-        />
-      </View>
+      <PixelProgressBar pct={pct} color={palette.metrics.xp} segments={16} height={14} />
     </View>
   );
 }
@@ -708,15 +751,18 @@ const styles = StyleSheet.create({
     fontFamily: PixelFonts.pixel,
     letterSpacing: 0.4,
   },
-  xpTrack: {
-    height: 12,
-    borderRadius: Radii.pill,
+  pxBarTrack: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 2,
+    padding: 2,
     borderWidth: 2,
-    overflow: 'hidden',
+    borderRadius: 3,
+    width: '100%',
   },
-  xpFill: {
-    height: '100%',
-    borderRadius: Radii.pill,
+  pxBarBlock: {
+    flex: 1,
+    borderRadius: 1,
   },
   coinBadge: {
     flexDirection: 'row',

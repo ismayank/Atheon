@@ -10,7 +10,7 @@ import Animated, {
 
 import { GlassSurface } from '@/components/glass-surface';
 import { PixelIcon } from '@/components/pixel-icon';
-import { GameButton } from '@/components/pixel-ui';
+import { GameButton, PixelProgressBar } from '@/components/pixel-ui';
 import { PixelFonts, Radii, Space } from '@/constants/journey-theme';
 import { useTheme } from '@/context/theme-context';
 
@@ -136,40 +136,14 @@ export function ProgressBar({
   large?: boolean;
   dark?: boolean;
 }) {
-  const { palette, reduceMotion } = useTheme();
-  const clamped = Math.max(0, Math.min(100, pct));
-  const fillPct = useSharedValue(reduceMotion ? clamped : 0);
-
-  useEffect(() => {
-    if (reduceMotion) {
-      fillPct.value = clamped;
-      return;
-    }
-    fillPct.value = withTiming(clamped, {
-      duration: 500,
-      easing: Easing.out(Easing.cubic),
-    });
-  }, [clamped, reduceMotion, fillPct]);
-
-  const fillStyle = useAnimatedStyle(() => ({
-    width: `${fillPct.value}%`,
-  }));
-
+  const { palette } = useTheme();
   return (
-    <View
-      style={[
-        styles.barTrack,
-        large && styles.barLarge,
-        { backgroundColor: palette.cardSoft, borderColor: palette.border },
-      ]}>
-      <Animated.View
-        style={[
-          styles.barFill,
-          { backgroundColor: color ?? palette.accent },
-          fillStyle,
-        ]}
-      />
-    </View>
+    <PixelProgressBar
+      pct={pct}
+      color={color ?? palette.accent}
+      segments={large ? 18 : 14}
+      height={large ? 16 : 12}
+    />
   );
 }
 

@@ -2,15 +2,15 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
-import { AppIcon, AppIconName } from '@/components/app-icon';
 import { GlassSurface } from '@/components/glass-surface';
 import { JourneyShell } from '@/components/journey-shell';
 import { PixelLoader } from '@/components/motion-ui';
-import { PixelIcon } from '@/components/pixel-icon';
+import { PixelIcon, PixelIconName } from '@/components/pixel-icon';
 import { PipMascot } from '@/components/pip-mascot';
 import {
   CoinBadge,
   GameButton,
+  PixelProgressBar,
   QuestCard,
   ReadinessRing,
   StatTile,
@@ -112,7 +112,7 @@ export default function QuestHomeScreen() {
     return t('call.feeling.pain');
   };
 
-  const feelingIcon = (f: FeelingOption): AppIconName => {
+  const feelingIcon = (f: FeelingOption): PixelIconName => {
     if (f === 'Fresh') return 'feelFresh';
     if (f === 'Okay') return 'feelOkay';
     if (f === 'Sore') return 'feelSore';
@@ -488,14 +488,12 @@ export default function QuestHomeScreen() {
                             {pct}%
                           </Text>
                         </View>
-                        <View style={[styles.probTrack, { backgroundColor: palette.cardSolid }]}>
-                          <View
-                            style={[
-                              styles.probFill,
-                              { width: `${pct}%`, backgroundColor: decisionColor(opt) },
-                            ]}
-                          />
-                        </View>
+                        <PixelProgressBar
+                          pct={pct}
+                          color={decisionColor(opt)}
+                          segments={14}
+                          height={11}
+                        />
                       </View>
                     );
                   })}
@@ -570,9 +568,9 @@ export default function QuestHomeScreen() {
                       },
                       pressed && { opacity: 0.8 },
                     ]}>
-                    <AppIcon
+                    <PixelIcon
                       name={feelingIcon(f)}
-                      size={22}
+                      size={26}
                       color={active ? palette.onAccent : fColor}
                     />
                     <Text
@@ -580,7 +578,8 @@ export default function QuestHomeScreen() {
                         styles.feelingTileText,
                         {
                           color: active ? palette.onAccent : palette.textPrimary,
-                          fontFamily: font('bold'),
+                          fontFamily: isIndic ? font('bold') : PixelFonts.pixel,
+                          fontSize: isIndic ? 11.5 : 8,
                         },
                       ]}
                       numberOfLines={2}>
@@ -871,17 +870,17 @@ const styles = StyleSheet.create({
     flexBasis: 0,
     minHeight: 68,
     aspectRatio: 1,
-    borderRadius: Radii.md,
-    borderWidth: 1,
-    paddingHorizontal: 4,
-    paddingVertical: 8,
+    borderRadius: 4,
+    borderWidth: 2,
+    paddingHorizontal: 3,
+    paddingVertical: 7,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
   },
   feelingTileText: {
-    fontSize: 12,
-    lineHeight: 14,
+    fontSize: 8,
+    lineHeight: 11,
     textAlign: 'center',
   },
   safetyBox: {
