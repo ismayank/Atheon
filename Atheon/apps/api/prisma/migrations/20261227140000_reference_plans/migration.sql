@@ -1,0 +1,10 @@
+CREATE TABLE "reference_plans" (
+    "id" UUID PRIMARY KEY,
+    "userId" UUID NOT NULL REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    "jobId" VARCHAR(150) NOT NULL,
+    "name" VARCHAR(255) NOT NULL,
+    "text" TEXT NOT NULL,
+    "createdAt" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE ("userId", "jobId")
+);
+ALTER TABLE "reference_plans" ENABLE ROW LEVEL SECURITY;
