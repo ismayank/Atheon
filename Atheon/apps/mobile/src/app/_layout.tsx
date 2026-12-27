@@ -685,57 +685,101 @@ function PersistentAppChrome() {
           style={[styles.sheetBackdrop, { backgroundColor: palette.scrim }]}
           onPress={() => setQuickAddOpen(false)}>
           <Pressable onPress={() => {}} style={styles.sheetCardWrap}>
-            <GlassSurface
-              radius={Radii.card}
-              blurPx={24}
-              intensity={38}
-              borderColor={palette.borderStrong}
-              style={styles.sheetGlass}
-              contentStyle={styles.sheetCard}>
-              <Text style={[styles.modalTitle, { color: palette.text, fontFamily: font('bold') }]}>
-                {t('quick.title')}
-              </Text>
-              <View style={styles.sheetGrid}>
-                <QuickAddTile
-                  label={t('quick.logSet')}
-                  color={palette.metrics.workout}
-                  fontFamily={font('bold')}
-                  onPress={() => {
-                    setQuickAddOpen(false);
-                    router.navigate('/push' as never);
-                  }}
-                />
-                <QuickAddTile
-                  label={t('quick.logMeal')}
-                  color={palette.metrics.calories}
-                  fontFamily={font('bold')}
-                  onPress={() => {
-                    setQuickAddOpen(false);
-                    router.navigate('/foodsearch' as never);
-                  }}
-                />
-                <QuickAddTile
-                  label={t('quick.addWater')}
-                  color={palette.metrics.water}
-                  fontFamily={font('bold')}
-                  onPress={() => {
-                    addWaterMl(250);
-                    completeQuest('log_water');
-                    awardXP(10, 5, 'Water logged');
-                    setQuickAddOpen(false);
-                  }}
-                />
-                <QuickAddTile
-                  label={t('quick.logSleep')}
-                  color={palette.metrics.sleep}
-                  fontFamily={font('bold')}
-                  onPress={() => {
-                    setQuickAddOpen(false);
-                    router.navigate('/sleep' as never);
-                  }}
-                />
+            <View
+              style={[
+                styles.retroSheetFrame,
+                {
+                  backgroundColor: mode === 'day' ? '#EAF6FF' : '#0B1030',
+                  borderColor: mode === 'day' ? '#111827' : '#050814',
+                },
+              ]}>
+              <GlobalPixelGround isDay={mode === 'day'} />
+              <View style={styles.sheetCard}>
+                <View style={styles.retroSheetHeader}>
+                  <View style={styles.retroSheetTitleRow}>
+                    <PixelIcon name="xp" size={16} color="#FFD12E" />
+                    <Text
+                      style={[
+                        styles.retroSheetTitle,
+                        {
+                          color: mode === 'day' ? '#111827' : '#FFFFFF',
+                          fontFamily: isIndic ? font('bold') : PixelFonts.pixel,
+                          fontSize: isIndic ? 16 : 12,
+                        },
+                      ]}>
+                      {isIndic ? t('quick.title') : 'QUICK ADD'}
+                    </Text>
+                  </View>
+                  <Pressable
+                    onPress={() => setQuickAddOpen(false)}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('common.close')}
+                    style={[
+                      styles.retroCloseBtn,
+                      { borderColor: mode === 'day' ? '#111827' : '#050814' },
+                    ]}>
+                    <Text style={styles.retroCloseText}>×</Text>
+                  </Pressable>
+                </View>
+
+                <View style={styles.sheetGrid}>
+                  <QuickAddTile
+                    label={t('quick.logSet')}
+                    icon="workout"
+                    bg="#E52521"
+                    fg="#FFFFFF"
+                    isDay={mode === 'day'}
+                    fontFamily={font('bold')}
+                    isIndic={isIndic}
+                    onPress={() => {
+                      setQuickAddOpen(false);
+                      router.navigate('/push' as never);
+                    }}
+                  />
+                  <QuickAddTile
+                    label={t('quick.logMeal')}
+                    icon="calories"
+                    bg="#FFD12E"
+                    fg="#111827"
+                    isDay={mode === 'day'}
+                    fontFamily={font('bold')}
+                    isIndic={isIndic}
+                    onPress={() => {
+                      setQuickAddOpen(false);
+                      router.navigate('/foodsearch' as never);
+                    }}
+                  />
+                  <QuickAddTile
+                    label={t('quick.addWater')}
+                    icon="water"
+                    bg="#2E9BFF"
+                    fg="#111827"
+                    isDay={mode === 'day'}
+                    fontFamily={font('bold')}
+                    isIndic={isIndic}
+                    onPress={() => {
+                      addWaterMl(250);
+                      completeQuest('log_water');
+                      awardXP(10, 5, 'Water logged');
+                      setQuickAddOpen(false);
+                    }}
+                  />
+                  <QuickAddTile
+                    label={t('quick.logSleep')}
+                    icon="sleep"
+                    bg="#35C759"
+                    fg="#111827"
+                    isDay={mode === 'day'}
+                    fontFamily={font('bold')}
+                    isIndic={isIndic}
+                    onPress={() => {
+                      setQuickAddOpen(false);
+                      router.navigate('/sleep' as never);
+                    }}
+                  />
+                </View>
               </View>
-            </GlassSurface>
+            </View>
           </Pressable>
         </Pressable>
       </Modal>
@@ -749,34 +793,61 @@ function PersistentAppChrome() {
 
 function QuickAddTile({
   label,
-  color,
+  icon,
+  bg,
+  fg,
+  isDay,
   fontFamily,
+  isIndic,
   onPress,
 }: {
   label: string;
-  color: string;
+  icon: 'workout' | 'calories' | 'water' | 'sleep';
+  bg: string;
+  fg: string;
+  isDay: boolean;
   fontFamily?: string;
+  isIndic?: boolean;
   onPress: () => void;
 }) {
-  const { palette } = useTheme();
+  const [down, setDown] = useState(false);
+  const border = isDay ? '#111827' : '#050814';
+  const shadow = isDay ? '#111827' : '#04060F';
   return (
     <Pressable
       onPress={onPress}
+      onPressIn={() => setDown(true)}
+      onPressOut={() => setDown(false)}
       accessibilityRole="button"
-      style={({ pressed }) => [
-        styles.quickTile,
-        { backgroundColor: palette.cardSoft, borderColor: color },
-        pressed && styles.pressed,
-      ]}>
-      <Text
+      accessibilityLabel={label}
+      style={styles.quickTileOuter}>
+      <View
+        pointerEvents="none"
+        style={[styles.quickTileShadow, { backgroundColor: shadow }]}
+      />
+      <View
         style={[
-          styles.quickTileText,
-          { color: palette.textPrimary },
-          fontFamily ? { fontFamily } : undefined,
-        ]}
-        numberOfLines={2}>
-        {label}
-      </Text>
+          styles.quickTileFace,
+          {
+            backgroundColor: bg,
+            borderColor: border,
+            transform: [{ translateX: down ? 3 : 0 }, { translateY: down ? 3 : 0 }],
+          },
+        ]}>
+        <PixelIcon name={icon} size={24} color={fg} />
+        <Text
+          style={[
+            styles.quickTileText,
+            {
+              color: fg,
+              fontFamily: isIndic ? fontFamily : PixelFonts.pixel,
+              fontSize: isIndic ? 12 : 8.5,
+            },
+          ]}
+          numberOfLines={2}>
+          {label}
+        </Text>
+      </View>
     </Pressable>
   );
 }
@@ -1373,32 +1444,82 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 480,
   },
-  sheetGlass: {
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
+  retroSheetFrame: {
+    borderTopWidth: 3,
+    borderLeftWidth: 3,
+    borderRightWidth: 3,
+    borderTopLeftRadius: 8,
+    borderTopRightRadius: 8,
+    overflow: 'hidden',
+  },
+  retroSheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  retroSheetTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  retroSheetTitle: {
+    fontSize: 12,
+    letterSpacing: 0.6,
+  },
+  retroCloseBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 4,
+    borderWidth: 3,
+    backgroundColor: '#E52521',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  retroCloseText: {
+    color: '#FFFFFF',
+    fontSize: 20,
+    lineHeight: 22,
+    fontWeight: '800',
   },
   sheetCard: {
     padding: Space.md,
-    paddingBottom: Space.lg,
+    paddingBottom: Space.lg + 6,
     gap: Space.md,
   },
   sheetGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: Space.sm,
+    justifyContent: 'space-between',
+    rowGap: 12,
   },
-  quickTile: {
+  quickTileOuter: {
     width: '48%',
-    minHeight: 54,
-    borderRadius: Radii.card,
-    borderWidth: 2,
+    position: 'relative',
+    paddingRight: 4,
+    paddingBottom: 4,
+  },
+  quickTileShadow: {
+    position: 'absolute',
+    top: 4,
+    left: 4,
+    right: 0,
+    bottom: 0,
+    borderRadius: 6,
+  },
+  quickTileFace: {
+    minHeight: 82,
+    borderRadius: 6,
+    borderWidth: 3,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: Space.sm,
+    gap: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 12,
   },
   quickTileText: {
-    fontSize: 14,
-    fontFamily: PixelFonts.displayBold,
+    fontSize: 8.5,
+    lineHeight: 12,
+    textAlign: 'center',
   },
   pressed: {
     opacity: 0.78,
