@@ -1,9 +1,133 @@
-# ATEHON — Product, Architecture & Development Plan
+# ATEHON — AI-Powered Personal Fitness & Lifestyle Companion
 
 **Project:** AI-Powered Personal Fitness & Lifestyle Companion  
 **Hackathon:** Build with Sarvam AI  
 **Track:** Hit the Gym — Resolution 02  
-**Proposed Stack:** React Native, Node.js, PostgreSQL, Sarvam AI
+**Stack:** Expo (React Native + Web) · NestJS · PostgreSQL (Supabase) · Prisma 7 · Sarvam AI
+
+> **Track everything. Understand your progress. Improve continuously.**
+
+---
+
+## Screenshots
+
+### Onboarding, Theme & Navigation
+
+| Login Page | Loading Screen | Home (Day — Default) | Home (Night Mode) |
+| :---: | :---: | :---: | :---: |
+| ![Login Page](AtheonSS/LoginPage.png) | ![Loading Page](AtheonSS/LoadingPage.png) | ![Home Day Mode](AtheonSS/Homepage.png) | ![Home Night Mode](AtheonSS/DarkMode.png) |
+
+### Coaching, Quick Actions & Multilingual Support
+
+| Quick Add Menu (`+`) | AI Coach Chat | 11 Indian Languages | Profile & Settings |
+| :---: | :---: | :---: | :---: |
+| ![Quick Add Menu](AtheonSS/QuickMenu.png) | ![AI Coach](AtheonSS/Coach.png) | ![Multilingual Support](AtheonSS/Multilanguage%20support.png) | ![Profile](AtheonSS/Profile.png) |
+
+### Workouts, Nutrition, Recovery & Hydration
+
+| Workout Analytics | Voice Meal Logging | Meal Analytics | Sleep & Recovery | Hydration Check |
+| :---: | :---: | :---: | :---: | :---: |
+| ![Analytics](AtheonSS/Analytics.png) | ![Log Meal](AtheonSS/LogMeal.png) | ![Meal Analytics](AtheonSS/MealAnalytics.png) | ![Recover Page](AtheonSS/Recoverpage.png) | ![Hydration Check](AtheonSS/hydrationCheck.png) |
+
+---
+
+## What's Built — Architecture & Flow
+
+```mermaid
+flowchart LR
+    Client["Mobile & Web App\n(Expo Router · React Native · Reanimated)"]
+    API["NestJS REST API\n(JWT Auth · DTO Validation · Throttler)"]
+    DB[("PostgreSQL (Supabase)\nPrisma 7")]
+    Mail["Gmail SMTP\n(OTP Verification)"]
+    Google["Google OAuth\n(ID Token Verifier)"]
+    Sarvam["Sarvam AI Gateway\n(API Key Server-Side Only)"]
+
+    Client -- "HTTPS / Bearer JWT" --> API
+    API --> DB
+    API --> Mail
+    API --> Google
+    API --> Sarvam
+```
+
+### Monorepo Layout
+
+- **`Atheon/apps/mobile`** — Cross-platform iOS, Android, and Web client built with Expo Router, React Native, Reanimated, `expo-audio`, `expo-image-picker`, `expo-blur`, `react-native-svg`, and 11-language static i18n JSON bundles (`Noto Sans` scripts).
+- **`Atheon/apps/api`** — NestJS backend with strict `ValidationPipe` DTOs, JWT access/refresh sessions, rate limiting (`@nestjs/throttler`), Swagger docs, and modular domains:
+  - `auth` — Email-only OTP (`SIGNUP` / `LOGIN`) via Gmail SMTP with anti-enumeration & 60s cooldown, plus real Google Sign-In (`POST /api/v1/auth/google` & `/google/link`).
+  - `profile` & `onboarding` — User profile (`displayName`, `dateOfBirth`, `heightCm`, `gender`, `activityLevel`), targets, and first-time `/setup-profile` flow asking for **name, age, and weight** whenever missing.
+  - `training`, `nutrition`, `wellness`, `reports` — Workouts, meals, daily steps, hydration, recovery check-ins, body metrics (weight history), and weekly summaries.
+  - `ai` — Server-side gateway for all Sarvam AI endpoints (keeps `SARVAM_API_KEY` off the client).
+
+---
+
+## Design System
+
+ATEHON uses an original **Retro 8-Bit Arcade** design system with **Day (light) as the default theme** and an instant Night toggle:
+
+- **Palette & Surfaces**
+  - **Day (default):** Sky background `#EAF6FF`, white cards `#FFFFFF`, crisp dark borders `#111827`, hard offset shadows (`4px`), pixel clouds, and a pixel ground strip.
+  - **Night:** Deep navy sky `#0B1030`, elevated indigo cards `#141B44`, dark ink borders `#050814`.
+  - **Arcade accents:** Yellow `#FFD12E`, Red `#E52521`, Green `#35C759`, Blue `#2E9BFF` (always paired with high-contrast text).
+- **Chunky Tactile UI**
+  - `3px` dark borders, hard `4px` shadows, press-down micro-interaction (`translateX/Y`), pixelated 24-block readiness ring, pixelated progress bars, and a sliding Reanimated tab bar.
+  - Consistent retro sub-navigation icon tiles across **Train**, **Food**, **Coach**, **Recover**, and **Me**.
+  - Unified retro status-bar header with square avatar (`→ /profile`), one-line greeting, yellow streak chip, language globe, search, and theme toggle.
+  - First-time **Player Setup** (`/setup-profile`) and **Login / OTP** pages share the exact same chunky retro styling, including a full-width retro **Continue with Google** button with the 4-color Google SVG icon.
+- **Original 8-Bit Icons & Typography**
+  - Custom `16×16` SVG `PixelIcon` set (sneaker, droplet, moon, egg, flame, bolt, dumbbell, battery, diamond, flag).
+  - Pixel font (`PressStart2P`) reserved strictly for short English labels/chips; `Inter` / `Newsreader` for readable body & display text; **Noto Sans** families for Indian scripts.
+- **11-Language Localization**
+  - Instant, zero-credit app-wide switching across **English, Hindi (`hi`), Tamil (`ta`), Telugu (`te`), Kannada (`kn`), Bengali (`bn`), Marathi (`mr`), Gujarati (`gu`), Malayalam (`ml`), Punjabi (`pa`), and Odia (`od`)** via committed static translation files.
+- **Accessibility & Motion**
+  - Respects OS `Reduce Motion`, supports tactile haptics on phones, and keeps placeholder hints intentionally light for clear form readability.
+
+---
+
+## Sarvam AI Models & How They Power ATEHON
+
+All Sarvam API calls are proxied through `/api/v1/ai/*` on the NestJS API (protected by JWT auth and rate limiting).
+
+| Sarvam Product / Model | Backend Endpoint | How It Helps the User |
+| :--- | :--- | :--- |
+| **`sarvam-105b-conversations`** (LLM) | `POST /ai/chat`<br>`POST /ai/parse-meal`<br>`POST /ai/parse-workout`<br>`POST /ai/todays-call` | Powers the conversational **AI Coach**, parses natural-language meal & workout transcripts into structured JSON (kcal/macros or sets/reps/weight), and explains *Today's Call* with short **Train / Eat / Drink** actions grounded strictly in supplied data (using `"you"`, never inventing missing metrics). |
+| **`saaras:v4`** (Speech-to-Text) | `POST /ai/speech-to-text` | Transcribes voice notes in 11 Indian languages and code-mixed speech (e.g., Hinglish) so users can log meals and talk to the coach hands-free. |
+| **`bulbul:v3`** (Text-to-Speech) | `POST /ai/text-to-speech` | Reads Coach replies and *Today's Call* aloud in the user's chosen Indian language, with client-side audio caching and stop/replay controls. |
+| **`sarvam-prism`** (Decisions API) | `POST /ai/todays-call` | Evaluates user feeling (`Fresh` / `Okay` / `Sore` / `Pain`), sleep, recent training, steps, water, and protein to return **`Go hard` / `Keep it light` / `Rest`** with probabilities and confidence. **`Pain` is hard-overridden to `Rest` in code** with safety advice. |
+| **`mayura:v1` / `sarvam-translate:v1`** (Translation) | `POST /ai/translate` | Translates dynamic text across all 11 supported Indian languages and generated the static UI locale files once so switching languages costs zero credits. |
+| **`dictate-v1`** (Dictate) | `POST /ai/dictate-workout` | Single-step audio → transcript + structured strength sets (`exercise`, `reps`, `weightKg`) for hands-free gym logging. |
+| **`gemma4`** (Vision) | `POST /ai/analyze-meal-photo` | Estimates editable meal items and macros from food photos before logging. |
+| **`sarvam-vision-v1`** (Document AI) | `POST /ai/parse-plan-pdf` | Parses uploaded gym or diet plan PDFs into structured markdown. |
+| **Voice Library (Voice Cloning)** | `POST /ai/voice-clone/peptalk`<br>`DELETE /ai/voice-clone/:voiceId` | Consent-gated weekly recap pep talks in the user's cloned voice, with full deletion support. |
+
+---
+
+## Local Development Quick Start
+
+### 1. Start the NestJS API (`http://localhost:3000`)
+
+```bash
+cd Atheon/apps/api
+# Configure .env with DATABASE_URL, DIRECT_URL, JWT_ACCESS_SECRET, AUTH_OTP_SECRET,
+# SARVAM_API_KEY, SMTP_*, AUTH_EMAIL_FROM, and optionally GOOGLE_CLIENT_IDS
+pnpm install
+npx nest build
+node dist/main.js
+```
+
+### 2. Start the Expo App (`http://localhost:8081`)
+
+```bash
+cd Atheon/apps/mobile
+# Optional: create .env with EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID (and EXPO_PUBLIC_API_URL if not localhost)
+pnpm install
+npx expo start --web --localhost --port 8081
+```
+
+> **Note:** On first sign-up (or if name, age, or weight is missing), users are routed to `/setup-profile` to save their details to PostgreSQL via `PUT /api/v1/profile` and `POST /api/v1/body-metrics`.
+
+---
+
+# Full Product, Architecture & Development Plan
 
 ---
 

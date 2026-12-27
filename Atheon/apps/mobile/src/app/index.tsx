@@ -216,12 +216,10 @@ export default function SignInScreen() {
                 <View style={[styles.orLine, { backgroundColor: isDay ? '#CBD5E1' : '#334155' }]} />
               </View>
 
-              <View style={styles.googleWrap}>
-                <GoogleCredential
-                  onCredential={handleGoogleCredential}
-                  onError={(msg) => setErrorMsg(msg)}
-                />
-              </View>
+              <GoogleCredential
+                onCredential={handleGoogleCredential}
+                onError={(msg) => setErrorMsg(msg)}
+              />
 
               <RetroButton
                 label={purpose === 'LOGIN' ? 'CREATE ACCOUNT' : 'HAVE AN ACCOUNT? SIGN IN'}
