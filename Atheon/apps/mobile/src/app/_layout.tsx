@@ -195,7 +195,7 @@ function PersistentAppChrome() {
   const [langOpen, setLangOpen] = useState(false);
 
   const isAuthScreen = pathname === '/' || pathname === '/index';
-  const hideFab = isAuthScreen || pathname === '/voicecoach';
+  const hideFab = isAuthScreen || pathname === '/voicecoach' || pathname === '/coach';
   const activeTab = activeTabForPath(pathname);
   const tiles = SUB_TILES[activeTab];
   const scrollTiles = tiles.length > 4;
