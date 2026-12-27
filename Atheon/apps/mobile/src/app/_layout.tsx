@@ -80,7 +80,6 @@ import {
 } from '@expo-google-fonts/noto-sans-oriya';
 
 import { AppIcon, AppIconName } from '@/components/app-icon';
-import { BrandMark } from '@/components/brand-mark';
 import { AmbientBlobs, GlassSurface } from '@/components/glass-surface';
 import { triggerHaptic } from '@/components/motion-ui';
 import { PixelIcon } from '@/components/pixel-icon';
@@ -247,114 +246,120 @@ function PersistentAppChrome() {
         edges={['top', 'bottom']}>
         <StatusBar barStyle={mode === 'day' ? 'dark-content' : 'light-content'} />
 
-        {/* Liquid-glass persistent Header */}
+        {/* Retro status-bar persistent Header */}
         {!isAuthScreen ? (
           <>
-            <GlassSurface
-              radius={0}
-              edges="bottom"
-              blurPx={20}
-              intensity={32}
-              style={styles.headerChrome}>
+            <View
+              style={[
+                styles.headerChrome,
+                {
+                  backgroundColor: mode === 'day' ? '#EAF6FF' : '#0B1030',
+                  borderBottomWidth: 2,
+                  borderBottomColor: mode === 'day' ? '#111827' : '#050814',
+                },
+              ]}>
               <View style={styles.header}>
-                <View style={styles.headerLeft}>
-                  <BrandMark variant="emblem" width={40} />
-                  <View>
+                {/* Left: 44px square avatar -> Profile */}
+                <Pressable
+                  onPress={() => {
+                    if (pathname !== '/profile') router.navigate('/profile' as never);
+                  }}
+                  onLongPress={confirmSignOut}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('header.profile')}
+                  style={({ pressed }) => [
+                    styles.avatarBtn,
+                    {
+                      backgroundColor: '#2E9BFF',
+                      borderColor: mode === 'day' ? '#111827' : '#050814',
+                    },
+                    pressed && styles.pressed,
+                  ]}>
+                  {profilePhotoUri ? (
+                    <Image
+                      source={{ uri: profilePhotoUri }}
+                      style={styles.avatarImg}
+                      contentFit="cover"
+                    />
+                  ) : (
+                    <Text style={[styles.avatarText, { color: '#111827' }]}>
+                      {(authUser?.displayName ?? 'M').charAt(0).toUpperCase()}
+                    </Text>
+                  )}
+                </Pressable>
+
+                {/* Middle: greeting + yellow streak chip */}
+                <View style={styles.headerMid}>
+                  <Text
+                    style={[
+                      styles.greeting,
+                      {
+                        color: mode === 'day' ? '#111827' : '#FFFFFF',
+                        fontFamily: isIndic ? font('bold') : PixelFonts.displayBold,
+                      },
+                    ]}
+                    numberOfLines={1}
+                    ellipsizeMode="tail">
+                    {authUser?.displayName
+                      ? `${t('header.hi')}, ${authUser.displayName}`
+                      : t('app.name')}
+                  </Text>
+                  <Animated.View
+                    style={[
+                      styles.streakChip,
+                      {
+                        backgroundColor: '#FFD12E',
+                        borderColor: mode === 'day' ? '#111827' : '#050814',
+                      },
+                      streakAnimStyle,
+                    ]}>
+                    <PixelIcon
+                      name={restDayActive ? 'sleep' : 'streak'}
+                      size={12}
+                      color="#111827"
+                    />
                     <Text
                       style={[
-                        styles.greeting,
-                        { color: palette.text, fontFamily: isIndic ? font('bold') : PixelFonts.displayBold },
+                        styles.streakText,
+                        {
+                          color: '#111827',
+                          fontFamily: font('bold'),
+                        },
                       ]}
                       numberOfLines={1}>
-                      {authUser?.displayName ? `${t('header.hi')}, ${authUser.displayName}` : t('app.name')}
+                      {restDayActive
+                        ? t('header.restDaySafe')
+                        : `${streakDays}d ${t('header.streakSuffix')}`}
                     </Text>
-                    <View style={styles.streakRow}>
-                      <PixelIcon
-                        name={restDayActive ? 'sleep' : 'streak'}
-                        size={11}
-                        color={restDayActive ? palette.metrics.sleep : palette.metrics.streak}
-                      />
-                      <Animated.Text
-                        style={[
-                          styles.streakText,
-                          {
-                            color: palette.textSecondary,
-                            fontFamily: isIndic ? font('semi') : PixelFonts.pixel,
-                            fontSize: isIndic ? 10 : 8,
-                          },
-                          streakAnimStyle,
-                        ]}
-                        numberOfLines={1}>
-                        {restDayActive ? t('header.restDaySafe') : `${streakDays}d ${t('header.streakSuffix')}`}
-                      </Animated.Text>
-                    </View>
-                  </View>
+                  </Animated.View>
                 </View>
 
+                {/* Right: 40px square globe, search, theme buttons with 3px hard shadow */}
                 <View style={styles.headerRight}>
-                  <Pressable
-                    onPress={() => setLangOpen(true)}
-                    accessibilityRole="button"
+                  <HeaderSquareButton
+                    icon="globe"
+                    isDay={mode === 'day'}
+                    iconColor="#111827"
                     accessibilityLabel={t('header.language')}
-                    style={[
-                      styles.iconBtn,
-                      { backgroundColor: palette.cardSoft, borderColor: palette.border },
-                    ]}>
-                    <AppIcon name="globe" size={17} color={palette.text} />
-                  </Pressable>
-
-                  <Pressable
-                    onPress={() => setSearchOpen(true)}
-                    accessibilityRole="button"
+                    onPress={() => setLangOpen(true)}
+                  />
+                  <HeaderSquareButton
+                    icon="search"
+                    isDay={mode === 'day'}
+                    iconColor="#111827"
                     accessibilityLabel={t('header.search')}
-                    style={[
-                      styles.iconBtn,
-                      { backgroundColor: palette.cardSoft, borderColor: palette.border },
-                    ]}>
-                    <AppIcon name="search" size={17} color={palette.text} />
-                  </Pressable>
-
-                  <Pressable
-                    onPress={toggleMode}
-                    accessibilityRole="button"
+                    onPress={() => setSearchOpen(true)}
+                  />
+                  <HeaderSquareButton
+                    icon={mode === 'night' ? 'sun' : 'moon'}
+                    isDay={mode === 'day'}
+                    iconColor={mode === 'night' ? '#CA8A04' : '#5B3DF5'}
                     accessibilityLabel={t('header.theme')}
-                    style={[
-                      styles.iconBtn,
-                      { backgroundColor: palette.cardSoft, borderColor: palette.border },
-                    ]}>
-                    <AppIcon
-                      name={mode === 'night' ? 'sun' : 'moon'}
-                      size={17}
-                      color={mode === 'night' ? palette.metrics.streak : palette.metrics.sleep}
-                    />
-                  </Pressable>
-
-                  <Pressable
-                    onPress={() => {
-                      if (pathname !== '/profile') router.navigate('/profile' as never);
-                    }}
-                    onLongPress={confirmSignOut}
-                    accessibilityRole="button"
-                    accessibilityLabel={t('header.profile')}
-                    style={[
-                      styles.avatarBtn,
-                      { backgroundColor: palette.cardSoft, borderColor: palette.borderStrong, overflow: 'hidden' },
-                    ]}>
-                    {profilePhotoUri ? (
-                      <Image
-                        source={{ uri: profilePhotoUri }}
-                        style={styles.avatarImg}
-                        contentFit="cover"
-                      />
-                    ) : (
-                      <Text style={[styles.avatarText, { color: palette.textPrimary }]}>
-                        {(authUser?.displayName ?? 'M').charAt(0).toUpperCase()}
-                      </Text>
-                    )}
-                  </Pressable>
+                    onPress={toggleMode}
+                  />
                 </View>
               </View>
-            </GlassSurface>
+            </View>
 
           {activeTab === 'coach' ? (
             <RetroCoachNav
@@ -791,6 +796,49 @@ function PersistentAppChrome() {
   );
 }
 
+function HeaderSquareButton({
+  icon,
+  isDay,
+  iconColor,
+  accessibilityLabel,
+  onPress,
+}: {
+  icon: AppIconName;
+  isDay: boolean;
+  iconColor: string;
+  accessibilityLabel: string;
+  onPress: () => void;
+}) {
+  const [down, setDown] = useState(false);
+  const border = isDay ? '#111827' : '#050814';
+  const shadow = isDay ? '#111827' : '#04060F';
+  return (
+    <Pressable
+      onPress={onPress}
+      onPressIn={() => setDown(true)}
+      onPressOut={() => setDown(false)}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      style={styles.hdrBtnOuter}>
+      <View
+        pointerEvents="none"
+        style={[styles.hdrBtnShadow, { backgroundColor: shadow }]}
+      />
+      <View
+        style={[
+          styles.hdrBtnFace,
+          {
+            backgroundColor: '#FFFFFF',
+            borderColor: border,
+            transform: [{ translateX: down ? 2 : 0 }, { translateY: down ? 2 : 0 }],
+          },
+        ]}>
+        <AppIcon name={icon} size={18} color={iconColor} />
+      </View>
+    </Pressable>
+  );
+}
+
 function QuickAddTile({
   label,
   icon,
@@ -1173,54 +1221,75 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   header: {
+    height: 64,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     paddingHorizontal: Space.md,
-    paddingVertical: Space.sm,
+    gap: 10,
   },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Space.sm,
+  headerMid: {
+    flex: 1,
+    minWidth: 0,
+    justifyContent: 'center',
+    gap: 3,
   },
   greeting: {
-    fontSize: 16,
+    fontSize: 18,
+    lineHeight: 22,
     fontFamily: PixelFonts.displayBold,
   },
-  streakRow: {
+  streakChip: {
+    alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    marginTop: 2,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 4,
+    borderWidth: 2,
+    maxWidth: '100%',
   },
   streakText: {
-    fontSize: 8,
-    fontFamily: PixelFonts.pixel,
+    fontSize: 11,
+    lineHeight: 14,
   },
   headerRight: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
   },
-  iconBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: Radii.pill,
-    borderWidth: 1,
+  hdrBtnOuter: {
+    width: 40,
+    height: 40,
+    position: 'relative',
+  },
+  hdrBtnShadow: {
+    position: 'absolute',
+    top: 3,
+    left: 3,
+    width: 40,
+    height: 40,
+    borderRadius: 6,
+  },
+  hdrBtnFace: {
+    width: 40,
+    height: 40,
+    borderRadius: 6,
+    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: Radii.pill,
-    borderWidth: 1.5,
+    width: 44,
+    height: 44,
+    borderRadius: 6,
+    borderWidth: 3,
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarText: {
-    fontSize: 15,
+    fontSize: 18,
     fontFamily: PixelFonts.displayBold,
   },
   avatarImg: {
