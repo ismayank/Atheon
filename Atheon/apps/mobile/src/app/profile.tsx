@@ -36,35 +36,36 @@ async function cropAndResizeTo256(
   hintHeight?: number,
 ): Promise<string> {
   const { ImageManipulator, SaveFormat } = await import('expo-image-manipulator');
-  const firstRef = await ImageManipulator.manipulate(uri).renderAsync();
-  const srcW = hintWidth && hintWidth > 0 ? hintWidth : firstRef.width;
-  const srcH = hintHeight && hintHeight > 0 ? hintHeight : firstRef.height;
-  firstRef.release?.();
-
-  if (!srcW || !srcH) {
-    throw new Error('Could not read image dimensions.');
-  }
-
-  const side = Math.min(srcW, srcH);
-  const originX = Math.max(0, Math.floor((srcW - side) / 2));
-  const originY = Math.max(0, Math.floor((srcH - side) / 2));
-
   const ctx = ImageManipulator.manipulate(uri);
-  ctx.crop({ originX, originY, width: side, height: side });
-  ctx.resize({ width: PHOTO_SIZE, height: PHOTO_SIZE });
-  const ref = await ctx.renderAsync();
   try {
-    const result = await ref.saveAsync({
-      compress: 0.82,
-      format: SaveFormat.JPEG,
-      base64: true,
-    });
-    if (!result.base64) {
-      throw new Error('Image could not be encoded.');
+    let width = hintWidth ?? 0;
+    let height = hintHeight ?? 0;
+    if (width <= 0 || height <= 0) {
+      const original = await ctx.renderAsync();
+      width = original.width;
+      height = original.height;
+      original.release();
     }
-    return `data:image/jpeg;base64,${result.base64}`;
+    const side = Math.min(width, height);
+    if (!side) throw new Error('Could not read image dimensions.');
+    ctx.crop({
+      originX: Math.floor((width - side) / 2),
+      originY: Math.floor((height - side) / 2),
+      width: side,
+      height: side,
+    });
+    ctx.resize({ width: PHOTO_SIZE, height: PHOTO_SIZE });
+    const ref = await ctx.renderAsync();
+    try {
+      const result = await ref.saveAsync({ compress: 0.82, format: SaveFormat.JPEG, base64: true });
+      if (Platform.OS === 'web' && result.uri.startsWith('blob:')) URL.revokeObjectURL(result.uri);
+      if (!result.base64) throw new Error('Image could not be encoded.');
+      return `data:image/jpeg;base64,${result.base64}`;
+    } finally {
+      ref.release();
+    }
   } finally {
-    ref.release?.();
+    ctx.release();
   }
 }
 
@@ -182,12 +183,16 @@ export default function ProfileScreen() {
         return;
       }
 
+      if (processed.length > 'data:image/jpeg;base64,'.length + 4 * Math.ceil((64 * 1024) / 3)) {
+        setPhotoError('Photo is still too large after resizing. Try another image.');
+        return;
+      }
       await saveProfilePhoto(processed);
-      showToast('Profile photo updated on device');
+      showToast('Profile photo saved to your account');
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
       setPhotoError(
-        msg || 'Could not save profile photo. Storage may be full or unavailable.',
+        msg || 'Could not upload your profile photo. Check your connection and try again.',
       );
     } finally {
       setPhotoBusy(false);
@@ -330,7 +335,7 @@ export default function ProfileScreen() {
       <View style={styles.heroCard}>
         <Pressable
           onPress={() => setPhotoSheetOpen(true)}
-          disabled={photoBusy}
+          disabled={photoBusy || !authUser}
           accessibilityRole="button"
           accessibilityLabel="Change profile photo"
           style={({ pressed }) => [styles.avatarWrap, pressed && styles.pressed]}>
@@ -366,7 +371,7 @@ export default function ProfileScreen() {
 
         <View style={{ flex: 1, minWidth: 0 }}>
           <ScreenTitle>{displayName || 'ATEHON Athlete'}</ScreenTitle>
-          <ScreenSub>{authUser?.email ?? 'Local session · photo stays on device'}</ScreenSub>
+          <ScreenSub>{authUser?.email ?? 'Sign in to add a profile photo'}</ScreenSub>
         </View>
       </View>
 
@@ -742,7 +747,7 @@ export default function ProfileScreen() {
               style={styles.sheetGlass}
               contentStyle={styles.sheetCard}>
               <Text style={[styles.sheetTitle, { color: palette.textPrimary }]}>Profile photo</Text>
-              <ScreenSub>Cropped to square (256px) and stored only on this device.</ScreenSub>
+              <ScreenSub>Your photo is cropped to 256×256 and saved to your account.</ScreenSub>
               <Pressable
                 onPress={() => void handlePhotoPick('library')}
                 accessibilityRole="button"

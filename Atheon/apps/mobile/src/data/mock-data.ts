@@ -65,46 +65,6 @@ export type WorkoutExerciseItem = {
   sets: WorkoutSetItem[];
 };
 
-export const INITIAL_WORKOUT_EXERCISES: WorkoutExerciseItem[] = [
-  {
-    id: 'ex-bench',
-    name: 'Bench Press',
-    muscle: 'Chest',
-    targetSets: 3,
-    sets: [
-      { id: 's-1', weightKg: 50, reps: 10, done: true },
-      { id: 's-2', weightKg: 50, reps: 12, done: true },
-      { id: 's-3', weightKg: 52.5, reps: 8, done: true },
-    ],
-  },
-  {
-    id: 'ex-incline',
-    name: 'Incline DB Press',
-    muscle: 'Chest',
-    targetSets: 3,
-    sets: [
-      { id: 's-4', weightKg: 22.5, reps: 10, done: true },
-      { id: 's-5', weightKg: 22.5, reps: 9, done: true },
-    ],
-  },
-  {
-    id: 'ex-ohp',
-    name: 'Shoulder Press',
-    muscle: 'Shoulders',
-    targetSets: 3,
-    sets: [{ id: 's-6', weightKg: 17.5, reps: 10, done: false }],
-  },
-];
-
-export const PREVIOUS_BENCH_BEST = {
-  weightKg: 50,
-  reps: 10,
-  history: [
-    { label: '50 × 10', weightKg: 50, reps: 10 },
-    { label: '50 × 11', weightKg: 50, reps: 11 },
-  ],
-};
-
 export type FoodDbItem = {
   id: string;
   name: string;
@@ -129,6 +89,7 @@ export const INITIAL_FOOD_DB: FoodDbItem[] = [
 ];
 
 export type LoggedMealItem = {
+  consumedAt?: string;
   id: string;
   category: MealCategory;
   name: string;
@@ -140,105 +101,8 @@ export type LoggedMealItem = {
   source?: 'manual' | 'voice' | 'search';
 };
 
-export const INITIAL_LOGGED_MEALS: LoggedMealItem[] = [
-  {
-    id: 'm-1',
-    category: 'Breakfast',
-    name: 'Poha + 2 boiled eggs',
-    serving: '1 serving',
-    kcal: 420,
-    p: 20,
-    c: 48,
-    f: 15,
-    source: 'manual',
-  },
-  {
-    id: 'm-2',
-    category: 'Lunch',
-    name: 'Chicken breast + 2 rotis + dal',
-    serving: '1 plate',
-    kcal: 600,
-    p: 58,
-    c: 64,
-    f: 11,
-    source: 'manual',
-  },
-];
-
-export const SAMPLE_VOICE_PARSE: LoggedMealItem[] = [
-  {
-    id: 'v-1',
-    category: 'Dinner',
-    name: 'Roti × 2',
-    serving: '2 pieces',
-    kcal: 240,
-    p: 8,
-    c: 44,
-    f: 4,
-    source: 'voice',
-  },
-  {
-    id: 'v-2',
-    category: 'Dinner',
-    name: 'Dal',
-    serving: '1 bowl',
-    kcal: 180,
-    p: 9,
-    c: 30,
-    f: 3,
-    source: 'voice',
-  },
-  {
-    id: 'v-3',
-    category: 'Dinner',
-    name: 'Paneer',
-    serving: '150 g',
-    kcal: 400,
-    p: 27,
-    c: 6,
-    f: 30,
-    source: 'voice',
-  },
-];
-
-export const WEEKLY_STEP_HISTORY = [
-  { day: 'M', steps: 6200 },
-  { day: 'T', steps: 8000 },
-  { day: 'W', steps: 4500 },
-  { day: 'T', steps: 9100 },
-  { day: 'F', steps: 7000 },
-  { day: 'S', steps: 5500 },
-];
-
-export const WEEKLY_VOLUME_HISTORY = [
-  { day: 'M', kg: 1850 },
-  { day: 'T', kg: 2400 },
-  { day: 'W', kg: 860 },
-  { day: 'T', kg: 2820 },
-  { day: 'F', kg: 1620 },
-  { day: 'S', kg: 1320 },
-];
-
 export type ChatMessage = {
   id: string;
   role: 'user' | 'assistant' | 'tool';
   text: string;
 };
-
-export const INITIAL_CHAT_MESSAGES: ChatMessage[] = [
-  {
-    id: 'c-1',
-    role: 'user',
-    text: 'How did I perform today compared to last week?',
-  },
-  {
-    id: 'c-2',
-    role: 'tool',
-    text: 'History · 14 sessions',
-  },
-  {
-    id: 'c-3',
-    role: 'assistant',
-    text: 'Bench press is up 2 reps at 50 kg. Weekly volume is trending higher. Want me to build a meal plan for your remaining macros?',
-  },
-];

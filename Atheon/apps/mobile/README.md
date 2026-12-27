@@ -24,7 +24,15 @@ Full-screen loading states show a pixel dumbbell lifting and lowering above its 
 
 Check both themes using keyboard navigation and large text. Enable the system’s Reduce Motion preference: progress updates and saved totals should still appear immediately, without sliding bars, button scaling, or a pulsing skeleton.
 
+### Coach keyboard check
+
+On a phone, open Coach chat, tap **Ask Coach...**, and type a draft. With the software keyboard open, the input and Send button should stay visible and the conversation should still scroll. Dismiss the keyboard without sending: the original layout and draft should be restored. Check both the mobile browser and the installed native build.
+
 ### Onboarding acceptance check
+
+A fresh account has no logged meals, completed sets, Coach messages or earned rewards. Food search results and goal presets are choices, not personal history. Nutrition loads the signed-in user's meals from the API. Verify by logging one food, refreshing, then deleting and undoing the deletion. Switch to a second account on the same device and confirm its log is empty. Old unscoped device meal logs are not imported: their owner cannot be determined reliably.
+
+After sign-in the app checks `GET /onboarding`. An incomplete account finishes profile setup (if needed), goal, preferences, and daily targets; a completed account skips setup. On the same device an unfinished account resumes its last goal/preferences/targets step. **Finish setup** sends one authenticated `PUT /onboarding`; a failed request keeps the form and its retry action available. Run `node --test test/onboarding.test.mjs` in `apps/mobile` for an isolated check without accounts or a running API.
 
 A successful email request opens a separate six-digit verification screen. You can paste a code, request another, or change the email. During onboarding, search the timezone dropdown for a city or zone and select a result; Mumbai uses `Asia/Kolkata`. Leaving the timezone unset is supported.
 

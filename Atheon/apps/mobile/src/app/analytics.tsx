@@ -14,12 +14,10 @@ import {
   ScreenSub,
   ScreenTopRow,
   StatHero,
-  VerticalBars,
 } from '@/components/journey-ui';
 import { JourneyFonts } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
 import { useTheme } from '@/context/theme-context';
-import { WEEKLY_VOLUME_HISTORY } from '@/data/mock-data';
 import { useLiveAudio } from '@/hooks/use-live-audio';
 import { playWavBase64, sarvamAi } from '@/services/sarvam-ai';
 
@@ -31,7 +29,6 @@ export default function WeeklyAnalyticsScreen() {
     totalWeeklyVolumeKg,
     sessionsCount,
     muscleSplit,
-    overloadAccepted,
     appLanguage,
   } = useJourney();
   const { isRecording, durationSec, startRecording, stopRecording } = useLiveAudio(10);
@@ -87,19 +84,10 @@ export default function WeeklyAnalyticsScreen() {
     }
   };
 
-  const maxVol = Math.max(todayVolumeKg, ...WEEKLY_VOLUME_HISTORY.map((d) => d.kg), 1);
-  const bars = [
-    ...WEEKLY_VOLUME_HISTORY.map((d) => ({
-      label: d.day,
-      pct: Math.round((d.kg / maxVol) * 100),
-    })),
-    { label: 'S', pct: Math.round((todayVolumeKg / maxVol) * 100), hi: true },
-  ];
-
   return (
     <JourneyShell stepNumber="08">
       <ScreenTopRow
-        left="This week"
+        left="Current workout"
         right="Live strain"
         icon={<PixelIcon name="completed" size={13} color={palette.metrics.completed} />}
       />
@@ -113,13 +101,12 @@ export default function WeeklyAnalyticsScreen() {
       </ScreenSub>
 
       <ScreenCard style={{ gap: 10 }}>
-        <ScreenLabel>Volume by day</ScreenLabel>
-        <VerticalBars bars={bars} height={96} activeColor={palette.metrics.workout} />
+        <ScreenLabel>Completed set volume</ScreenLabel>
+        <ScreenSub>{todayVolumeKg ? `${todayVolumeKg} kg this workout` : 'No weighted sets completed yet.'}</ScreenSub>
       </ScreenCard>
 
       <ScreenCard>
         <KeyValueRow label="Sessions" value={String(sessionsCount)} first />
-        <KeyValueRow label="Personal records" value={overloadAccepted ? '4' : '3'} accent={palette.textPrimary} />
         <KeyValueRow label="Today volume" value={`${todayVolumeKg.toLocaleString('en-IN')} kg`} />
       </ScreenCard>
 

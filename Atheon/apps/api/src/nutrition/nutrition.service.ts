@@ -174,15 +174,25 @@ export class NutritionService {
     if (!count) throw new NotFoundException('Meal not found.');
   }
 
-  async daily(userId: string, requested?: string) {
+  private async accountDay(userId: string, requested?: string) {
     const settings = await this.prisma.userSettings.findUnique({
       where: { userId },
       select: { timezone: true },
     });
-    const { date, start, end } = dayWindow(
-      requested,
-      settings?.timezone ?? null,
-    );
+    return dayWindow(requested, settings?.timezone ?? null);
+  }
+
+  async dayEntries(userId: string, requested?: string) {
+    const { start, end } = await this.accountDay(userId, requested);
+    const rows = await this.prisma.nutritionEntry.findMany({
+      where: { userId, consumedAt: { gte: start, lt: end } },
+      orderBy: [{ consumedAt: 'asc' }, { id: 'asc' }],
+    });
+    return rows.map(mealResponse);
+  }
+
+  async daily(userId: string, requested?: string) {
+    const { date, start, end } = await this.accountDay(userId, requested);
     const [{ _sum: sum }, targets] = await Promise.all([
       this.prisma.nutritionEntry.aggregate({
         where: { userId, consumedAt: { gte: start, lt: end } },

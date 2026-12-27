@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Redirect, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 
 import { BrandMark } from '@/components/brand-mark';
 import { GoogleCredential } from '@/components/google-credential';
@@ -85,7 +85,7 @@ function RetroGround({ isDay }: { isDay: boolean }) {
 export default function SignInScreen() {
   const router = useRouter();
   const { mode } = useTheme();
-  const { authUser, setAuthSession, setEmail: setJourneyEmail, setOtpChallenge } = useJourney();
+  const { setAuthSession, setEmail: setJourneyEmail, setOtpChallenge } = useJourney();
 
   const isDay = mode === 'day';
   const skyBg = isDay ? '#EAF6FF' : '#0B1030';
@@ -100,7 +100,6 @@ export default function SignInScreen() {
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  if (authUser) return <Redirect href="/home" />;
 
   const handleSendCode = async () => {
     const cleanEmail = email.trim().toLowerCase();
@@ -130,7 +129,6 @@ export default function SignInScreen() {
     try {
       const { user, tokens } = await authApi.google(idToken);
       setAuthSession(user, tokens);
-      router.replace((user.displayName?.trim() ? '/home' : '/setup-profile') as never);
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         setPurpose('LOGIN');

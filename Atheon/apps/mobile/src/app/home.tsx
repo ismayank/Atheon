@@ -33,12 +33,12 @@ import { offlineStorage } from '@/services/storage';
 
 const FEELINGS: FeelingOption[] = ['Fresh', 'Okay', 'Sore', 'Pain'];
 
-function todayStorageKey(): string {
+function todayStorageKey(owner: string): string {
   const d = new Date();
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
-  return `todaysCall_${y}-${m}-${day}`;
+  return `todaysCall:${owner}:${y}-${m}-${day}`;
 }
 
 export default function QuestHomeScreen() {
@@ -56,7 +56,7 @@ export default function QuestHomeScreen() {
     sessionsCount,
     todayVolumeKg,
     loggedMeals,
-    healthSummary,
+    authUser,
     appLanguage,
   } = useJourney();
   const {
@@ -72,8 +72,6 @@ export default function QuestHomeScreen() {
     showToast,
   } = useRewards();
 
-  const isSampleData =
-    healthSummary?.source !== 'healthkit' && healthSummary?.source !== 'health-connect';
   const hasMissingData = !sleepHours || loggedMeals.length === 0;
 
   const [selectedFeeling, setSelectedFeeling] = useState<FeelingOption | null>(null);
@@ -102,8 +100,8 @@ export default function QuestHomeScreen() {
     collapsed: boolean,
     listened: boolean,
   ) => {
-    if (!result) return;
-    offlineStorage.setItem(todayStorageKey(), {
+    if (!result || !authUser) return;
+    offlineStorage.setItem(todayStorageKey(authUser.id), {
       feeling,
       result,
       collapsed,
@@ -120,7 +118,8 @@ export default function QuestHomeScreen() {
   // Restore saved Today's Call for today so reopening does not spend API credits.
   useEffect(() => {
     let active = true;
-    const key = todayStorageKey();
+    if (!authUser?.id) return;
+    const key = todayStorageKey(authUser.id);
     offlineStorage
       .getItem<{
         result?: TodaysCallResult;
@@ -146,7 +145,7 @@ export default function QuestHomeScreen() {
       active = false;
       stopAudioPlayback();
     };
-  }, []);
+  }, [authUser?.id]);
 
   const feelingLabel = (f: FeelingOption) => {
     if (f === 'Fresh') return t('call.feeling.fresh');
@@ -215,7 +214,7 @@ export default function QuestHomeScreen() {
         proteinConsumed: nutritionTotals.p,
         proteinTarget: targets.p,
         soreness,
-        isSampleData,
+        isSampleData: false,
         language: appLanguage,
       });
       if (res.result) {
@@ -425,15 +424,6 @@ export default function QuestHomeScreen() {
               ]}>
               {t('call.title')}
             </Text>
-            {isSampleData && !callCollapsed ? (
-              <Text
-                style={[
-                  styles.sampleTag,
-                  { color: palette.textSecondary, fontFamily: font('semi') },
-                ]}>
-                {t('call.sampleData')}
-              </Text>
-            ) : null}
           </View>
           {callResult ? (
             <View style={styles.callHeaderRight}>
@@ -811,12 +801,12 @@ export default function QuestHomeScreen() {
 
       {/* Readiness Ring + Metric Strip */}
       <View style={styles.ringRow}>
-        <ReadinessRing
+        {sleepHours > 0 ? <ReadinessRing
           score={readinessScore}
           label={t('home.ready')}
           size={126}
           color={palette.metrics.readiness}
-        />
+        /> : <Text style={{ color: palette.textSecondary, flex: 1 }}>Log sleep to see readiness.</Text>}
         <View style={styles.tileCol}>
           <StatTile
             label={t('home.kcalLeft')}

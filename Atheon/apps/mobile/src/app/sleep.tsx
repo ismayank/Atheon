@@ -23,35 +23,20 @@ export default function SleepRecoveryScreen() {
   const { palette } = useTheme();
   const { sleepHours, setSleepHours, soreness, setSoreness, readinessScore } = useJourney();
 
-  const deepMin = Math.round(sleepHours * 60 * 0.22);
-  const remMin = Math.round(sleepHours * 60 * 0.2);
-  const fmtHm = (m: number) => `${Math.floor(m / 60)}h ${m % 60}m`;
-
   return (
     <JourneyShell stepNumber="12">
       <ScreenTopRow
         left="Recovery"
-        right="WHOOP readiness"
+        right="Sleep log"
         icon={<PixelIcon name="sleep" size={13} color={palette.metrics.sleep} />}
       />
 
-      <ScoreBadge
+      {sleepHours > 0 ? <ScoreBadge
         score={readinessScore}
         label="Readiness"
         sub={readinessScore >= 70 ? 'Peak to push' : readinessScore >= 45 ? 'Train steady' : 'Recover today'}
         color={palette.metrics.readiness}
-      />
-
-      <View
-        style={[
-          styles.sleepBar,
-          { borderColor: palette.borderStrong, backgroundColor: palette.cardSoft },
-        ]}>
-        <View style={[styles.sleepSeg, { flex: 3, backgroundColor: palette.metrics.sleep }]} />
-        <View style={[styles.sleepSeg, { flex: 5, backgroundColor: palette.metrics.water }]} />
-        <View style={[styles.sleepSeg, { flex: 2, backgroundColor: palette.metrics.xp }]} />
-        <View style={[styles.sleepSeg, { flex: 1, backgroundColor: palette.borderStrong }]} />
-      </View>
+      /> : <ScreenSub>Log sleep to see a readiness estimate.</ScreenSub>}
 
       <ScreenCard style={{ gap: 6 }}>
         <StepperControl
@@ -75,9 +60,7 @@ export default function SleepRecoveryScreen() {
       </ScreenCard>
 
       <ScreenCard>
-        <KeyValueRow label="Deep sleep" value={fmtHm(deepMin)} first />
-        <KeyValueRow label="REM sleep" value={fmtHm(remMin)} />
-        <KeyValueRow label="Sleep goal" value="8h 00m" />
+        <KeyValueRow label="Sleep goal" value="8h 00m" first />
       </ScreenCard>
 
       <ScreenSub center>

@@ -116,6 +116,13 @@ export class NutritionController {
     return this.service.remove(userId, id);
   }
 
+  @Get('nutrition/day-entries')
+  @ApiOperation({ summary: 'List your logged meals for a local calendar day.' })
+  @ApiOkResponse({ type: [MealResultDto] })
+  dayEntries(@CurrentUser() userId: string, @Query() dto: DailyDto) {
+    return this.service.dayEntries(userId, dto.date);
+  }
+
   @Get('nutrition/daily')
   @ApiOperation({
     summary: 'Sum logged nutrients for a local day and return current targets.',

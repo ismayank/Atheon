@@ -91,14 +91,14 @@ export default function PushDayScreen() {
       if (match) {
         addSet(match.id, weight, reps);
       } else {
-        addExercise(s.exercise, 'Chest');
+        addExercise(s.exercise, 'Chest', { weightKg: weight, reps });
       }
     }
     setDictatedSets([]);
     setDictateStatus('Saved to workout!');
   };
 
-  const [elapsedSec, setElapsedSec] = useState(2480);
+  const [elapsedSec, setElapsedSec] = useState(0);
   const [restSec, setRestSec] = useState(90);
   const [restRunning, setRestRunning] = useState(false);
 

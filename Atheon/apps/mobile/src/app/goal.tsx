@@ -14,14 +14,14 @@ const GOAL_KEYS: GoalKey[] = ['bulking', 'cutting', 'maintenance'];
 export default function GoalOnboardingScreen() {
   const router = useRouter();
   const { palette } = useTheme();
-  const { goal, setGoal } = useJourney();
+  const { goal, setGoal, onboarding } = useJourney();
 
   return (
     <JourneyShell stepNumber="03">
       <ScreenTopRow left="Calibration" right="Goal" />
       <ScreenTitle>What&apos;s your primary focus?</ScreenTitle>
       <ScreenSub>
-        Pick a baseline preset — you can customize every calorie, macro, step, and water target on the next screen.
+        Pick a baseline preset. Next, choose your preferences and customize your daily targets.
       </ScreenSub>
 
       <View style={styles.opts}>
@@ -31,6 +31,8 @@ export default function GoalOnboardingScreen() {
           return (
             <Pressable
               key={key}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: isOn }}
               onPress={() => setGoal(key)}
               style={({ pressed }) => [
                 styles.opt,
@@ -66,7 +68,11 @@ export default function GoalOnboardingScreen() {
       </View>
 
       <View style={styles.spacer} />
-      <JourneyButton label="Customize Daily Targets" onPress={() => router.push('/targets')} />
+      {onboarding.error ? <Text accessibilityRole="alert" style={{ color: palette.textPrimary }}>{onboarding.error}</Text> : null}
+      <JourneyButton label="Continue to preferences" onPress={() => {
+        if (onboarding.phase === 'setup') onboarding.edit({ step: 'preferences' });
+        else router.push('/preferences' as never);
+      }} />
     </JourneyShell>
   );
 }

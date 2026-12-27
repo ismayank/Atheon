@@ -55,8 +55,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow Atheon to choose a profile photo stored locally on your device.",
-          "cameraPermission": "Allow Atheon to take a profile photo stored locally on your device."
+          "photosPermission": "Allow Atheon to choose a photo to save to your account.",
+          "cameraPermission": "Allow Atheon to take a profile photo to save to your account."
         }
       ],
       "react-native-health-connect",

@@ -7,8 +7,6 @@ import { PixelIcon } from '@/components/pixel-icon';
 import {
   JourneyButton,
   ScreenCard,
-  ScreenChip,
-  ScreenLabel,
   ScreenTitle,
   ScreenTopRow,
   StepperControl,
@@ -16,7 +14,6 @@ import {
 import { JourneyFonts, JourneyRadii } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
 import { useTheme } from '@/context/theme-context';
-import { PREVIOUS_BENCH_BEST } from '@/data/mock-data';
 
 export default function ProgressiveOverloadScreen() {
   const router = useRouter();
@@ -30,12 +27,14 @@ export default function ProgressiveOverloadScreen() {
   } = useJourney();
 
   const bench = exercises.find((e) => e.name.toLowerCase().includes('bench'));
-  const bestToday = bench?.sets.reduce(
-    (best, s) => (s.reps > best.reps && s.weightKg >= PREVIOUS_BENCH_BEST.weightKg ? s : best),
-    bench.sets[0] ?? { weightKg: 50, reps: 12 },
-  ) ?? { weightKg: 50, reps: 12 };
-
-  const repDelta = bestToday.reps - PREVIOUS_BENCH_BEST.reps;
+  const bestToday = bench?.sets.filter(s => s.done)
+    .sort((a, b) => b.weightKg - a.weightKg || b.reps - a.reps)[0];
+  if (!bestToday) return (
+    <JourneyShell stepNumber="06">
+      <ScreenTitle>No completed bench sets yet</ScreenTitle>
+      <JourneyButton label="Open workout" onPress={() => router.push('/push')} />
+    </JourneyShell>
+  );
 
   return (
     <JourneyShell stepNumber="06">
@@ -45,43 +44,15 @@ export default function ProgressiveOverloadScreen() {
         icon={<PixelIcon name="workout" size={13} color={palette.metrics.workout} />}
       />
       <ScreenTitle>
-        {repDelta > 0 ? `+${repDelta} reps at ${bestToday.weightKg} kg` : 'Steady progression'}
+        Best completed set this workout
       </ScreenTitle>
 
       <View style={styles.cmpRow}>
-        <View style={[styles.cmpBox, { backgroundColor: palette.card, borderColor: palette.border }]}>
-          <Text style={[styles.cmpLabel, { color: palette.textSecondary }]}>LAST SESSION</Text>
-          <Text style={[styles.cmpVal, { color: palette.textPrimary }]}>
-            {PREVIOUS_BENCH_BEST.weightKg} kg × {PREVIOUS_BENCH_BEST.reps}
-          </Text>
-        </View>
         <View style={[styles.cmpBox, { backgroundColor: palette.cardSoft, borderColor: palette.metrics.workout }]}>
           <Text style={[styles.cmpLabel, { color: palette.textPrimary }]}>TODAY</Text>
           <Text style={[styles.cmpVal, { color: palette.textPrimary }]}>
             {bestToday.weightKg} kg × {bestToday.reps}
           </Text>
-        </View>
-      </View>
-
-      <View style={styles.trendWrap}>
-        <ScreenLabel>Last 3 sessions</ScreenLabel>
-        <View style={styles.trendRow}>
-          {PREVIOUS_BENCH_BEST.history.map((h) => (
-            <View
-              key={h.label}
-              style={[styles.trendItem, { backgroundColor: palette.card, borderColor: palette.border }]}>
-              <Text style={[styles.trendText, { color: palette.textSecondary }]}>{h.label}</Text>
-            </View>
-          ))}
-          <View
-            style={[
-              styles.trendItem,
-              { backgroundColor: palette.textPrimary, borderColor: palette.textPrimary },
-            ]}>
-            <Text style={[styles.trendText, { color: palette.background, fontWeight: '700' }]}>
-              {bestToday.weightKg} × {bestToday.reps}
-            </Text>
-          </View>
         </View>
       </View>
 
@@ -97,10 +68,6 @@ export default function ProgressiveOverloadScreen() {
           accent={palette.textPrimary}
         />
       </ScreenCard>
-
-      <View style={styles.chips}>
-        <ScreenChip label="History" active />
-      </View>
 
       <View style={styles.spacer} />
       <JourneyButton

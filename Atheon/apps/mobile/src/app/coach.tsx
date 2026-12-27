@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -20,7 +19,6 @@ import { PixelIcon } from '@/components/pixel-icon';
 import { PixelFonts } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
 import { useTheme } from '@/context/theme-context';
-import { INITIAL_CHAT_MESSAGES } from '@/data/mock-data';
 import { useT } from '@/i18n';
 import { sarvamAi, stopAudioPlayback } from '@/services/sarvam-ai';
 
@@ -56,8 +54,6 @@ const QUICK_PROMPTS = [
   'Check my steps',
   'Sleep & recovery?',
 ];
-
-const INITIAL_IDS = new Set(INITIAL_CHAT_MESSAGES.map((m) => m.id));
 
 /**
  * Chunky card/button with a 3px dark border, hard 4px offset shadow,
@@ -255,7 +251,6 @@ export default function AICoachChatScreen() {
     };
   }, []);
 
-  const hasSampleData = chatMessages.some((m) => INITIAL_IDS.has(m.id));
   const msgFont = isIndic ? font('regular') : PixelFonts.bodySemi;
 
   const handleSend = async (prompt?: string) => {
@@ -285,9 +280,7 @@ export default function AICoachChatScreen() {
   };
 
   return (
-    <KeyboardAvoidingView
-      style={[styles.screen, { backgroundColor: skyBg }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <View style={[styles.screen, { backgroundColor: skyBg }]}>
       {/* Original pixel clouds drifting in the sky */}
       <View style={styles.skyLayer} pointerEvents="none">
         <Animated.View
@@ -319,19 +312,6 @@ export default function AICoachChatScreen() {
       </View>
 
       <View style={styles.inner}>
-        {/* Sample data badge if showing pre-seeded conversation */}
-        {hasSampleData ? (
-          <View style={styles.sampleRow}>
-            <View
-              style={[
-                styles.sampleBadge,
-                { backgroundColor: RETRO.yellow, borderColor },
-              ]}>
-              <Text style={[styles.sampleText, { color: RETRO.ink }]}>SAMPLE DATA</Text>
-            </View>
-          </View>
-        ) : null}
-
         {ttsError ? (
           <View
             style={[
@@ -524,7 +504,7 @@ export default function AICoachChatScreen() {
 
       {/* Thin original pixel ground strip above the tab bar */}
       <PixelGround isDay={isDay} />
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -736,7 +716,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    fontSize: 13.5,
+    fontSize: Platform.OS === 'web' ? 16 : 13.5,
   },
   iconBtnOuter: {
     width: 48,

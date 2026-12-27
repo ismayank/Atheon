@@ -33,6 +33,7 @@ describe('meal persistence on disposable PostgreSQL', () => {
       mealType: 'LUNCH',
       consumedAt: '2026-01-04T18:30:00Z',
     } as const;
+    expect(await service.dayEntries(user.id)).toEqual([]);
     const meal = await service.create(user.id, {
       ...start,
       foodId: 'dal',
@@ -58,6 +59,8 @@ describe('meal persistence on disposable PostgreSQL', () => {
       targets: { calorieTarget: 2100, proteinTarget: 121.5 },
     });
     const history = await service.history(user.id, {});
+    expect((await service.dayEntries(user.id, '2026-01-05')).map(row => row.id).sort())
+      .toEqual([meal.id, snack.id].sort());
     expect(history[0].id).toBe(nextDay.id);
     expect(history.map((row) => row.id).sort()).toEqual(
       [meal.id, snack.id, nextDay.id].sort(),

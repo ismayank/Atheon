@@ -28,13 +28,13 @@ export default function DailyNutritionScreen() {
     targets,
     loggedMeals,
     removeMealItem,
-    restoreMealItem,
+    addMealItem, mealsReady, mealsError, reloadMeals,
     nutritionTotals,
-    coachSnapshot,
     appLanguage,
   } = useJourney();
   const left = Math.max(0, targets.kcal - nutritionTotals.kcal);
-  const suggestion = sarvamAi.generateDietPlan(coachSnapshot);
+  const [mealError, setMealError] = useState('');
+  const [savingMeal, setSavingMeal] = useState(false);
   const [pdfStatus, setPdfStatus] = useState<string | null>(null);
   const [pdfPreview, setPdfPreview] = useState<string>('');
   const [deletedMeal, setDeletedMeal] = useState<{
@@ -48,15 +48,22 @@ export default function DailyNutritionScreen() {
     return () => clearTimeout(t);
   }, [deletedMeal]);
 
-  const handleDeleteMeal = (item: LoggedMealItem, index: number) => {
-    setDeletedMeal({ item, index });
-    removeMealItem(item.id);
+  const handleDeleteMeal = async (item: LoggedMealItem, index: number) => {
+    if (savingMeal) return;
+    setSavingMeal(true);
+    setMealError('');
+    try { await removeMealItem(item.id); setDeletedMeal({ item, index }); }
+    catch (err) { setMealError(err instanceof Error ? err.message : 'Could not delete meal.'); }
+    finally { setSavingMeal(false); }
   };
 
-  const handleUndoDelete = () => {
-    if (!deletedMeal) return;
-    restoreMealItem(deletedMeal.item, deletedMeal.index);
-    setDeletedMeal(null);
+  const handleUndoDelete = async () => {
+    if (!deletedMeal || savingMeal) return;
+    setSavingMeal(true);
+    setMealError('');
+    try { await addMealItem(deletedMeal.item); setDeletedMeal(null); }
+    catch (err) { setMealError(err instanceof Error ? err.message : 'Could not restore meal.'); }
+    finally { setSavingMeal(false); }
   };
 
   const handleUploadPlanPdf = () => {
@@ -135,7 +142,10 @@ export default function DailyNutritionScreen() {
 
       <ScreenCard style={{ gap: 2 }}>
         <ScreenLabel>Logged meals (swipe left or tap × to remove)</ScreenLabel>
-        {loggedMeals.length === 0 ? (
+        {mealError ? <Text accessibilityRole="alert" style={{color: palette.textPrimary}}>{mealError}</Text> : null}
+        {mealsError ? <ScreenChip label={`${mealsError} · Retry`} onPress={reloadMeals} /> : !mealsReady ? (
+          <Text style={{color: palette.textSecondary}}>Loading meal log...</Text>
+        ) : loggedMeals.length === 0 ? (
           <Text style={[styles.empty, { color: palette.textSecondary }]}>No meals logged yet today.</Text>
         ) : (
           loggedMeals.map((m, idx) => (
@@ -168,10 +178,7 @@ export default function DailyNutritionScreen() {
         </View>
       </ScreenCard>
 
-      <ScreenCard style={{ gap: 6, borderColor: palette.borderStrong, backgroundColor: palette.cardSoft }}>
-        <ScreenLabel>AI Diet Suggestion (LLM hook)</ScreenLabel>
-        <Text style={[styles.suggestTitle, { color: palette.textPrimary }]}>{suggestion}</Text>
-      </ScreenCard>
+      <ScreenChip label="Ask Coach for a meal suggestion" onPress={() => router.push('/coach')} />
 
       {/* Item 6: Sarvam Document AI — Upload Gym or Diet Plan PDF */}
       <ScreenCard style={{ gap: 8 }}>

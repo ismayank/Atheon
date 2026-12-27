@@ -9,16 +9,13 @@ import {
   KeyValueRow,
   ProgressBar,
   ScreenCard,
-  ScreenLabel,
   ScreenSub,
   ScreenTopRow,
   StatHero,
-  VerticalBars,
 } from '@/components/journey-ui';
 import { JourneyFonts, JourneyRadii } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
 import { useTheme } from '@/context/theme-context';
-import { WEEKLY_STEP_HISTORY } from '@/data/mock-data';
 
 export default function StepTrackingScreen() {
   const router = useRouter();
@@ -32,16 +29,7 @@ export default function StepTrackingScreen() {
       ? 'Apple Health'
       : healthSummary?.source === 'health-connect'
         ? 'Health Connect'
-        : 'SAMPLE DATA · EDITABLE';
-
-  const maxSteps = Math.max(targets.stepGoal, steps, ...WEEKLY_STEP_HISTORY.map((d) => d.steps));
-  const bars = [
-    ...WEEKLY_STEP_HISTORY.map((d) => ({
-      label: d.day,
-      pct: Math.round((d.steps / maxSteps) * 100),
-    })),
-    { label: 'S', pct: Math.round((steps / maxSteps) * 100), hi: true },
-  ];
+        : 'Manual log';
 
   return (
     <JourneyShell stepNumber="07">
@@ -78,11 +66,6 @@ export default function StepTrackingScreen() {
         <KeyValueRow label="Distance" value={`${distanceKm} km`} first />
         <KeyValueRow label="Active calories" value={`${activeCalories} kcal`} />
         <KeyValueRow label="Remaining" value={`${Math.max(0, targets.stepGoal - steps).toLocaleString('en-IN')} steps`} />
-      </ScreenCard>
-
-      <ScreenCard style={{ gap: 10 }}>
-        <ScreenLabel>This week</ScreenLabel>
-        <VerticalBars bars={bars} height={92} activeColor={palette.metrics.steps} />
       </ScreenCard>
 
       <View style={styles.spacer} />

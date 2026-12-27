@@ -447,7 +447,7 @@ export const sarvamAi = {
     waterGoalL: number;
     proteinConsumed: number;
     proteinTarget: number;
-    soreness: 'Low' | 'Moderate' | 'High';
+    soreness?: 'Low' | 'Moderate' | 'High';
     isSampleData?: boolean;
     language: SarvamLanguageCode;
   }): Promise<{ result?: TodaysCallResult; error?: string }> {
@@ -503,15 +503,6 @@ export const sarvamAi = {
       toolLabel: 'sarvam-backend · unreachable',
       reply: `Could not reach the Sarvam AI server at ${API_BASE_URL}. Please check that the API server is running and try again.`,
     };
-  },
-
-  generateDietPlan(ctx: CoachContextSnapshot): string {
-    const kcalLeft = Math.max(0, ctx.kcalTarget - ctx.kcalConsumed);
-    const proteinLeft = Math.max(0, ctx.proteinTarget - ctx.proteinConsumed);
-    if (proteinLeft > 40) {
-      return `Paneer tikka / chicken tikka (180 g) + 2 rotis + salad · ~480 kcal, ${Math.min(48, proteinLeft)} g protein`;
-    }
-    return `Dal + 2 rotis + 150 g curd · ~${Math.min(420, Math.max(250, kcalLeft))} kcal, balanced macros`;
   },
 
   async parseWorkout(transcript: string): Promise<{

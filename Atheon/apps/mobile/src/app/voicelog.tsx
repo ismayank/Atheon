@@ -15,7 +15,7 @@ import {
 } from '@/components/journey-ui';
 import { PixelFonts, JourneyFonts, JourneyRadii } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
-import { LoggedMealItem, SAMPLE_VOICE_PARSE } from '@/data/mock-data';
+import type { LoggedMealItem } from '@/data/mock-data';
 import { useLiveAudio } from '@/hooks/use-live-audio';
 import { useTheme } from '@/context/theme-context';
 import { sarvamAi } from '@/services/sarvam-ai';
@@ -83,7 +83,7 @@ function PixelWaveform({
 
 export default function VoiceFoodLogScreen() {
   const router = useRouter();
-  const { addVoiceMeals, appLanguage } = useJourney();
+  const { addMealItem, appLanguage } = useJourney();
   const {
     isRecording,
     levels,
@@ -101,12 +101,10 @@ export default function VoiceFoodLogScreen() {
   const [selectedMicId, setSelectedMicId] = useState<string | undefined>(undefined);
   const [micMenuOpen, setMicMenuOpen] = useState(false);
 
-  const [transcript, setTranscript] = useState(
-    'Tap the mic and say what you ate — e.g. "I had two rotis, one bowl of dal and 150 grams of paneer."',
-  );
+  const [transcript, setTranscript] = useState('');
   const [providerLabel, setProviderLabel] = useState('Saaras ready');
   const [parseError, setParseError] = useState<string | null>(null);
-  const [parsedItems, setParsedItems] = useState<LoggedMealItem[]>(SAMPLE_VOICE_PARSE);
+  const [parsedItems, setParsedItems] = useState<LoggedMealItem[]>([]);
   const [processing, setProcessing] = useState(false);
   const [logged, setLogged] = useState(false);
   const [lang, setLang] = useState<'en-IN' | 'hi-IN'>(() =>
@@ -522,9 +520,20 @@ export default function VoiceFoodLogScreen() {
       <JourneyButton
         label={logged ? 'Logged · Continue to Search' : `Confirm & Log ${totalKcal} kcal`}
         done={logged}
-        onPress={() => {
-          if (!logged && parsedItems.length > 0) {
-            addVoiceMeals(parsedItems);
+        onPress={async () => {
+          if (processing) return;
+          if (!logged) {
+            if (!parsedItems.length) { setParseError('Record or enter a meal first.'); return; }
+            setProcessing(true);
+            try {
+              for (const item of parsedItems) {
+                await addMealItem(item);
+                setParsedItems(prev => prev.filter(p => p.id !== item.id));
+              }
+            } catch (err) {
+              setParseError(err instanceof Error ? err.message : 'Could not log meal.');
+              return;
+            } finally { setProcessing(false); }
             setLogged(true);
           }
           router.push('/foodsearch');

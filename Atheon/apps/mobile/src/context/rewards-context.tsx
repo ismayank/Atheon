@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { offlineStorage } from '@/services/storage';
+import { useJourney } from './journey-context';
 
 export type QuestItem = {
   id: string;
@@ -25,9 +26,9 @@ type RewardsState = {
 };
 
 const DEFAULT_REWARDS: RewardsState = {
-  xp: 340,
-  coins: 120,
-  streakDays: 6,
+  xp: 0,
+  coins: 0,
+  streakDays: 0,
   restDayActive: false,
   quests: [
     { id: 'q-meal', title: 'Log a meal today', xp: 40, coins: 15, done: false, kind: 'log_meal' },
@@ -58,14 +59,22 @@ type RewardsContextValue = {
 const RewardsContext = createContext<RewardsContextValue | null>(null);
 
 export function RewardsProvider({ children }: { children: React.ReactNode }) {
+  const { authUser } = useJourney();
+  return <AccountRewards key={authUser?.id ?? ''} owner={authUser?.id}>{children}</AccountRewards>;
+}
+
+function AccountRewards({ children, owner }: { children: React.ReactNode; owner?: string }) {
   const [state, setState] = useState<RewardsState>(DEFAULT_REWARDS);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    offlineStorage.getItem<RewardsState>('rewards', DEFAULT_REWARDS).then((saved) => {
-      if (saved && typeof saved.xp === 'number') setState(saved);
+    if (!owner) return;
+    let current = true;
+    offlineStorage.getItem<RewardsState>(`rewards:${owner}`, DEFAULT_REWARDS).then((saved) => {
+      if (current && saved && typeof saved.xp === 'number') setState(saved);
     });
-  }, []);
+    return () => { current = false; };
+  }, [owner]);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -73,7 +82,7 @@ export function RewardsProvider({ children }: { children: React.ReactNode }) {
 
   const persist = (next: RewardsState) => {
     setState(next);
-    offlineStorage.setItem('rewards', next);
+    if (owner) offlineStorage.setItem(`rewards:${owner}`, next);
   };
 
   const awardXP = (xpDelta: number, coinsDelta: number, reason: string) => {
@@ -117,7 +126,7 @@ export function RewardsProvider({ children }: { children: React.ReactNode }) {
   const xpInLevel = state.xp % xpForNextLevel;
 
   const badges: BadgeItem[] = [
-    { id: 'b-first', label: 'First Log', unlocked: true },
+    { id: 'b-first', label: 'First Log', unlocked: state.quests.some(q => q.done) },
     { id: 'b-streak', label: '5-Day Streak', unlocked: state.streakDays >= 5 },
     { id: 'b-quest', label: 'Quest Finisher', unlocked: state.quests.every((q) => q.done) },
     { id: 'b-rest', label: 'Rest Wise', unlocked: state.restDayActive },

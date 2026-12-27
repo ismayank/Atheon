@@ -1,4 +1,7 @@
 import { Platform } from 'react-native';
+import { onboardingClient } from './onboarding';
+export type { OnboardingInput, OnboardingSnapshot } from './onboarding';
+export { equipment as equipmentOptions } from './onboarding';
 
 const DEFAULT_API_BASE = Platform.select({
   android: 'http://10.0.2.2:3000/api/v1',
@@ -92,6 +95,8 @@ async function apiRequest<T>(
 
   return data as T;
 }
+
+export const onboardingApi = onboardingClient(apiRequest);
 
 export const authApi = {
   google(idToken: string) {
@@ -191,6 +196,7 @@ export const profileApi = {
     accessToken: string,
     payload: {
       displayName?: string;
+      avatarUrl?: string | null;
       dateOfBirth?: string | null;
       heightCm?: number;
       gender?: string;
@@ -215,6 +221,24 @@ export const profileApi = {
   },
 };
 
+type MealRow = {
+  id: string; name: string; mealType: 'BREAKFAST' | 'LUNCH' | 'DINNER' | 'SNACK' | 'OTHER';
+  consumedAt: string; quantityUnit: string | null;
+  calories: number | null; proteinGrams: number | null; carbsGrams: number | null; fatGrams: number | null;
+};
+
+export const mealsApi = {
+  today(token: string) {
+    return apiRequest<MealRow[]>('/nutrition/day-entries', { headers: { Authorization: `Bearer ${token}` } });
+  },
+  add(token: string, meal: Pick<MealRow, 'mealType' | 'name' | 'calories' | 'proteinGrams' | 'carbsGrams' | 'fatGrams'> & { consumedAt?: string; quantityUnit?: string }) {
+    return apiRequest<MealRow>('/meals', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(meal) });
+  },
+  remove(token: string, id: string) {
+    return apiRequest<void>(`/meals/${encodeURIComponent(id)}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+  },
+};
+
 export const wellnessApi = {
   getBodyHistory(accessToken: string, limit = 1) {
     return apiRequest<{ items?: BodyMetricEntry[] } | BodyMetricEntry[]>(
@@ -235,7 +259,7 @@ export const wellnessApi = {
   },
 
   getDailyActivity(accessToken: string) {
-    return apiRequest<{ steps?: number | null } | null>('/activity/daily', {
+    return apiRequest<{ activity: { steps: number | null } | null }>('/activity/daily', {
       method: 'GET',
       headers: { Authorization: `Bearer ${accessToken}` },
     });
@@ -305,9 +329,6 @@ export const apiHooks = {
   },
   syncPermissions(_healthConnect: boolean, _microphone: boolean) {
     // TODO: connect native Health Connect & microphone permission requests
-  },
-  saveGoal(_goal: 'bulking' | 'cutting' | 'maintenance') {
-    // TODO: connect API -> PUT /api/v1/profile & update_fitness_goals
   },
   finishWorkoutSession() {
     // TODO: connect API -> POST /api/v1/workouts (log_workout)

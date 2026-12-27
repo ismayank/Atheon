@@ -9,7 +9,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Redirect, useRouter } from 'expo-router';
+import { Redirect } from 'expo-router';
 
 import { BrandMark } from '@/components/brand-mark';
 import { LoadingScreen } from '@/components/loading-screen';
@@ -19,7 +19,6 @@ import { useJourney } from '@/context/journey-context';
 import { useTheme } from '@/context/theme-context';
 
 export default function SetupProfileScreen() {
-  const router = useRouter();
   const { mode } = useTheme();
   const { authUser, profileDetails, saveProfileDetails } = useJourney();
 
@@ -80,7 +79,6 @@ export default function SetupProfileScreen() {
         weightKg: String(Math.round(weightNum * 10) / 10),
         heightCm: heightStr ? String(Math.round(heightNum * 10) / 10) : '',
       });
-      router.replace('/home' as never);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save your profile.');
     } finally {

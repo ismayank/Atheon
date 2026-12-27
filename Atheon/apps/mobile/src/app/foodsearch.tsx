@@ -37,14 +37,32 @@ export default function IndianFoodSearchScreen() {
     return foodDb.filter((f) => f.name.toLowerCase().includes(q));
   }, [foodDb, query]);
 
-  const handleSaveCustom = () => {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  async function log(item: Parameters<typeof addMealItem>[0]) {
+    setError('');
+    setSaving(true);
+    try {
+      await addMealItem(item);
+      setLastAdded(item.name);
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not log food.');
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }
+  const handleSaveCustom = async () => {
     const name = customName.trim();
-    if (!name) return;
-    const kcal = Math.max(10, Number(customKcal) || 200);
-    const p = Math.max(0, Number(customProtein) || 10);
-    addCustomFood({ name, serving: '1 serving', kcal, p, c: Math.round(kcal * 0.1), f: Math.round(kcal * 0.03) });
-    addMealItem({ category, name, serving: '1 serving', kcal, p, c: Math.round(kcal * 0.1), f: Math.round(kcal * 0.03), source: 'manual' });
-    setLastAdded(name);
+    const kcal = Number(customKcal), p = Number(customProtein);
+    if (!name || !customKcal.trim() || !customProtein.trim() || !Number.isFinite(kcal) || !Number.isFinite(p) || kcal < 0 || p < 0) {
+      setError('Enter a food name, calories and protein in grams (zero is valid).');
+      return;
+    }
+    const item = { name, serving: '1 serving', kcal, p, c: 0, f: 0 };
+    if (!await log({ ...item, category, source: 'manual' })) return;
+    addCustomFood(item);
     setCustomName('');
     setCustomKcal('');
     setCustomProtein('');
@@ -83,6 +101,7 @@ export default function IndianFoodSearchScreen() {
         ))}
       </View>
 
+      {error ? <Text accessibilityRole="alert" style={{color: palette.textPrimary}}>{error}</Text> : null}
       {creating ? (
         <ScreenCard style={{ gap: 8 }}>
           <TextInput
@@ -117,7 +136,7 @@ export default function IndianFoodSearchScreen() {
               <Text style={[styles.cancelText, { color: palette.textSecondary }]}>Cancel</Text>
             </Pressable>
             <Pressable
-              onPress={handleSaveCustom}
+              disabled={saving} onPress={handleSaveCustom}
               style={[styles.saveBtn, { backgroundColor: palette.accent }]}>
               <Text style={[styles.saveText, { color: palette.onAccent }]}>Add &amp; Log</Text>
             </Pressable>
@@ -135,8 +154,9 @@ export default function IndianFoodSearchScreen() {
         {filtered.map((item, idx) => (
           <Pressable
             key={item.id}
+            disabled={saving}
             onPress={() => {
-              addMealItem({
+              void log({
                 category,
                 name: item.name,
                 serving: item.serving,
@@ -146,7 +166,6 @@ export default function IndianFoodSearchScreen() {
                 f: item.f,
                 source: 'search',
               });
-              setLastAdded(item.name);
             }}
             style={({ pressed }) => [
               styles.resRow,

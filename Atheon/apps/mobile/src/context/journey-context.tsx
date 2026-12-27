@@ -4,15 +4,12 @@ import {
   FoodDbItem,
   GOAL_PRESETS,
   GoalKey,
-  INITIAL_CHAT_MESSAGES,
   INITIAL_FOOD_DB,
-  INITIAL_LOGGED_MEALS,
-  INITIAL_WORKOUT_EXERCISES,
   LoggedMealItem,
   MuscleGroup,
-  WEEKLY_VOLUME_HISTORY,
   WorkoutExerciseItem,
 } from '@/data/mock-data';
+import { useAccountMeals } from '@/hooks/use-account-meals';
 import {
   apiHooks,
   authApi,
@@ -26,6 +23,8 @@ import { HealthSummary } from '@/services/permissions';
 import { CoachContextSnapshot, sarvamAi, SarvamLanguageCode } from '@/services/sarvam-ai';
 import { secureAuthStorage } from '@/services/secure-auth';
 import { offlineStorage } from '@/services/storage';
+import { useOnboarding } from './use-onboarding';
+import type { Targets } from '@/services/onboarding';
 
 export type TargetsConfig = {
   kcal: number;
@@ -87,6 +86,8 @@ type JourneyContextValue = {
   saveProfilePhoto: (uri: string | null) => Promise<void>;
   profileDetails: ProfileDetails;
   profileLoaded: boolean;
+  profileError: string;
+  sessionRestored: boolean;
   needsProfileSetup: boolean;
   refreshUserFromApi: (accessToken?: string) => Promise<void>;
   saveProfileDetails: (details: ProfileDetails) => Promise<void>;
@@ -100,10 +101,11 @@ type JourneyContextValue = {
   setMicEnabled: (v: boolean) => void;
 
   // Goal & Editable Targets
+  onboarding: ReturnType<typeof useOnboarding>;
   goal: GoalKey;
   setGoal: (g: GoalKey) => void;
   targets: TargetsConfig;
-  updateTarget: <K extends keyof TargetsConfig>(key: K, value: TargetsConfig[K]) => void;
+  updateTarget: (key: keyof Targets, value: number) => void;
 
   // Live Workout
   exercises: WorkoutExerciseItem[];
@@ -134,16 +136,17 @@ type JourneyContextValue = {
   foodDb: FoodDbItem[];
   addCustomFood: (item: Omit<FoodDbItem, 'id'>) => void;
   loggedMeals: LoggedMealItem[];
-  addMealItem: (item: Omit<LoggedMealItem, 'id'>) => void;
-  addVoiceMeals: (items: LoggedMealItem[]) => void;
-  removeMealItem: (id: string) => void;
-  restoreMealItem: (item: LoggedMealItem, index?: number) => void;
+  mealsReady: boolean;
+  mealsError: string;
+  reloadMeals: () => void;
+  addMealItem: (item: Omit<LoggedMealItem, 'id'>) => Promise<void>;
+  removeMealItem: (id: string) => Promise<void>;
   nutritionTotals: { kcal: number; p: number; c: number; f: number };
 
   // Sleep & Recovery
   sleepHours: number;
   setSleepHours: (h: number) => void;
-  soreness: 'Low' | 'Moderate' | 'High';
+  soreness: 'Low' | 'Moderate' | 'High' | undefined;
   setSoreness: (s: 'Low' | 'Moderate' | 'High') => void;
   readinessScore: number;
 
@@ -174,7 +177,11 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
   const [otpChallenge, setOtpChallenge] = useState<{ email: string; purpose: AuthPurpose } | null>(null);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [authTokens, setAuthTokens] = useState<AuthTokens | null>(null);
-  const [profilePhotoUri, setProfilePhotoUri] = useState<string | null>(null);
+  const sessionEpoch = React.useRef(0);
+  const [sessionRestored, setSessionRestored] = useState(false);
+  const [profileError, setProfileError] = useState('');
+  const avatarRevision = React.useRef(0);
+  const avatarSession = React.useRef<string | null>(null);
   const [profileDetails, setProfileDetails] = useState<ProfileDetails>(DEFAULT_PROFILE_DETAILS);
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [dateOfBirth, setDateOfBirth] = useState<string | null>(null);
@@ -183,43 +190,40 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
   const [healthSummary, setHealthSummary] = useState<HealthSummary | null>(null);
   const [micEnabled, setMicEnabled] = useState(false);
 
-  const [goal, setGoalState] = useState<GoalKey>('bulking');
-  const [targets, setTargets] = useState<TargetsConfig>({
-    kcal: GOAL_PRESETS.bulking.kcal,
-    p: GOAL_PRESETS.bulking.p,
-    c: GOAL_PRESETS.bulking.c,
-    f: GOAL_PRESETS.bulking.f,
-    workoutDays: GOAL_PRESETS.bulking.workoutDays,
-    stepGoal: GOAL_PRESETS.bulking.stepGoal,
-    waterGoalL: GOAL_PRESETS.bulking.waterGoalL,
-  });
+  const onboarding = useOnboarding(authUser?.id, authTokens?.accessToken);
+  const { goal } = onboarding.draft;
+  const targets = useMemo(() => ({ ...onboarding.draft.targets, workoutDays: GOAL_PRESETS[goal].workoutDays }), [onboarding.draft.targets, goal]);
 
-  const [exercises, setExercises] = useState<WorkoutExerciseItem[]>(INITIAL_WORKOUT_EXERCISES);
+  const [exercises, setExercises] = useState<WorkoutExerciseItem[]>([]);
   const [workoutDone, setWorkoutDone] = useState(false);
-  const [nextBenchWeightKg, setNextBenchWeightKg] = useState(52.5);
+  const [nextBenchWeightKg, setNextBenchWeightKg] = useState(0);
   const [overloadAccepted, setOverloadAccepted] = useState(false);
 
-  const [steps, setSteps] = useState(8420);
+  const [steps, setSteps] = useState(0);
 
   const [foodDb, setFoodDb] = useState<FoodDbItem[]>(INITIAL_FOOD_DB);
-  const [loggedMeals, setLoggedMeals] = useState<LoggedMealItem[]>(INITIAL_LOGGED_MEALS);
+  const meals = useAccountMeals(authTokens?.accessToken);
+  const { loggedMeals } = meals;
 
-  const [sleepHours, setSleepHours] = useState(7.3);
-  const [soreness, setSoreness] = useState<'Low' | 'Moderate' | 'High'>('Low');
+  const [sleepHours, setSleepHours] = useState(0);
+  const [soreness, setSoreness] = useState<'Low' | 'Moderate' | 'High'>();
 
-  const [waterL, setWaterL] = useState(2.4);
+  const [waterL, setWaterL] = useState(0);
 
   const [appLanguage, setAppLanguageState] = useState<SarvamLanguageCode>('en-IN');
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>(INITIAL_CHAT_MESSAGES);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatLoading, setChatLoading] = useState(false);
 
-  const refreshUserFromApi = async (tokenOverride?: string) => {
-    const token = tokenOverride ?? authTokens?.accessToken;
+  const refreshUserFromApi = React.useCallback(async (token?: string) => {
+    const epoch = sessionEpoch.current;
+    const requestedAvatarRevision = avatarRevision.current;
     if (!token) {
       setProfileLoaded(true);
       return;
     }
     try {
+      setProfileLoaded(false);
+      setProfileError('');
       const [prof, bodyRes, actRes, hydRes, recRes] = await Promise.allSettled([
         profileApi.getProfile(token),
         wellnessApi.getBodyHistory(token, 1),
@@ -228,6 +232,9 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
         wellnessApi.getRecoveryHistory(token, 1),
       ]);
 
+      if (epoch !== sessionEpoch.current) return;
+      const failed = prof.status === 'rejected' ? prof : bodyRes.status === 'rejected' ? bodyRes : null;
+      if (failed) setProfileError(failed.reason instanceof Error ? failed.reason.message : 'Could not load your profile.');
       let nextDetails: ProfileDetails = { ...DEFAULT_PROFILE_DETAILS };
       let nextDisplayName = '';
 
@@ -244,13 +251,13 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
           weightKg: '',
         };
         setAuthUser((prev) =>
-          prev
+          prev && prev.id === u.id && epoch === sessionEpoch.current
             ? {
                 ...prev,
                 displayName: u.displayName ?? prev.displayName,
-                avatarUrl: u.avatarUrl ?? prev.avatarUrl,
+                avatarUrl: requestedAvatarRevision === avatarRevision.current ? u.avatarUrl : prev.avatarUrl,
               }
-            : u,
+            : prev,
         );
       }
 
@@ -265,18 +272,18 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
       }
 
       setProfileDetails((prev) => {
+        if (epoch !== sessionEpoch.current) return prev;
         const merged: ProfileDetails = {
           displayName: nextDetails.displayName || prev.displayName,
           age: nextDetails.age || prev.age,
           heightCm: nextDetails.heightCm || prev.heightCm,
           weightKg: nextDetails.weightKg || prev.weightKg,
         };
-        offlineStorage.setItem('profileDetails', merged);
         return merged;
       });
 
-      if (actRes.status === 'fulfilled' && actRes.value?.steps != null) {
-        setSteps(Number(actRes.value.steps));
+      if (actRes.status === 'fulfilled') {
+        setSteps(actRes.value.activity?.steps ?? 0);
       }
       if (hydRes.status === 'fulfilled' && hydRes.value) {
         const ml = Number(hydRes.value.totalMl ?? hydRes.value.amountMl ?? 0);
@@ -297,41 +304,37 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
           setSoreness(s >= 7 ? 'High' : s >= 4 ? 'Moderate' : 'Low');
         }
       }
+    } catch (e) {
+      if (epoch === sessionEpoch.current) setProfileError(e instanceof Error ? e.message : 'Could not load your profile.');
     } finally {
-      setProfileLoaded(true);
+      if (epoch === sessionEpoch.current) setProfileLoaded(true);
     }
-  };
+  }, []);
 
   // Restore saved session & offline logs in a single parallel batch on startup.
   useEffect(() => {
     let active = true;
+    const initialEpoch = sessionEpoch.current;
+    void offlineStorage.removeItem('profileDetails');
+    // Discard pre-account photos without reading or assigning them to a user.
+    void offlineStorage.removeItem('profilePhoto');
     Promise.all([
       secureAuthStorage.loadSession(),
-      offlineStorage.getItem<number>('waterL', 0),
-      offlineStorage.getItem<number>('steps', 0),
-      offlineStorage.getItem<number>('sleepHours', 0),
-      offlineStorage.getItem<LoggedMealItem[]>('loggedMeals', INITIAL_LOGGED_MEALS),
       offlineStorage.getItem<SarvamLanguageCode>('appLanguage', 'en-IN'),
-      offlineStorage.getItem<string | null>('profilePhoto', null),
-      offlineStorage.getItem<ProfileDetails>('profileDetails', DEFAULT_PROFILE_DETAILS),
     ]).then(
       ([
         rawSession,
-        savedWater,
-        savedSteps,
-        savedSleep,
-        savedMeals,
         savedLang,
-        savedPhoto,
-        savedDetails,
       ]) => {
-        if (!active) return;
+        if (!active || initialEpoch !== sessionEpoch.current) return;
         let restoredToken: string | undefined;
         if (rawSession) {
           try {
             const parsed = JSON.parse(rawSession) as { user: AuthUser; tokens: AuthTokens };
-            if (parsed?.user?.email && parsed?.tokens?.accessToken) {
-              setAuthUser(parsed.user);
+            if (parsed?.user?.id && parsed.user.email && parsed?.tokens?.accessToken) {
+              sessionEpoch.current++;
+              avatarSession.current = parsed.tokens.accessToken;
+              setAuthUser({ ...parsed.user, avatarUrl: null });
               setAuthTokens(parsed.tokens);
               setEmail(parsed.user.email);
               restoredToken = parsed.tokens.accessToken;
@@ -340,15 +343,8 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
             // Ignore corrupt session
           }
         }
-        setWaterL(savedWater);
-        setSteps(savedSteps);
-        setSleepHours(savedSleep);
-        setLoggedMeals(savedMeals);
         setAppLanguageState(savedLang);
-        setProfilePhotoUri(savedPhoto);
-        if (savedDetails && typeof savedDetails.displayName === 'string') {
-          setProfileDetails(savedDetails);
-        }
+        setSessionRestored(true);
         if (restoredToken) {
           void refreshUserFromApi(restoredToken);
         } else {
@@ -359,51 +355,15 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [refreshUserFromApi]);
 
   const setAppLanguage = (lang: SarvamLanguageCode) => {
     setAppLanguageState(lang);
     offlineStorage.setItem('appLanguage', lang);
   };
 
-  useEffect(() => {
-    const t = setTimeout(() => offlineStorage.setItem('waterL', waterL), 250);
-    return () => clearTimeout(t);
-  }, [waterL]);
-
-  useEffect(() => {
-    const t = setTimeout(() => offlineStorage.setItem('steps', steps), 250);
-    return () => clearTimeout(t);
-  }, [steps]);
-
-  useEffect(() => {
-    const t = setTimeout(() => offlineStorage.setItem('sleepHours', sleepHours), 250);
-    return () => clearTimeout(t);
-  }, [sleepHours]);
-
-  useEffect(() => {
-    const t = setTimeout(() => offlineStorage.setItem('loggedMeals', loggedMeals), 250);
-    return () => clearTimeout(t);
-  }, [loggedMeals]);
-
-  const setGoal = (g: GoalKey) => {
-    setGoalState(g);
-    const preset = GOAL_PRESETS[g];
-    setTargets({
-      kcal: preset.kcal,
-      p: preset.p,
-      c: preset.c,
-      f: preset.f,
-      workoutDays: preset.workoutDays,
-      stepGoal: preset.stepGoal,
-      waterGoalL: preset.waterGoalL,
-    });
-    apiHooks.saveGoal(g);
-  };
-
-  const updateTarget = <K extends keyof TargetsConfig>(key: K, value: TargetsConfig[K]) => {
-    setTargets((prev) => ({ ...prev, [key]: value }));
-  };
+  const setGoal = onboarding.setGoal;
+  const updateTarget = (key: keyof Targets, value: number) => onboarding.edit({ targets: { ...onboarding.get().draft.targets, [key]: value } });
 
   const effectiveSteps = healthSummary?.steps ?? steps;
 
@@ -429,20 +389,12 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
     );
   }, [exercises]);
 
-  const totalWeeklyVolumeKg = useMemo(() => {
-    const historySum = WEEKLY_VOLUME_HISTORY.reduce((sum, d) => sum + d.kg, 0);
-    return historySum + todayVolumeKg;
-  }, [todayVolumeKg]);
-
-  const sessionsCount = workoutDone ? 5 : 4;
+  const totalWeeklyVolumeKg = todayVolumeKg;
+  const sessionsCount = workoutDone ? 1 : 0;
 
   const muscleSplit = useMemo(() => {
     const counts: Record<MuscleGroup, number> = {
-      Chest: 1200,
-      Back: 2200,
-      Legs: 2100,
-      Arms: 1500,
-      Shoulders: 900,
+      Chest: 0, Back: 0, Legs: 0, Arms: 0, Shoulders: 0,
     };
     for (const ex of exercises) {
       const vol = ex.sets.reduce((s, set) => s + (set.done ? set.weightKg * set.reps : 0), 0);
@@ -456,6 +408,7 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
   }, [exercises]);
 
   const readinessScore = useMemo(() => {
+    if (!sleepHours) return 0;
     const sleepScore = Math.min(100, (sleepHours / 8) * 100);
     const hydrationBonus = Math.min(10, (waterL / Math.max(1, targets.waterGoalL)) * 10);
     const sorenessPenalty = soreness === 'High' ? 18 : soreness === 'Moderate' ? 8 : 0;
@@ -492,6 +445,7 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
   );
 
   const sendCoachMessage = async (prompt: string) => {
+    const epoch = sessionEpoch.current;
     const text = prompt.trim();
     if (!text) return;
 
@@ -500,26 +454,43 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
     setChatLoading(true);
     try {
       const res = await sarvamAi.chatWithCoach(text, coachSnapshot, appLanguage);
+      if (epoch !== sessionEpoch.current) return;
       setChatMessages((prev) => [
         ...prev,
         { id: `t-${Date.now()}`, role: 'tool', text: res.toolLabel },
         { id: `a-${Date.now() + 1}`, role: 'assistant', text: res.reply },
       ]);
     } finally {
-      setChatLoading(false);
+      if (epoch === sessionEpoch.current) setChatLoading(false);
     }
   };
 
+  const resetActivity = () => {
+    setExercises([]); setWorkoutDone(false); setNextBenchWeightKg(0); setOverloadAccepted(false);
+    setSteps(0); setWaterL(0); setSleepHours(0); setSoreness(undefined); setHealthSummary(null);
+    setFoodDb(INITIAL_FOOD_DB); setChatMessages([]); setChatLoading(false);
+  };
+
   const setAuthSession = (user: AuthUser, tokens: AuthTokens) => {
+    avatarSession.current = tokens.accessToken;
+    sessionEpoch.current++;
+    setSessionRestored(true);
+    setProfileDetails(DEFAULT_PROFILE_DETAILS);
+    setDateOfBirth(null);
+    if (user.id !== authUser?.id) resetActivity();
     setAuthUser(user);
     setAuthTokens(tokens);
     setEmail(user.email);
     setProfileLoaded(false);
-    secureAuthStorage.saveSession(JSON.stringify({ user, tokens }));
+    secureAuthStorage.saveSession(JSON.stringify({ user: { ...user, avatarUrl: null }, tokens }));
     void refreshUserFromApi(tokens.accessToken);
   };
 
   const clearAuthSession = () => {
+    avatarSession.current = null;
+    sessionEpoch.current++;
+    setSessionRestored(true);
+    resetActivity();
     setAuthUser(null);
     setAuthTokens(null);
     setProfileDetails(DEFAULT_PROFILE_DETAILS);
@@ -532,7 +503,7 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
     const refreshToken = authTokens?.refreshToken;
     clearAuthSession();
     await offlineStorage.clearAll();
-    if (refreshToken && refreshToken !== 'local-test-refresh') {
+    if (refreshToken) {
       try {
         await authApi.logout(refreshToken);
       } catch {
@@ -559,21 +530,26 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
     setAuthSession,
     clearAuthSession,
     logout,
-    profilePhotoUri,
+    profilePhotoUri: authUser?.avatarUrl ?? null,
     saveProfilePhoto: async (uri) => {
-      if (uri === null) {
-        await offlineStorage.removeItemStrict('profilePhoto');
-        setProfilePhotoUri(null);
-        return;
-      }
-      await offlineStorage.setItemStrict('profilePhoto', uri);
-      setProfilePhotoUri(uri);
+      if (!authUser || !authTokens) throw new Error('Sign in to change your profile photo.');
+      const token = authTokens.accessToken;
+      if (avatarSession.current !== token) throw new Error('Account changed.');
+      const { user } = await profileApi.updateProfile(token, { avatarUrl: uri });
+      if (avatarSession.current !== token) throw new Error('Account changed.');
+      avatarRevision.current++;
+      setAuthUser((prev) => prev?.id === authUser.id && avatarSession.current === token
+        ? { ...prev, avatarUrl: user.avatarUrl }
+        : prev);
     },
     profileDetails,
     profileLoaded,
+    profileError,
+    sessionRestored,
     needsProfileSetup,
-    refreshUserFromApi,
+    refreshUserFromApi: (override) => refreshUserFromApi(override ?? authTokens?.accessToken),
     saveProfileDetails: async (details) => {
+      const epoch = sessionEpoch.current;
       const cleanName = details.displayName.trim();
       const nextHeight = details.heightCm.trim() ? Number(details.heightCm) : undefined;
       const nextWeight = details.weightKg.trim() ? Number(details.weightKg) : undefined;
@@ -583,19 +559,20 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
           : dateOfBirth;
 
       const token = authTokens?.accessToken;
-      if (token) {
-        await profileApi.updateProfile(token, {
-          ...(cleanName ? { displayName: cleanName } : {}),
-          ...(nextDob ? { dateOfBirth: nextDob } : {}),
-          ...(nextHeight !== undefined && Number.isFinite(nextHeight) && nextHeight > 0
-            ? { heightCm: nextHeight }
-            : {}),
-        });
-        if (nextWeight !== undefined && Number.isFinite(nextWeight) && nextWeight > 0) {
-          await wellnessApi.logBodyMetric(token, { weightKg: nextWeight });
-        }
+      if (!token) throw new Error('Sign in to save your profile.');
+      await profileApi.updateProfile(token, {
+        ...(cleanName ? { displayName: cleanName } : {}),
+        ...(nextDob ? { dateOfBirth: nextDob } : {}),
+        ...(nextHeight !== undefined && Number.isFinite(nextHeight) && nextHeight > 0
+          ? { heightCm: nextHeight }
+          : {}),
+      });
+      if (epoch !== sessionEpoch.current) throw new Error('Account changed.');
+      if (nextWeight !== undefined && Number.isFinite(nextWeight) && nextWeight > 0) {
+        await wellnessApi.logBodyMetric(token, { weightKg: nextWeight });
       }
 
+      if (epoch !== sessionEpoch.current) throw new Error('Account changed.');
       if (nextDob) setDateOfBirth(nextDob);
       const saved: ProfileDetails = {
         displayName: cleanName,
@@ -603,18 +580,8 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
         heightCm: details.heightCm.trim(),
         weightKg: details.weightKg.trim(),
       };
-      await offlineStorage.setItemStrict('profileDetails', saved);
       setProfileDetails(saved);
-      setAuthUser((prev) => {
-        if (!prev) return prev;
-        const nextUser = { ...prev, displayName: cleanName || prev.displayName };
-        if (authTokens) {
-          secureAuthStorage.saveSession(
-            JSON.stringify({ user: nextUser, tokens: authTokens }),
-          );
-        }
-        return nextUser;
-      });
+      setAuthUser((prev) => prev && epoch === sessionEpoch.current ? { ...prev, displayName: cleanName || prev.displayName } : prev);
     },
     healthConnect,
     setHealthConnect: (v) => {
@@ -629,6 +596,7 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
       apiHooks.syncPermissions(healthConnect, v);
     },
     goal,
+    onboarding,
     setGoal,
     targets,
     updateTarget,
@@ -709,7 +677,7 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
     },
     nextBenchWeightKg,
     setNextBenchWeightKg: (w) => {
-      setNextBenchWeightKg(Math.max(20, Math.round(w * 2) / 2));
+      setNextBenchWeightKg(Math.max(0, Math.round(w * 2) / 2));
       setOverloadAccepted(false);
     },
     overloadAccepted,
@@ -741,30 +709,7 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
       const created: FoodDbItem = { ...item, id: `custom-${Date.now()}` };
       setFoodDb((prev) => [created, ...prev]);
     },
-    loggedMeals,
-    addMealItem: (item) => {
-      setLoggedMeals((prev) => [...prev, { ...item, id: `meal-${Date.now()}-${Math.random()}` }]);
-      apiHooks.addFoodItem(item.name);
-    },
-    addVoiceMeals: (items) => {
-      setLoggedMeals((prev) => [
-        ...prev,
-        ...items.map((it, idx) => ({ ...it, id: `voice-${Date.now()}-${idx}` })),
-      ]);
-      apiHooks.confirmVoiceMeal();
-    },
-    removeMealItem: (id) => {
-      setLoggedMeals((prev) => prev.filter((m) => m.id !== id));
-    },
-    restoreMealItem: (item, index) => {
-      setLoggedMeals((prev) => {
-        if (prev.some((m) => m.id === item.id)) return prev;
-        if (typeof index === 'number' && index >= 0 && index <= prev.length) {
-          return [...prev.slice(0, index), item, ...prev.slice(index)];
-        }
-        return [...prev, item];
-      });
-    },
+    ...meals,
     nutritionTotals,
     sleepHours,
     setSleepHours: (h) => {

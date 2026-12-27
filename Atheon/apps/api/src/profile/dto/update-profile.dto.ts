@@ -7,12 +7,13 @@ import {
   IsNumber,
   IsOptional,
   IsString,
-  IsUrl,
+  Validate,
   Max,
   MaxLength,
   Matches,
   Min,
 } from 'class-validator';
+import { AccountAvatarValidator } from './avatar.validator.js';
 
 const ACTIVITY_LEVELS = [
   'SEDENTARY',
@@ -37,14 +38,13 @@ export class UpdateProfileDto {
 
   @ApiPropertyOptional({
     example: 'https://example.com/avatar.jpg',
-    maxLength: 2048,
-    description: 'HTTPS URL of the user avatar',
+    type: String,
+    nullable: true,
+    description: 'HTTPS avatar URL or inline JPEG (at most 256×256, 64 KiB). Send null to remove.',
   })
   @IsOptional()
-  @IsString()
-  @IsUrl({ protocols: ['https'], require_protocol: true })
-  @MaxLength(2048)
-  avatarUrl?: string;
+  @Validate(AccountAvatarValidator)
+  avatarUrl?: string | null;
 
   @ApiPropertyOptional({
     type: String,

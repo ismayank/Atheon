@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -26,6 +27,7 @@ import {
   DarkTheme,
   DefaultTheme,
   Stack,
+  Redirect,
   ThemeProvider as NavThemeProvider,
   usePathname,
   useRouter,
@@ -83,6 +85,9 @@ import { AppIcon, AppIconName } from '@/components/app-icon';
 import { AmbientBlobs, GlassSurface } from '@/components/glass-surface';
 import { triggerHaptic } from '@/components/motion-ui';
 import { PixelIcon } from '@/components/pixel-icon';
+import { LoadingScreen } from '@/components/loading-screen';
+import { gatedScreen, setupRoute } from '@/services/onboarding';
+import OnboardingCheck from '@/components/onboarding-check';
 import { Toast } from '@/components/pixel-ui';
 import { PixelFonts, Radii, Space } from '@/constants/journey-theme';
 import { JourneyProvider, useJourney } from '@/context/journey-context';
@@ -155,9 +160,45 @@ const SEARCH_ITEMS = [
   { title: 'Help & Privacy', keywords: 'guide support export delete', route: '/help' },
 ];
 
+function AccountScreenGate({ name, children }: { name: string; children: React.ReactNode }) {
+  const { authUser, sessionRestored, onboarding, profileLoaded, profileError, needsProfileSetup } = useJourney();
+  const required = setupRoute(onboarding.phase, profileLoaded, profileError, needsProfileSetup, onboarding.draft.step);
+  const destination = gatedScreen(name, sessionRestored, Boolean(authUser), required);
+  if (destination === 'wait') return sessionRestored ? <OnboardingCheck /> : <LoadingScreen label="Restoring your session..." />;
+  return destination === 'show' ? <>{children}</> : <Redirect href={destination as never} />;
+}
+
+function screenLayout({ route, children }: { route: { name: string }; children: React.ReactNode }) {
+  return <AccountScreenGate name={route.name}>{children}</AccountScreenGate>;
+}
+
+function SessionNavigation() {
+  const { sessionRestored } = useJourney();
+  if (!sessionRestored) return <LoadingScreen label="Restoring your session..." />;
+  return <RewardsProvider><PersistentAppChrome /></RewardsProvider>;
+}
+
 function PersistentAppChrome() {
   const router = useRouter();
   const pathname = usePathname() || '/';
+  const isCoachChat = pathname === '/coach';
+  const [webKeyboardInset, setWebKeyboardInset] = useState(0);
+  useEffect(() => {
+    if (!isCoachChat || Platform.OS !== 'web') return;
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    // Mobile browsers can resize only the visual viewport, leaving the app behind the keyboard.
+    const update = () => setWebKeyboardInset(viewport.scale === 1
+      ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)
+      : 0);
+    update();
+    viewport.addEventListener('resize', update);
+    viewport.addEventListener('scroll', update);
+    return () => {
+      viewport.removeEventListener('resize', update);
+      viewport.removeEventListener('scroll', update);
+    };
+  }, [isCoachChat]);
   const { palette, mode, toggleMode, hapticsEnabled, reduceMotion } = useTheme();
   const {
     authUser,
@@ -165,6 +206,8 @@ function PersistentAppChrome() {
     addWaterMl,
     profilePhotoUri,
     profileLoaded,
+    profileError,
+    onboarding,
     needsProfileSetup,
     appLanguage,
     setAppLanguage,
@@ -202,18 +245,15 @@ function PersistentAppChrome() {
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [langOpen, setLangOpen] = useState(false);
 
-  const isAuthScreen =
+  const requiredRoute = authUser ? setupRoute(onboarding.phase, profileLoaded, profileError, needsProfileSetup, onboarding.draft.step) : null;
+  const inApp = Boolean(authUser && !requiredRoute);
+  const isAuthScreen = !inApp ||
     pathname === '/' ||
     pathname === '/index' ||
     pathname === '/verify-code' ||
     pathname === '/setup-profile';
   const hideFab = isAuthScreen || pathname === '/voicecoach' || pathname === '/coach';
 
-  useEffect(() => {
-    if (!isAuthScreen && authUser && profileLoaded && needsProfileSetup) {
-      router.replace('/setup-profile' as never);
-    }
-  }, [isAuthScreen, authUser, profileLoaded, needsProfileSetup, router]);
   const activeTab = activeTabForPath(pathname);
   const tiles = SUB_TILES[activeTab];
   const scrollTiles = tiles.length > 4;
@@ -258,7 +298,9 @@ function PersistentAppChrome() {
 
   return (
     <NavThemeProvider value={navTheme}>
-    <View style={[styles.rootBg, { backgroundColor: palette.canvas }]}>
+    <KeyboardAvoidingView
+      behavior={isCoachChat && Platform.OS !== 'web' ? 'padding' : undefined}
+      style={[styles.rootBg, { backgroundColor: palette.canvas, marginBottom: isCoachChat ? webKeyboardInset : 0 }]}>
       <AmbientBlobs />
       <SafeAreaView
         style={[styles.safe, { backgroundColor: 'transparent' }]}
@@ -413,16 +455,18 @@ function PersistentAppChrome() {
       {/* Main Screen Area — instant switch, transparent over ambient blobs */}
       <View style={[styles.stackWrap, { backgroundColor: 'transparent' }]}>
         <Stack
+          screenLayout={screenLayout}
           screenOptions={{
             headerShown: false,
             animation: 'none',
             contentStyle: { backgroundColor: 'transparent' },
           }}>
           <Stack.Screen name="index" />
+          <Stack.Screen name="verify-code" />
+          <Stack.Screen name="setup-profile" />
           <Stack.Screen name="home" />
           <Stack.Screen name="permissions" />
-          <Stack.Screen name="goal" />
-          <Stack.Screen name="targets" />
+          <Stack.Screen name="explore" />
           <Stack.Screen name="push" />
           <Stack.Screen name="overload" />
           <Stack.Screen name="steps" />
@@ -436,6 +480,9 @@ function PersistentAppChrome() {
           <Stack.Screen name="voicecoach" />
           <Stack.Screen name="help" />
           <Stack.Screen name="profile" />
+          <Stack.Screen name="goal" />
+          <Stack.Screen name="preferences" />
+          <Stack.Screen name="targets" />
         </Stack>
       </View>
 
@@ -731,7 +778,7 @@ function PersistentAppChrome() {
 
       <Toast message={toastMsg} onHide={clearToast} />
       </SafeAreaView>
-    </View>
+    </KeyboardAvoidingView>
     </NavThemeProvider>
   );
 }
@@ -1222,11 +1269,9 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <PixelThemeProvider>
-        <RewardsProvider>
-          <JourneyProvider>
-            <PersistentAppChrome />
-          </JourneyProvider>
-        </RewardsProvider>
+        <JourneyProvider>
+          <SessionNavigation />
+        </JourneyProvider>
       </PixelThemeProvider>
     </GestureHandlerRootView>
   );
