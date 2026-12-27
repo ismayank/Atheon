@@ -245,7 +245,9 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'POST' && url === '/api/v1/ai/todays-call') {
       const {
-        sleepHours = 7,
+        feeling = '',
+        sleepHours = null,
+        recentTraining = null,
         steps = 0,
         stepGoal = 10000,
         waterL = 0,
@@ -253,86 +255,205 @@ const server = http.createServer(async (req, res) => {
         proteinConsumed = 0,
         proteinTarget = 150,
         soreness = 'Low',
+        isSampleData = false,
         language = 'en-IN',
       } = await readJson(req);
+
+      const VALID_FEELINGS = ['Fresh', 'Okay', 'Sore', 'Pain'];
+      const cleanFeeling = VALID_FEELINGS.includes(feeling) ? feeling : '';
+      if (!cleanFeeling) {
+        return sendJson(res, 400, {
+          error: 'Please pick how you feel first (Fresh, Okay, Sore, or Pain).',
+        });
+      }
+
       const langCode = SUPPORTED_LANGUAGES.includes(language) ? language : 'en-IN';
       const langName = LANGUAGE_NAMES[langCode] ?? 'English';
 
+      const parsedSleep =
+        sleepHours === null || sleepHours === undefined || sleepHours === ''
+          ? null
+          : Number(sleepHours);
+      const parsedTraining =
+        recentTraining && typeof recentTraining === 'object'
+          ? {
+              sessions_last_7d: Math.max(0, Math.round(Number(recentTraining.sessionsCount) || 0)),
+              today_volume_kg: Math.max(0, Math.round(Number(recentTraining.todayVolumeKg) || 0)),
+            }
+          : null;
+
       const state = {
-        sleep_hours: Number(sleepHours) || 0,
+        feeling: cleanFeeling,
+        sleep_hours: parsedSleep !== null && Number.isFinite(parsedSleep) ? parsedSleep : null,
+        recent_training: parsedTraining,
         steps_today: Math.max(0, Math.round(Number(steps) || 0)),
         step_goal: Math.max(1, Math.round(Number(stepGoal) || 10000)),
-        water_liters: Number(waterL) || 0,
+        water_liters: Number(Number(waterL || 0).toFixed(2)),
         water_goal_liters: Math.max(0.5, Number(waterGoalL) || 3),
         protein_grams: Math.max(0, Math.round(Number(proteinConsumed) || 0)),
         protein_goal_grams: Math.max(1, Math.round(Number(proteinTarget) || 150)),
-        soreness_level: String(soreness || 'Low'),
+        soreness_level: cleanFeeling === 'Pain' ? 'Pain' : cleanFeeling === 'Sore' ? 'High' : String(soreness || 'Low'),
       };
 
-      const prismRes = await client.decisions.create({
-        model: 'sarvam-prism',
-        state,
-        questions: {
-          call: {
-            type: 'choice',
-            instructions:
-              'Based on the athlete recovery and daily habit metrics, what should their training call be today?',
-            criteria: {
-              Push: 'Strong sleep (7h+), low soreness, solid hydration and protein intake. Ready to push intensity or progressive overload.',
-              Maintain:
-                'Moderate recovery, slightly short sleep/water/protein, or moderate soreness. Keep planned volume steady without chasing PRs.',
-              Rest: 'Poor sleep (<6h), high soreness, or very low hydration and nutrition fuel. Prioritize recovery, walking, and sleep.',
+      const isPain = cleanFeeling === 'Pain';
+      let decision = 'Rest';
+      let confidence = 1;
+      let probabilities = { 'Go hard': 0, 'Keep it light': 0, Rest: 1 };
+      let energyLevel = 1;
+
+      if (!isPain) {
+        const prismRes = await client.decisions.create({
+          model: 'sarvam-prism',
+          state,
+          questions: {
+            call: {
+              type: 'choice',
+              instructions:
+                'Based on the athlete feeling, last night sleep, recent training, steps, water, and protein, what should their training call be today?',
+              criteria: {
+                'Go hard':
+                  'Feels Fresh or Okay, strong sleep (7h+), solid hydration and protein intake. Ready to push intensity.',
+                'Keep it light':
+                  'Feels Okay or Sore, moderate recovery, or slightly low sleep/water/protein. Keep volume light and steady.',
+                Rest:
+                  'Feels Sore with poor sleep (<6h), very low fuel/water, or high fatigue. Prioritize recovery and sleep.',
+              },
+            },
+            readiness: {
+              type: 'score',
+              instructions: 'Rate overall readiness for training today.',
+              criteria: ['Depleted', 'Low', 'Moderate', 'Ready', 'Peak'],
             },
           },
-          readiness: {
-            type: 'score',
-            instructions: 'Rate overall readiness for training today.',
-            criteria: ['Depleted', 'Low', 'Moderate', 'Ready', 'Peak'],
-          },
-        },
-      });
+        });
 
-      const callAnswer = prismRes.answers?.call;
-      const decision = callAnswer?.top_option ?? 'Maintain';
-      const confidence = Number(callAnswer?.confidence ?? 0);
-      const probabilities = callAnswer?.probabilities ?? {};
-      const readinessAnswer = prismRes.answers?.readiness;
-      const energyLevel = Number(readinessAnswer?.top_option ?? 2) + 1;
+        const callAnswer = prismRes.answers?.call;
+        const rawDecision = String(callAnswer?.top_option ?? 'Keep it light');
+        decision = ['Go hard', 'Keep it light', 'Rest'].includes(rawDecision)
+          ? rawDecision
+          : 'Keep it light';
+        confidence = Number(callAnswer?.confidence ?? 0);
+        probabilities = callAnswer?.probabilities ?? {
+          'Go hard': decision === 'Go hard' ? confidence : 0,
+          'Keep it light': decision === 'Keep it light' ? confidence : 0,
+          Rest: decision === 'Rest' ? confidence : 0,
+        };
+        const readinessAnswer = prismRes.answers?.readiness;
+        energyLevel = Number(readinessAnswer?.top_option ?? 2) + 1;
+      }
 
-      const explainRes = await client.chat.completions({
-        model: 'sarvam-105b-conversations',
-        messages: [
-          {
-            role: 'system',
-            content: `You are ATEHON Coach. Write a crisp 1–2 sentence explanation in ${langName} (${langCode}) for why today's training call is "${decision}". Reference the athlete's actual numbers below. No medical diagnoses.`,
-          },
-          {
-            role: 'user',
-            content: JSON.stringify({
-              decision,
-              confidencePct: Math.round(confidence * 100),
-              energyLevel: `${energyLevel}/5`,
-              metrics: state,
-            }),
-          },
-        ],
-        max_tokens: 140,
-        temperature: 0.4,
-      });
+      const fallbackActions = isPain
+        ? {
+            reason:
+              'You reported pain, so today is a Rest day to protect your body. If pain is sharp or lingers, see a doctor or physio.',
+            train: 'Skip heavy training today. Rest and gentle breathing only.',
+            eat: `Aim for steady meals toward your ${state.protein_goal_grams} g protein goal (${state.protein_grams} g logged).`,
+            drink: `Keep sipping water toward ${state.water_goal_liters} L (${state.water_liters} L logged).`,
+          }
+        : decision === 'Go hard'
+          ? {
+              reason: `You feel ${cleanFeeling} with ${state.sleep_hours ?? 'unknown'}h sleep and ${state.protein_grams} g protein logged.`,
+              train: 'Go ahead with your planned session and push top sets cleanly.',
+              eat: `Cover the remaining ${Math.max(0, state.protein_goal_grams - state.protein_grams)} g protein today.`,
+              drink: `Finish the remaining ${Math.max(0, state.water_goal_liters - state.water_liters).toFixed(1)} L of water.`,
+            }
+          : decision === 'Rest'
+            ? {
+                reason: `Based on feeling ${cleanFeeling} and your logged recovery metrics, a Rest day fits best.`,
+                train: 'Take a rest day or light easy walk only.',
+                eat: `Hit simple protein-rich meals (${state.protein_grams}/${state.protein_goal_grams} g logged).`,
+                drink: `Keep up hydration (${state.water_liters}/${state.water_goal_liters} L logged).`,
+              }
+            : {
+                reason: `You feel ${cleanFeeling}; keep intensity steady today without chasing max lifts.`,
+                train: 'Keep it light — controlled technique sets or mobility.',
+                eat: `Add protein toward ${state.protein_goal_grams} g (${state.protein_grams} g logged).`,
+                drink: `Sip water toward ${state.water_goal_liters} L (${state.water_liters} L logged).`,
+              };
 
-      const explanation =
-        explainRes.choices?.[0]?.message?.content?.trim() ||
-        `Today's call is ${decision} based on your sleep, hydration, steps, and protein.`;
+      let reason = fallbackActions.reason;
+      let actions = {
+        train: fallbackActions.train,
+        eat: fallbackActions.eat,
+        drink: fallbackActions.drink,
+      };
+
+      try {
+        const explainRes = await client.chat.completions({
+          model: 'sarvam-105b-conversations',
+          messages: [
+            {
+              role: 'system',
+              content:
+                `You are ATEHON Coach. Reply in ${langName} (${langCode}) as strict JSON only with keys: "reason", "train", "eat", "drink". ` +
+                `Rules: "reason" must be ONE short sentence referencing only the provided numbers (never invent missing data; if a value is null, say it is missing). ` +
+                `"train", "eat", and "drink" must each be one short actionable line. ` +
+                (isPain
+                  ? 'The user reported PAIN. Decision MUST be Rest. Include clear safety advice to stop heavy loading and see a doctor or physio if pain is sharp or lingers. No medical diagnosis.'
+                  : `Today's decision is "${decision}". Do not change it. No medical diagnosis.`),
+            },
+            {
+              role: 'user',
+              content: JSON.stringify({
+                decision,
+                painOverride: isPain,
+                metrics: state,
+              }),
+            },
+          ],
+          max_tokens: 260,
+          temperature: 0.25,
+        });
+
+        const raw = explainRes.choices?.[0]?.message?.content?.trim() || '';
+        const jsonMatch = raw.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+          const parsed = JSON.parse(jsonMatch[0]);
+          if (typeof parsed.reason === 'string' && parsed.reason.trim()) {
+            reason = parsed.reason.trim();
+          }
+          if (typeof parsed.train === 'string' && parsed.train.trim()) {
+            actions.train = parsed.train.trim();
+          }
+          if (typeof parsed.eat === 'string' && parsed.eat.trim()) {
+            actions.eat = parsed.eat.trim();
+          }
+          if (typeof parsed.drink === 'string' && parsed.drink.trim()) {
+            actions.drink = parsed.drink.trim();
+          }
+        }
+      } catch (err) {
+        console.warn('[TODAYS-CALL] 105B JSON fallback:', err.message);
+      }
+
+      // Final hard safety invariant in code: Pain ALWAYS returns Rest with safety advice.
+      if (isPain) {
+        decision = 'Rest';
+        confidence = 1;
+        probabilities = { 'Go hard': 0, 'Keep it light': 0, Rest: 1 };
+        const hasDoctorAdvice = /doctor|physio|डॉक्टर|மருத்து|వైద్య|ವೈದ್ಯ|ডাক্তার|डॉक्ट|ડોક્ટર|ഡോക്ട|ਡਾਕਟਰ|ଡାକ୍ତର/i.test(reason);
+        if (!hasDoctorAdvice) {
+          reason = `${reason} Stop heavy loading and see a doctor or physio if pain is sharp or lingers.`;
+        }
+      }
+
+      const explanation = `${reason} Train: ${actions.train} Eat: ${actions.eat} Drink: ${actions.drink}`;
 
       return sendJson(res, 200, {
         decision,
         confidence,
         probabilities,
         energyLevel,
+        reason,
+        actions,
         explanation,
-        model: 'sarvam-prism',
+        inputs: state,
+        painOverride: isPain,
+        isSampleData: Boolean(isSampleData),
+        model: isPain ? 'safety-rule' : 'sarvam-prism',
         explainerModel: 'sarvam-105b-conversations',
         language: langCode,
+        generatedAt: new Date().toISOString(),
         provider: 'sarvam-backend',
       });
     }

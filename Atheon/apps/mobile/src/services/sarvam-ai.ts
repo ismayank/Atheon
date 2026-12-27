@@ -17,15 +17,37 @@ export const SARVAM_LANGUAGES = [
 
 export type SarvamLanguageCode = (typeof SARVAM_LANGUAGES)[number]['code'];
 
+export type FeelingOption = 'Fresh' | 'Okay' | 'Sore' | 'Pain';
+
 export type TodaysCallResult = {
-  decision: 'Push' | 'Maintain' | 'Rest' | string;
+  decision: 'Go hard' | 'Keep it light' | 'Rest' | string;
   confidence: number;
   probabilities: Record<string, number>;
   energyLevel: number;
+  reason: string;
+  actions: {
+    train: string;
+    eat: string;
+    drink: string;
+  };
   explanation: string;
+  inputs?: {
+    feeling: FeelingOption;
+    sleep_hours: number | null;
+    recent_training: { sessions_last_7d: number; today_volume_kg: number } | null;
+    steps_today: number;
+    step_goal: number;
+    water_liters: number;
+    water_goal_liters: number;
+    protein_grams: number;
+    protein_goal_grams: number;
+  };
+  painOverride?: boolean;
+  isSampleData?: boolean;
   model: string;
   explainerModel: string;
   language: SarvamLanguageCode;
+  generatedAt?: string;
 };
 
 let activeWebAudio: HTMLAudioElement | null = null;
@@ -398,7 +420,9 @@ export const sarvamAi = {
   },
 
   async getTodaysCall(input: {
-    sleepHours: number;
+    feeling: FeelingOption;
+    sleepHours: number | null;
+    recentTraining: { sessionsCount: number; todayVolumeKg: number } | null;
     steps: number;
     stepGoal: number;
     waterL: number;
@@ -406,6 +430,7 @@ export const sarvamAi = {
     proteinConsumed: number;
     proteinTarget: number;
     soreness: 'Low' | 'Moderate' | 'High';
+    isSampleData?: boolean;
     language: SarvamLanguageCode;
   }): Promise<{ result?: TodaysCallResult; error?: string }> {
     try {
@@ -419,6 +444,13 @@ export const sarvamAi = {
         return { error: `Prism failed (${res.status}): ${errBody}` };
       }
       const data = (await res.json()) as TodaysCallResult;
+      // Client-side defense in depth: Pain ALWAYS returns Rest.
+      if (input.feeling === 'Pain') {
+        data.decision = 'Rest';
+        data.confidence = 1;
+        data.probabilities = { 'Go hard': 0, 'Keep it light': 0, Rest: 1 };
+        data.painOverride = true;
+      }
       return { result: data };
     } catch {
       return { error: `Cannot reach Sarvam AI server at ${API_BASE_URL}.` };

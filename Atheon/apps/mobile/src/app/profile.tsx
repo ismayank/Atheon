@@ -24,6 +24,8 @@ import { ProfileDetails, useJourney } from '@/context/journey-context';
 import { useRewards } from '@/context/rewards-context';
 import { useTheme } from '@/context/theme-context';
 import { GOAL_PRESETS } from '@/data/mock-data';
+import { useT } from '@/i18n';
+import { SARVAM_LANGUAGES } from '@/services/sarvam-ai';
 import { offlineStorage } from '@/services/storage';
 
 const PHOTO_SIZE = 256;
@@ -92,8 +94,11 @@ export default function ProfileScreen() {
     saveProfilePhoto,
     profileDetails,
     saveProfileDetails,
+    appLanguage,
+    setAppLanguage,
   } = useJourney();
   const { showToast, resetRewards } = useRewards();
+  const { t, font } = useT();
 
   const [draft, setDraft] = useState<Partial<ProfileDetails>>({});
   const displayName =
@@ -458,6 +463,42 @@ export default function ProfileScreen() {
             trackColor={switchTrack}
             thumbColor={palette.textSecondary}
           />
+        </View>
+      </ScreenCard>
+
+      {/* App Language — synced with Header selector & saved on device */}
+      <ScreenCard style={{ gap: 8 }}>
+        <ScreenLabel>{t('profile.language')}</ScreenLabel>
+        <ScreenSub>{t('profile.languageSub')}</ScreenSub>
+        <View style={styles.langGrid}>
+          {SARVAM_LANGUAGES.map((l) => {
+            const active = appLanguage === l.code;
+            return (
+              <Pressable
+                key={l.code}
+                onPress={() => setAppLanguage(l.code)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                style={[
+                  styles.langChip,
+                  {
+                    backgroundColor: active ? palette.accent : palette.cardSoft,
+                    borderColor: active ? palette.accent : palette.border,
+                  },
+                ]}>
+                <Text
+                  style={[
+                    styles.langChipText,
+                    {
+                      color: active ? palette.onAccent : palette.textPrimary,
+                      fontFamily: font('semi'),
+                    },
+                  ]}>
+                  {l.short} · {l.label}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
       </ScreenCard>
 
@@ -905,5 +946,19 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.78,
+  },
+  langGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  langChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: Radii.pill,
+    borderWidth: 1,
+  },
+  langChipText: {
+    fontSize: 12.5,
   },
 });

@@ -20,7 +20,12 @@ export type AppIconName =
   | 'chart'
   | 'wave'
   | 'camera'
-  | 'volume';
+  | 'volume'
+  | 'home'
+  | 'message'
+  | 'steps'
+  | 'droplet'
+  | 'globe';
 
 /**
  * Reliable cross-platform crisp SVG icon set (renders identically on iOS, Android & Web).
@@ -158,6 +163,35 @@ export function AppIcon({
         <>
           <Path d="M11 5L6.5 9H3.5v6h3L11 19V5z" {...props} />
           <Path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" {...props} />
+        </>
+      )}
+      {name === 'home' && (
+        <>
+          <Path d="M4 10.5L12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1v-9.5z" {...props} />
+        </>
+      )}
+      {name === 'message' && (
+        <Path
+          d="M5 5.5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-4 3v-3H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z"
+          {...props}
+        />
+      )}
+      {name === 'steps' && (
+        <>
+          <Circle cx="13.5" cy="5" r="1.8" {...props} />
+          <Path d="M10.5 11l2.5-2.5 2.5 3 2.5 1M12.5 11.5L11 16l-3 4M13.5 15l2.5 5" {...props} />
+        </>
+      )}
+      {name === 'droplet' && (
+        <Path
+          d="M12 3.5c0 0 6 6.8 6 11a6 6 0 0 1-12 0c0-4.2 6-11 6-11z"
+          {...props}
+        />
+      )}
+      {name === 'globe' && (
+        <>
+          <Circle cx="12" cy="12" r="8.5" {...props} />
+          <Path d="M3.8 12h16.4M12 3.5a13 13 0 0 1 0 17M12 3.5a13 13 0 0 0 0 17" {...props} />
         </>
       )}
     </Svg>

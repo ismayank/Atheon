@@ -22,6 +22,7 @@ import { triggerHaptic } from '@/components/motion-ui';
 import { PixelIcon, PixelIconName } from '@/components/pixel-icon';
 import { PixelFonts, Radii, Space } from '@/constants/journey-theme';
 import { useTheme } from '@/context/theme-context';
+import { useT } from '@/i18n';
 
 const AnimatedCircle = Reanimated.createAnimatedComponent(Circle);
 
@@ -43,6 +44,7 @@ export function GameButton({
   style?: ViewStyle;
 }) {
   const { palette, hapticsEnabled, reduceMotion } = useTheme();
+  const { font, isIndic } = useT();
   const [pressed, setPressed] = useState(false);
   const scale = useSharedValue(1);
 
@@ -103,7 +105,16 @@ export function GameButton({
               opacity: pressed ? 0.88 : 1,
             },
           ]}>
-          <Text style={[styles.btnText, { color: textColor }]}>{label}</Text>
+          <Text
+            style={[
+              styles.btnText,
+              {
+                color: textColor,
+                fontFamily: isIndic ? font('bold') : PixelFonts.displayBold,
+              },
+            ]}>
+            {label}
+          </Text>
         </View>
       </Pressable>
     </Reanimated.View>
@@ -126,6 +137,7 @@ export function QuestCard({
   onPress: () => void;
 }) {
   const { palette, hapticsEnabled, reduceMotion } = useTheme();
+  const { t, font, isIndic } = useT();
   const prevDoneRef = useRef(done);
   const cardScale = useSharedValue(1);
   const checkScale = useSharedValue(1);
@@ -216,7 +228,7 @@ export function QuestCard({
             <Text
               style={[
                 styles.questTitle,
-                { color: palette.text, flexShrink: 1 },
+                { color: palette.text, flexShrink: 1, fontFamily: font('bold') },
                 done && styles.questTitleDone,
               ]}>
               {title}
@@ -224,8 +236,16 @@ export function QuestCard({
           </View>
           <View style={styles.inlineRow}>
             <PixelIcon name="xp" size={11} color={palette.metrics.xp} />
-            <Text style={[styles.questReward, { color: palette.textSecondary }]}>
-              +{xp} XP · +{coins} COINS
+            <Text
+              style={[
+                styles.questReward,
+                {
+                  color: palette.textSecondary,
+                  fontFamily: isIndic ? font('semi') : PixelFonts.pixel,
+                  fontSize: isIndic ? 11 : 8.5,
+                },
+              ]}>
+              +{xp} {t('home.xp')} · +{coins} {t('home.coins')}
             </Text>
           </View>
         </View>
@@ -328,6 +348,7 @@ export function ReadinessRing({
   color?: string;
 }) {
   const { palette, reduceMotion } = useTheme();
+  const { font, isIndic } = useT();
   const clamped = Math.max(0, Math.min(100, Math.round(score)));
   const stroke = 12;
   const radius = (size - stroke) / 2;
@@ -411,7 +432,17 @@ export function ReadinessRing({
             fill={clamped / 100}
             color={ringColor}
           />
-          <Text style={[styles.pixelTag, { color: palette.textSecondary }]}>{label}</Text>
+          <Text
+            style={[
+              styles.pixelTag,
+              {
+                color: palette.textSecondary,
+                fontFamily: isIndic ? font('bold') : PixelFonts.pixel,
+                fontSize: isIndic ? 11 : 9,
+              },
+            ]}>
+            {label}
+          </Text>
         </View>
       </View>
     </View>
@@ -434,6 +465,7 @@ export function StatTile({
   onPress?: () => void;
 }) {
   const { palette } = useTheme();
+  const { font, isIndic } = useT();
   const metricColor = color ?? palette.metrics.readiness;
   const content = (
     <GlassSurface
@@ -443,11 +475,27 @@ export function StatTile({
       contentStyle={styles.statTile}>
       <View style={styles.inlineRow}>
         {icon}
-        <Text style={[styles.pixelTag, { color: palette.textSecondary }]}>{label}</Text>
+        <Text
+          style={[
+            styles.pixelTag,
+            {
+              color: palette.textSecondary,
+              fontFamily: isIndic ? font('bold') : PixelFonts.pixel,
+              fontSize: isIndic ? 11 : 9,
+              flexShrink: 1,
+            },
+          ]}
+          numberOfLines={1}>
+          {label}
+        </Text>
         <View style={[styles.metricDot, { backgroundColor: metricColor }]} />
       </View>
       <Text style={[styles.statTileVal, { color: palette.text }]}>{value}</Text>
-      {sub ? <Text style={[styles.statTileSub, { color: palette.muted }]}>{sub}</Text> : null}
+      {sub ? (
+        <Text style={[styles.statTileSub, { color: palette.muted, fontFamily: font('semi') }]}>
+          {sub}
+        </Text>
+      ) : null}
     </GlassSurface>
   );
 

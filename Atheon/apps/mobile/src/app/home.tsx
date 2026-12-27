@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
@@ -19,11 +19,30 @@ import { PixelFonts, Radii, Space } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
 import { useRewards } from '@/context/rewards-context';
 import { useTheme } from '@/context/theme-context';
-import { sarvamAi, TodaysCallResult } from '@/services/sarvam-ai';
+import { useT } from '@/i18n';
+import {
+  FeelingOption,
+  sarvamAi,
+  stopAudioPlayback,
+  TodaysCallResult,
+  unlockAudioPlayback,
+} from '@/services/sarvam-ai';
+import { offlineStorage } from '@/services/storage';
+
+const FEELINGS: FeelingOption[] = ['Fresh', 'Okay', 'Sore', 'Pain'];
+
+function todayStorageKey(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `todaysCall_${y}-${m}-${day}`;
+}
 
 export default function QuestHomeScreen() {
   const router = useRouter();
   const { palette } = useTheme();
+  const { t, font, isIndic } = useT();
   const {
     readinessScore,
     nutritionTotals,
@@ -32,6 +51,10 @@ export default function QuestHomeScreen() {
     waterL,
     sleepHours,
     soreness,
+    sessionsCount,
+    todayVolumeKg,
+    loggedMeals,
+    healthSummary,
     appLanguage,
   } = useJourney();
   const {
@@ -47,45 +70,85 @@ export default function QuestHomeScreen() {
     showToast,
   } = useRewards();
 
+  const isSampleData =
+    healthSummary?.source !== 'healthkit' && healthSummary?.source !== 'health-connect';
+  const hasMissingData = !sleepHours || loggedMeals.length === 0;
+
+  const [selectedFeeling, setSelectedFeeling] = useState<FeelingOption | null>(null);
+  const [feelingError, setFeelingError] = useState(false);
   const [callResult, setCallResult] = useState<TodaysCallResult | null>(null);
+  const [restoredToday, setRestoredToday] = useState(false);
   const [callLoading, setCallLoading] = useState(false);
   const [callError, setCallError] = useState<string | null>(null);
   const [callSpeaking, setCallSpeaking] = useState(false);
+  const [showWhy, setShowWhy] = useState(false);
   const inFlightRef = useRef(false);
-  const lastCallAtRef = useRef(0);
-  const lastSignatureRef = useRef('');
 
-  const callSignature = JSON.stringify({
-    sleepHours,
-    steps,
-    stepGoal: targets.stepGoal,
-    waterL,
-    waterGoalL: targets.waterGoalL,
-    p: nutritionTotals.p,
-    pTarget: targets.p,
-    soreness,
-    appLanguage,
-  });
+  // Restore saved Today's Call for today so reopening does not spend API credits.
+  useEffect(() => {
+    let active = true;
+    const key = todayStorageKey();
+    offlineStorage
+      .getItem<{ result?: TodaysCallResult; feeling?: FeelingOption } | null>(key, null)
+      .then((saved) => {
+        if (!active || !saved?.result) return;
+        setCallResult(saved.result);
+        if (saved.feeling && FEELINGS.includes(saved.feeling)) {
+          setSelectedFeeling(saved.feeling);
+        }
+        setRestoredToday(true);
+      });
+    return () => {
+      active = false;
+      stopAudioPlayback();
+    };
+  }, []);
 
-  const handleGetTodaysCall = async (fromPull = false) => {
+  const feelingLabel = (f: FeelingOption) => {
+    if (f === 'Fresh') return t('call.feeling.fresh');
+    if (f === 'Okay') return t('call.feeling.okay');
+    if (f === 'Sore') return t('call.feeling.sore');
+    return t('call.feeling.pain');
+  };
+
+  const decisionLabel = (decision: string) => {
+    if (decision === 'Go hard' || decision === 'Push') return t('call.decision.goHard');
+    if (decision === 'Rest') return t('call.decision.rest');
+    return t('call.decision.keepLight');
+  };
+
+  const decisionColor = (decision: string) => {
+    if (decision === 'Go hard' || decision === 'Push') return palette.metrics.readiness;
+    if (decision === 'Rest') return palette.metrics.workout;
+    return palette.metrics.streak;
+  };
+
+  const handleGetTodaysCall = async (fromPull = false, overrideFeeling?: FeelingOption) => {
+    const activeFeeling = overrideFeeling ?? selectedFeeling;
+    if (!activeFeeling) {
+      setFeelingError(true);
+      return;
+    }
+    setFeelingError(false);
+
     if (inFlightRef.current) return;
-    const now = Date.now();
-    const cooldownMs = fromPull ? 30_000 : 5_000;
-    const unchanged =
-      callResult !== null && lastSignatureRef.current === callSignature;
-    if (unchanged && now - lastCallAtRef.current < cooldownMs) {
-      if (fromPull) {
-        showToast("Today's Call is already up to date");
-      }
+    if (fromPull && callResult && !overrideFeeling) {
+      showToast(t('call.upToDate'));
       return;
     }
 
     inFlightRef.current = true;
     setCallLoading(true);
     setCallError(null);
+    setShowWhy(false);
     try {
       const res = await sarvamAi.getTodaysCall({
-        sleepHours,
+        feeling: activeFeeling,
+        sleepHours: sleepHours || null,
+        recentTraining: {
+          sessionsCount,
+          todayVolumeKg,
+        },
         steps,
         stepGoal: targets.stepGoal,
         waterL,
@@ -93,14 +156,18 @@ export default function QuestHomeScreen() {
         proteinConsumed: nutritionTotals.p,
         proteinTarget: targets.p,
         soreness,
+        isSampleData,
         language: appLanguage,
       });
       if (res.result) {
         setCallResult(res.result);
-        lastCallAtRef.current = Date.now();
-        lastSignatureRef.current = callSignature;
-      } else if (res.error) {
-        setCallError(res.error);
+        setRestoredToday(false);
+        offlineStorage.setItem(todayStorageKey(), {
+          feeling: activeFeeling,
+          result: res.result,
+        });
+      } else {
+        setCallError(res.error || t('call.errorGeneric'));
       }
     } finally {
       inFlightRef.current = false;
@@ -109,11 +176,52 @@ export default function QuestHomeScreen() {
   };
 
   const handleListenCall = async () => {
-    if (!callResult?.explanation) return;
+    if (callSpeaking) {
+      stopAudioPlayback();
+      setCallSpeaking(false);
+      return;
+    }
+    const textToSpeak = callResult?.painOverride
+      ? t('call.painSafety')
+      : callResult?.explanation || callResult?.reason || '';
+    if (!textToSpeak) return;
+
+    unlockAudioPlayback();
     setCallSpeaking(true);
-    const res = await sarvamAi.speakText(callResult.explanation, appLanguage);
+    setCallError(null);
+    const res = await sarvamAi.speakText(textToSpeak, appLanguage, () => {
+      setCallSpeaking(false);
+    });
+    if (!res.spoke) {
+      setCallSpeaking(false);
+      if (res.error) setCallError(res.error);
+    }
+  };
+
+  const handleFeelDifferent = () => {
+    stopAudioPlayback();
     setCallSpeaking(false);
-    if (!res.spoke && res.error) setCallError(res.error);
+    setCallResult(null);
+    setRestoredToday(false);
+    setSelectedFeeling(null);
+    setFeelingError(false);
+    setShowWhy(false);
+    setCallError(null);
+  };
+
+  const questTitle = (kind: string, fallback: string) => {
+    if (kind === 'log_meal') return t('home.questMeal');
+    if (kind === 'log_water') return t('home.questWater');
+    if (kind === 'log_session') return t('home.questSession');
+    return fallback;
+  };
+
+  const badgeTitle = (id: string, fallback: string) => {
+    if (id === 'b-first') return t('home.badgeFirstLog');
+    if (id === 'b-streak') return t('home.badgeStreak');
+    if (id === 'b-quest') return t('home.badgeQuest');
+    if (id === 'b-rest') return t('home.badgeRest');
+    return fallback;
   };
 
   const kcalLeft = Math.max(0, targets.kcal - nutritionTotals.kcal);
@@ -125,6 +233,10 @@ export default function QuestHomeScreen() {
       : waterL < targets.waterGoalL * 0.5
         ? 'thirsty'
         : 'idle';
+
+  const displayBodyFont = isIndic ? font('regular') : PixelFonts.body;
+  const displayBoldFont = isIndic ? font('bold') : PixelFonts.displayBold;
+  const labelFont = isIndic ? font('bold') : PixelFonts.pixel;
 
   return (
     <JourneyShell
@@ -143,7 +255,14 @@ export default function QuestHomeScreen() {
           <PipMascot mood={pipMood} size={64} />
           <View style={styles.heroRight}>
             <View style={styles.heroBadgeRow}>
-              <Text style={[styles.heroTitle, { color: palette.text }]}>Today&apos;s Quest</Text>
+              <Text
+                style={[
+                  styles.heroTitle,
+                  { color: palette.text, fontFamily: displayBoldFont },
+                ]}
+                numberOfLines={1}>
+                {t('home.todaysQuest')}
+              </Text>
               <CoinBadge coins={coins} />
             </View>
             <XPBar level={level} current={xpInLevel} max={xpForNextLevel} />
@@ -151,23 +270,51 @@ export default function QuestHomeScreen() {
         </View>
       </GlassSurface>
 
-      {/* Sarvam Prism — Today's Call (Push / Maintain / Rest) */}
+      {/* Today's Call — Feeling check + Prism decision + 105B Train/Eat/Drink */}
       <GlassSurface radius={Radii.card} intensity={24} blurPx={16} contentStyle={styles.callCard}>
         <View style={styles.callHeader}>
-          <View>
-            <Text style={[styles.callKicker, { color: palette.subtle }]}>
-              SARVAM PRISM · 105B
+          <View style={{ flex: 1 }}>
+            <Text
+              style={[
+                styles.callTitle,
+                { color: palette.text, fontFamily: displayBoldFont },
+              ]}>
+              {t('call.title')}
             </Text>
-            <Text style={[styles.callTitle, { color: palette.text }]}>Today&apos;s Call</Text>
+            {isSampleData ? (
+              <Text
+                style={[
+                  styles.sampleTag,
+                  { color: palette.textSecondary, fontFamily: font('semi') },
+                ]}>
+                {t('call.sampleData')}
+              </Text>
+            ) : null}
           </View>
           {callResult ? (
             <View
               style={[
                 styles.callBadge,
-                { backgroundColor: palette.cardSoft, borderColor: palette.borderStrong },
+                {
+                  backgroundColor: palette.cardSoft,
+                  borderColor: decisionColor(callResult.decision),
+                },
               ]}>
-              <Text style={[styles.callBadgeText, { color: palette.textPrimary }]}>
-                {callResult.decision.toUpperCase()} · {Math.round(callResult.confidence * 100)}%
+              <View
+                style={[
+                  styles.decisionDot,
+                  { backgroundColor: decisionColor(callResult.decision) },
+                ]}
+              />
+              <Text
+                style={[
+                  styles.callBadgeText,
+                  { color: palette.textPrimary, fontFamily: font('bold') },
+                ]}>
+                {decisionLabel(callResult.decision)}
+                {!callResult.painOverride
+                  ? ` · ${Math.round(callResult.confidence * 100)}%`
+                  : ''}
               </Text>
             </View>
           ) : null}
@@ -175,84 +322,319 @@ export default function QuestHomeScreen() {
 
         {callLoading ? (
           <View style={styles.callLoadingRow}>
-            <PixelLoader label="Asking Sarvam Prism" />
-            <Text style={[styles.callMeta, { color: palette.subtle }]}>
-              Asking Sarvam Prism...
+            <PixelLoader label={t('call.checking')} />
+            <Text
+              style={[
+                styles.callMeta,
+                { color: palette.textSecondary, fontFamily: displayBodyFont },
+              ]}>
+              {t('call.checking')}
             </Text>
           </View>
         ) : callResult ? (
           <View style={styles.callBody}>
-            <View style={styles.probRow}>
-              {(['Push', 'Maintain', 'Rest'] as const).map((opt) => {
-                const pct = Math.round((callResult.probabilities?.[opt] ?? 0) * 100);
-                return (
-                  <View key={opt} style={styles.probCol}>
-                    <View style={styles.probLabelRow}>
-                      <Text style={[styles.probLabel, { color: palette.text }]}>{opt}</Text>
-                      <Text style={[styles.probPct, { color: palette.subtle }]}>{pct}%</Text>
-                    </View>
-                    <View style={[styles.probTrack, { backgroundColor: palette.cardSoft }]}>
-                      <View
-                        style={[
-                          styles.probFill,
-                          { width: `${pct}%`, backgroundColor: palette.accent },
-                        ]}
-                      />
-                    </View>
-                  </View>
-                );
-              })}
+            {callResult.painOverride ? (
+              <View
+                style={[
+                  styles.safetyBox,
+                  { borderColor: palette.metrics.workout, backgroundColor: palette.berrySoft },
+                ]}>
+                <Text
+                  style={[
+                    styles.callExplanation,
+                    { color: palette.textPrimary, fontFamily: font('bold') },
+                  ]}>
+                  {callResult.reason || t('call.painSafety')}
+                </Text>
+              </View>
+            ) : (
+              <Text
+                style={[
+                  styles.callExplanation,
+                  { color: palette.textPrimary, fontFamily: displayBodyFont },
+                ]}>
+                {callResult.reason}
+              </Text>
+            )}
+
+            {/* Train / Eat / Drink short actions */}
+            <View style={styles.actionsBox}>
+              <View style={[styles.actionLine, { borderColor: palette.border, backgroundColor: palette.cardSoft }]}>
+                <PixelIcon name="workout" size={13} color={palette.metrics.workout} />
+                <Text style={[styles.actionKey, { color: palette.textPrimary, fontFamily: font('bold') }]}>
+                  {t('call.action.train')}:
+                </Text>
+                <Text style={[styles.actionVal, { color: palette.textSecondary, fontFamily: displayBodyFont }]}>
+                  {callResult.actions?.train}
+                </Text>
+              </View>
+              <View style={[styles.actionLine, { borderColor: palette.border, backgroundColor: palette.cardSoft }]}>
+                <PixelIcon name="protein" size={13} color={palette.metrics.protein} />
+                <Text style={[styles.actionKey, { color: palette.textPrimary, fontFamily: font('bold') }]}>
+                  {t('call.action.eat')}:
+                </Text>
+                <Text style={[styles.actionVal, { color: palette.textSecondary, fontFamily: displayBodyFont }]}>
+                  {callResult.actions?.eat}
+                </Text>
+              </View>
+              <View style={[styles.actionLine, { borderColor: palette.border, backgroundColor: palette.cardSoft }]}>
+                <PixelIcon name="water" size={13} fill={waterL / Math.max(0.5, targets.waterGoalL)} color={palette.metrics.water} />
+                <Text style={[styles.actionKey, { color: palette.textPrimary, fontFamily: font('bold') }]}>
+                  {t('call.action.drink')}:
+                </Text>
+                <Text style={[styles.actionVal, { color: palette.textSecondary, fontFamily: displayBodyFont }]}>
+                  {callResult.actions?.drink}
+                </Text>
+              </View>
             </View>
-            <Text style={[styles.callExplanation, { color: palette.text }]}>
-              {callResult.explanation}
-            </Text>
+
+            {restoredToday ? (
+              <Text
+                style={[
+                  styles.savedNote,
+                  { color: palette.textSecondary, fontFamily: font('semi') },
+                ]}>
+                {t('call.savedNote')}
+              </Text>
+            ) : null}
+
+            {/* Action row: Listen, Why this?, I feel different */}
             <View style={styles.callActions}>
               <Pressable
-                onPress={() => void handleGetTodaysCall(false)}
-                style={[styles.callActionBtn, { borderColor: palette.border }]}>
-                <Text style={[styles.callActionText, { color: palette.text }]}>Refresh</Text>
+                onPress={() => void handleListenCall()}
+                accessibilityRole="button"
+                style={[
+                  styles.callActionBtn,
+                  {
+                    borderColor: callSpeaking ? palette.accent : palette.borderStrong,
+                    backgroundColor: callSpeaking ? palette.accent : palette.cardSoft,
+                  },
+                ]}>
+                <Text
+                  style={[
+                    styles.callActionText,
+                    {
+                      color: callSpeaking ? palette.onAccent : palette.textPrimary,
+                      fontFamily: font('bold'),
+                    },
+                  ]}>
+                  {callSpeaking ? t('call.stop') : t('call.listen')}
+                </Text>
               </Pressable>
+
               <Pressable
-                onPress={handleListenCall}
-                style={[styles.callActionBtn, { borderColor: palette.border }]}>
-                <Text style={[styles.callActionText, { color: palette.text }]}>
-                  {callSpeaking ? 'Playing...' : 'Listen · Bulbul'}
+                onPress={() => setShowWhy((w) => !w)}
+                accessibilityRole="button"
+                style={[
+                  styles.callActionBtn,
+                  { borderColor: palette.borderStrong, backgroundColor: palette.cardSoft },
+                ]}>
+                <Text
+                  style={[
+                    styles.callActionText,
+                    { color: palette.textPrimary, fontFamily: font('bold') },
+                  ]}>
+                  {showWhy ? t('call.hideWhy') : t('call.whyThis')}
+                </Text>
+              </Pressable>
+
+              <Pressable
+                onPress={handleFeelDifferent}
+                accessibilityRole="button"
+                style={[
+                  styles.callActionBtn,
+                  { borderColor: palette.borderStrong, backgroundColor: palette.cardSoft },
+                ]}>
+                <Text
+                  style={[
+                    styles.callActionText,
+                    { color: palette.textPrimary, fontFamily: font('bold') },
+                  ]}>
+                  {t('call.feelDifferent')}
                 </Text>
               </Pressable>
             </View>
+
+            {showWhy ? (
+              <View style={[styles.whyBox, { borderColor: palette.border, backgroundColor: palette.cardSoft }]}>
+                <Text style={[styles.whyHeading, { color: palette.textPrimary, fontFamily: font('bold') }]}>
+                  {t('call.probsTitle')}
+                </Text>
+                <View style={styles.probRow}>
+                  {(['Go hard', 'Keep it light', 'Rest'] as const).map((opt) => {
+                    const pct = Math.round((callResult.probabilities?.[opt] ?? 0) * 100);
+                    return (
+                      <View key={opt} style={styles.probCol}>
+                        <View style={styles.probLabelRow}>
+                          <Text style={[styles.probLabel, { color: palette.text, fontFamily: font('semi') }]}>
+                            {decisionLabel(opt)}
+                          </Text>
+                          <Text style={[styles.probPct, { color: palette.textSecondary }]}>
+                            {pct}%
+                          </Text>
+                        </View>
+                        <View style={[styles.probTrack, { backgroundColor: palette.cardSolid }]}>
+                          <View
+                            style={[
+                              styles.probFill,
+                              { width: `${pct}%`, backgroundColor: decisionColor(opt) },
+                            ]}
+                          />
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+
+                <Text
+                  style={[
+                    styles.whyHeading,
+                    { color: palette.textPrimary, fontFamily: font('bold'), marginTop: 6 },
+                  ]}>
+                  {t('call.inputsTitle')}
+                </Text>
+                <Text style={[styles.whyLine, { color: palette.textSecondary, fontFamily: displayBodyFont }]}>
+                  {t('call.inputFeeling')}: {feelingLabel(callResult.inputs?.feeling ?? selectedFeeling ?? 'Okay')}
+                </Text>
+                <Text style={[styles.whyLine, { color: palette.textSecondary, fontFamily: displayBodyFont }]}>
+                  {t('call.inputSleep')}: {callResult.inputs?.sleep_hours != null ? `${callResult.inputs.sleep_hours} h` : '—'}
+                </Text>
+                <Text style={[styles.whyLine, { color: palette.textSecondary, fontFamily: displayBodyFont }]}>
+                  {t('call.inputTraining')}: {sessionsCount} · {todayVolumeKg.toLocaleString('en-IN')} kg
+                </Text>
+                <Text style={[styles.whyLine, { color: palette.textSecondary, fontFamily: displayBodyFont }]}>
+                  {t('call.inputSteps')}: {steps.toLocaleString('en-IN')} / {targets.stepGoal.toLocaleString('en-IN')}
+                </Text>
+                <Text style={[styles.whyLine, { color: palette.textSecondary, fontFamily: displayBodyFont }]}>
+                  {t('call.inputWater')}: {waterL.toFixed(1)} / {targets.waterGoalL.toFixed(1)} L
+                </Text>
+                <Text style={[styles.whyLine, { color: palette.textSecondary, fontFamily: displayBodyFont }]}>
+                  {t('call.inputProtein')}: {nutritionTotals.p} / {targets.p} g
+                </Text>
+              </View>
+            ) : null}
           </View>
         ) : (
           <View style={styles.callBody}>
-            <Text style={[styles.callMeta, { color: palette.subtle }]}>
-              Get a calibrated Push / Maintain / Rest decision from sleep ({sleepHours}h), steps ({steps.toLocaleString('en-IN')}), water ({waterL.toFixed(1)}L), and protein ({nutritionTotals.p}g).
+            <Text
+              style={[
+                styles.callMeta,
+                { color: palette.textSecondary, fontFamily: displayBodyFont },
+              ]}>
+              {t('call.howFeel')}
             </Text>
-            <GameButton label="Get Today's Call" tone="grass" onPress={() => void handleGetTodaysCall(false)} />
+
+            <View style={styles.feelingRow}>
+              {FEELINGS.map((f) => {
+                const active = selectedFeeling === f;
+                const isPain = f === 'Pain';
+                return (
+                  <Pressable
+                    key={f}
+                    onPress={() => {
+                      setSelectedFeeling(f);
+                      setFeelingError(false);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    style={[
+                      styles.feelingChip,
+                      {
+                        backgroundColor: active
+                          ? isPain
+                            ? palette.metrics.workout
+                            : palette.accent
+                          : palette.cardSoft,
+                        borderColor: active
+                          ? isPain
+                            ? palette.metrics.workout
+                            : palette.accent
+                          : palette.borderStrong,
+                      },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.feelingChipText,
+                        {
+                          color: active ? palette.onAccent : palette.textPrimary,
+                          fontFamily: font('bold'),
+                        },
+                      ]}
+                      numberOfLines={1}>
+                      {feelingLabel(f)}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {feelingError ? (
+              <Text
+                style={[
+                  styles.callError,
+                  { color: palette.metrics.workout, fontFamily: font('semi') },
+                ]}
+                accessibilityRole="alert">
+                {t('call.feelingRequired')}
+              </Text>
+            ) : null}
+
+            {hasMissingData ? (
+              <Text
+                style={[
+                  styles.savedNote,
+                  { color: palette.textSecondary, fontFamily: displayBodyFont },
+                ]}>
+                {t('call.missingData')}
+              </Text>
+            ) : null}
+
+            <GameButton
+              label={t('call.checkBtn')}
+              tone="grass"
+              onPress={() => void handleGetTodaysCall(false)}
+            />
           </View>
         )}
 
         {callError ? (
-          <Text style={[styles.callError, { color: palette.textPrimary }]}>{callError}</Text>
+          <View style={styles.errRow}>
+            <Text
+              style={[
+                styles.callError,
+                { color: palette.textPrimary, fontFamily: displayBodyFont, flex: 1 },
+              ]}>
+              {callError}
+            </Text>
+            <Pressable
+              onPress={() => void handleGetTodaysCall(false)}
+              style={[styles.retryChip, { backgroundColor: palette.accent }]}>
+              <Text style={[styles.callActionText, { color: palette.onAccent, fontFamily: font('bold') }]}>
+                {t('call.retry')}
+              </Text>
+            </Pressable>
+          </View>
         ) : null}
       </GlassSurface>
 
-      {/* Readiness Ring + Metric Strip (Home ONLY) */}
+      {/* Readiness Ring + Metric Strip */}
       <View style={styles.ringRow}>
         <ReadinessRing
           score={readinessScore}
-          label="READY"
+          label={t('home.ready')}
           size={126}
           color={palette.metrics.readiness}
         />
         <View style={styles.tileCol}>
           <StatTile
-            label="KCAL LEFT"
+            label={t('home.kcalLeft')}
             value={kcalLeft.toLocaleString('en-IN')}
             color={palette.metrics.calories}
             icon={<PixelIcon name="calories" size={14} color={palette.metrics.calories} />}
             onPress={() => router.push('/nutrition')}
           />
           <StatTile
-            label="STEPS"
+            label={t('home.steps')}
             value={steps.toLocaleString('en-IN')}
             color={palette.metrics.steps}
             icon={<PixelIcon name="steps" size={14} color={palette.metrics.steps} />}
@@ -263,9 +645,9 @@ export default function QuestHomeScreen() {
 
       <View style={styles.tileRow}>
         <StatTile
-          label="WATER"
+          label={t('home.water')}
           value={`${waterL.toFixed(1)} L`}
-          sub={`of ${targets.waterGoalL.toFixed(1)} L`}
+          sub={`${t('home.of')} ${targets.waterGoalL.toFixed(1)} L`}
           color={palette.metrics.water}
           icon={
             <PixelIcon
@@ -278,22 +660,24 @@ export default function QuestHomeScreen() {
           onPress={() => router.push('/hydration')}
         />
         <StatTile
-          label="PROTEIN"
+          label={t('home.protein')}
           value={`${nutritionTotals.p} g`}
-          sub={`of ${targets.p} g`}
+          sub={`${t('home.of')} ${targets.p} g`}
           color={palette.metrics.protein}
           icon={<PixelIcon name="protein" size={14} color={palette.metrics.protein} />}
           onPress={() => router.push('/nutrition')}
         />
       </View>
 
-      {/* Today's 3 Quests (rewarding logging & consistency only) */}
-      <Text style={[styles.sectionTitle, { color: palette.text }]}>Daily Quests</Text>
+      {/* Daily Quests */}
+      <Text style={[styles.sectionTitle, { color: palette.text, fontFamily: displayBoldFont }]}>
+        {t('home.dailyQuests')}
+      </Text>
       <View style={styles.questList}>
         {quests.map((q) => (
           <QuestCard
             key={q.id}
-            title={q.title}
+            title={questTitle(q.kind, q.title)}
             xp={q.xp}
             coins={q.coins}
             done={q.done}
@@ -313,13 +697,15 @@ export default function QuestHomeScreen() {
 
       {/* Rest day toggle protecting streaks */}
       <GameButton
-        label={restDayActive ? 'End Rest Day (Streak Safe)' : 'Take a Rest Day (Keeps Streak)'}
+        label={restDayActive ? t('home.restDayEnd') : t('home.restDayStart')}
         tone="neutral"
         onPress={toggleRestDay}
       />
 
       {/* Weekly Badges */}
-      <Text style={[styles.sectionTitle, { color: palette.text }]}>Badges</Text>
+      <Text style={[styles.sectionTitle, { color: palette.text, fontFamily: displayBoldFont }]}>
+        {t('home.badges')}
+      </Text>
       <View style={styles.badgeRow}>
         {badges.map((b) => (
           <View
@@ -328,15 +714,19 @@ export default function QuestHomeScreen() {
               styles.badgePill,
               {
                 backgroundColor: b.unlocked ? palette.coinSoft : palette.cardSoft,
-                borderColor: b.unlocked ? palette.coin : palette.border,
+                borderColor: b.unlocked ? palette.metrics.streak : palette.border,
               },
             ]}>
             <Text
               style={[
                 styles.badgeText,
-                { color: b.unlocked ? palette.textPrimary : palette.subtle },
+                {
+                  color: b.unlocked ? palette.textPrimary : palette.subtle,
+                  fontFamily: labelFont,
+                  fontSize: isIndic ? 11 : 8.5,
+                },
               ]}>
-              {b.label}
+              {badgeTitle(b.id, b.label)}
             </Text>
           </View>
         ))}
@@ -366,7 +756,7 @@ const styles = StyleSheet.create({
   },
   heroTitle: {
     fontSize: 20,
-    fontFamily: PixelFonts.displayBold,
+    flexShrink: 1,
   },
   ringRow: {
     flexDirection: 'row',
@@ -383,7 +773,6 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 18,
-    fontFamily: PixelFonts.displayBold,
     marginTop: Space.xs,
   },
   questList: {
@@ -398,11 +787,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: Radii.pill,
-    borderWidth: 2,
+    borderWidth: 1,
   },
   badgeText: {
     fontSize: 8.5,
-    fontFamily: PixelFonts.pixel,
   },
   callCard: {
     padding: Space.md,
@@ -414,39 +802,86 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: Space.sm,
   },
-  callKicker: {
-    fontSize: 8,
-    lineHeight: 12,
-    fontFamily: PixelFonts.pixel,
-    marginBottom: 4,
-  },
   callTitle: {
-    fontSize: 18,
-    fontFamily: PixelFonts.displayBold,
+    fontSize: 19,
+  },
+  sampleTag: {
+    fontSize: 11,
+    marginTop: 2,
   },
   callBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: Radii.pill,
-    borderWidth: 1,
+    borderWidth: 1.5,
+  },
+  decisionDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
   },
   callBadgeText: {
-    fontSize: 8,
-    fontFamily: PixelFonts.pixel,
+    fontSize: 12,
   },
   callLoadingRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingVertical: 4,
+    paddingVertical: 6,
   },
   callBody: {
     gap: Space.sm,
   },
   callMeta: {
+    fontSize: 13.5,
+    lineHeight: 19,
+  },
+  feelingRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  feelingChip: {
+    flex: 1,
+    minHeight: 40,
+    borderRadius: Radii.pill,
+    borderWidth: 1,
+    paddingHorizontal: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  feelingChipText: {
+    fontSize: 12.5,
+  },
+  safetyBox: {
+    borderRadius: Radii.md,
+    borderWidth: 1.5,
+    padding: 10,
+  },
+  actionsBox: {
+    gap: 6,
+  },
+  actionLine: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 6,
+    borderRadius: Radii.sm,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  actionKey: {
+    fontSize: 12.5,
+  },
+  actionVal: {
+    flex: 1,
     fontSize: 12.5,
     lineHeight: 18,
-    fontFamily: PixelFonts.body,
+  },
+  savedNote: {
+    fontSize: 11.5,
   },
   probRow: {
     gap: 6,
@@ -459,12 +894,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   probLabel: {
-    fontSize: 11.5,
-    fontFamily: PixelFonts.bodyBold,
+    fontSize: 12,
   },
   probPct: {
-    fontSize: 11,
-    fontFamily: PixelFonts.bodySemi,
+    fontSize: 11.5,
+    fontVariant: ['tabular-nums'],
   },
   probTrack: {
     height: 6,
@@ -476,26 +910,48 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
   callExplanation: {
-    fontSize: 13,
-    lineHeight: 19,
-    fontFamily: PixelFonts.body,
+    fontSize: 13.5,
+    lineHeight: 20,
   },
   callActions: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
   },
   callActionBtn: {
     paddingHorizontal: 12,
-    paddingVertical: 7,
+    paddingVertical: 8,
     borderRadius: Radii.pill,
-    borderWidth: 1.5,
+    borderWidth: 1,
   },
   callActionText: {
-    fontSize: 11,
-    fontFamily: PixelFonts.bodyBold,
+    fontSize: 12,
+  },
+  whyBox: {
+    borderRadius: Radii.md,
+    borderWidth: 1,
+    padding: 10,
+    gap: 4,
+  },
+  whyHeading: {
+    fontSize: 12,
+    marginBottom: 2,
+  },
+  whyLine: {
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  errRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  retryChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: Radii.pill,
   },
   callError: {
-    fontSize: 11.5,
-    fontFamily: PixelFonts.bodySemi,
+    fontSize: 12,
   },
 });

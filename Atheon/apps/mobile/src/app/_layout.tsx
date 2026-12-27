@@ -41,6 +41,42 @@ import {
   Inter_500Medium,
   Inter_600SemiBold,
 } from '@expo-google-fonts/inter';
+import {
+  NotoSansDevanagari_400Regular,
+  NotoSansDevanagari_600SemiBold,
+} from '@expo-google-fonts/noto-sans-devanagari';
+import {
+  NotoSansTamil_400Regular,
+  NotoSansTamil_600SemiBold,
+} from '@expo-google-fonts/noto-sans-tamil';
+import {
+  NotoSansTelugu_400Regular,
+  NotoSansTelugu_600SemiBold,
+} from '@expo-google-fonts/noto-sans-telugu';
+import {
+  NotoSansKannada_400Regular,
+  NotoSansKannada_600SemiBold,
+} from '@expo-google-fonts/noto-sans-kannada';
+import {
+  NotoSansBengali_400Regular,
+  NotoSansBengali_600SemiBold,
+} from '@expo-google-fonts/noto-sans-bengali';
+import {
+  NotoSansGujarati_400Regular,
+  NotoSansGujarati_600SemiBold,
+} from '@expo-google-fonts/noto-sans-gujarati';
+import {
+  NotoSansMalayalam_400Regular,
+  NotoSansMalayalam_600SemiBold,
+} from '@expo-google-fonts/noto-sans-malayalam';
+import {
+  NotoSansGurmukhi_400Regular,
+  NotoSansGurmukhi_600SemiBold,
+} from '@expo-google-fonts/noto-sans-gurmukhi';
+import {
+  NotoSansOriya_400Regular,
+  NotoSansOriya_600SemiBold,
+} from '@expo-google-fonts/noto-sans-oriya';
 
 import { AppIcon, AppIconName } from '@/components/app-icon';
 import { BrandMark } from '@/components/brand-mark';
@@ -52,38 +88,42 @@ import { PixelFonts, Radii, Space } from '@/constants/journey-theme';
 import { JourneyProvider, useJourney } from '@/context/journey-context';
 import { RewardsProvider, useRewards } from '@/context/rewards-context';
 import { PixelThemeProvider, useTheme } from '@/context/theme-context';
+import { TranslationKey, useT } from '@/i18n';
+import { SARVAM_LANGUAGES } from '@/services/sarvam-ai';
 
 SplashScreen.preventAutoHideAsync();
 
 type TabKey = 'train' | 'food' | 'coach' | 'recover' | 'me';
 
-const SUB_PILLS: Record<TabKey, { label: string; route: string }[]> = {
+type TileDef = { labelKey: TranslationKey; icon: AppIconName; route: string };
+
+const SUB_TILES: Record<TabKey, TileDef[]> = {
   train: [
-    { label: 'Home', route: '/home' },
-    { label: 'Workout', route: '/push' },
-    { label: 'Overload', route: '/overload' },
-    { label: 'Analytics', route: '/analytics' },
+    { labelKey: 'tiles.home', icon: 'home', route: '/home' },
+    { labelKey: 'tiles.workout', icon: 'dumbbell', route: '/push' },
+    { labelKey: 'tiles.progress', icon: 'trend', route: '/overload' },
+    { labelKey: 'tiles.reports', icon: 'chart', route: '/analytics' },
   ],
   food: [
-    { label: 'Today', route: '/nutrition' },
-    { label: 'Voice Log', route: '/voicelog' },
-    { label: 'Search', route: '/foodsearch' },
+    { labelKey: 'tiles.today', icon: 'food', route: '/nutrition' },
+    { labelKey: 'tiles.voiceLog', icon: 'mic', route: '/voicelog' },
+    { labelKey: 'tiles.search', icon: 'search', route: '/foodsearch' },
   ],
   coach: [
-    { label: 'Chat', route: '/coach' },
-    { label: 'Voice Deck', route: '/voicecoach' },
+    { labelKey: 'tiles.chat', icon: 'message', route: '/coach' },
+    { labelKey: 'tiles.voiceDeck', icon: 'wave', route: '/voicecoach' },
   ],
   recover: [
-    { label: 'Sleep', route: '/sleep' },
-    { label: 'Steps', route: '/steps' },
-    { label: 'Water', route: '/hydration' },
+    { labelKey: 'tiles.sleep', icon: 'moon', route: '/sleep' },
+    { labelKey: 'tiles.steps', icon: 'steps', route: '/steps' },
+    { labelKey: 'tiles.water', icon: 'droplet', route: '/hydration' },
   ],
   me: [
-    { label: 'Profile', route: '/profile' },
-    { label: 'Goals', route: '/goal' },
-    { label: 'Targets', route: '/targets' },
-    { label: 'Sensors', route: '/permissions' },
-    { label: 'Help', route: '/help' },
+    { labelKey: 'tiles.profile', icon: 'person', route: '/profile' },
+    { labelKey: 'tiles.goals', icon: 'target', route: '/goal' },
+    { labelKey: 'tiles.targets', icon: 'sliders', route: '/targets' },
+    { labelKey: 'tiles.sensors', icon: 'heart', route: '/permissions' },
+    { labelKey: 'tiles.help', icon: 'help', route: '/help' },
   ],
 };
 
@@ -119,9 +159,10 @@ function PersistentAppChrome() {
   const router = useRouter();
   const pathname = usePathname() || '/';
   const { palette, mode, toggleMode, hapticsEnabled, reduceMotion } = useTheme();
-  const { authUser, logout, addWaterMl, profilePhotoUri } = useJourney();
+  const { authUser, logout, addWaterMl, profilePhotoUri, appLanguage, setAppLanguage } = useJourney();
   const { streakDays, restDayActive, awardXP, completeQuest, toastMsg, clearToast } =
     useRewards();
+  const { t, font, isIndic } = useT();
 
   const prevStreakRef = useRef(streakDays);
   const streakScale = useSharedValue(1);
@@ -150,11 +191,13 @@ function PersistentAppChrome() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [langOpen, setLangOpen] = useState(false);
 
   const isAuthScreen = pathname === '/' || pathname === '/index';
   const hideFab = isAuthScreen || pathname === '/voicecoach';
   const activeTab = activeTabForPath(pathname);
-  const pills = SUB_PILLS[activeTab];
+  const tiles = SUB_TILES[activeTab];
+  const scrollTiles = tiles.length > 4;
 
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -216,8 +259,13 @@ function PersistentAppChrome() {
                 <View style={styles.headerLeft}>
                   <BrandMark variant="emblem" width={40} />
                   <View>
-                    <Text style={[styles.greeting, { color: palette.text }]}>
-                      {authUser?.displayName ? `Hi, ${authUser.displayName}` : 'ATEHON'}
+                    <Text
+                      style={[
+                        styles.greeting,
+                        { color: palette.text, fontFamily: isIndic ? font('bold') : PixelFonts.displayBold },
+                      ]}
+                      numberOfLines={1}>
+                      {authUser?.displayName ? `${t('header.hi')}, ${authUser.displayName}` : t('app.name')}
                     </Text>
                     <View style={styles.streakRow}>
                       <PixelIcon
@@ -228,10 +276,15 @@ function PersistentAppChrome() {
                       <Animated.Text
                         style={[
                           styles.streakText,
-                          { color: palette.textSecondary },
+                          {
+                            color: palette.textSecondary,
+                            fontFamily: isIndic ? font('semi') : PixelFonts.pixel,
+                            fontSize: isIndic ? 10 : 8,
+                          },
                           streakAnimStyle,
-                        ]}>
-                        {restDayActive ? 'REST DAY SAFE' : `${streakDays}D STREAK`}
+                        ]}
+                        numberOfLines={1}>
+                        {restDayActive ? t('header.restDaySafe') : `${streakDays}d ${t('header.streakSuffix')}`}
                       </Animated.Text>
                     </View>
                   </View>
@@ -239,27 +292,38 @@ function PersistentAppChrome() {
 
                 <View style={styles.headerRight}>
                   <Pressable
-                    onPress={() => setSearchOpen(true)}
+                    onPress={() => setLangOpen(true)}
                     accessibilityRole="button"
-                    accessibilityLabel="Search modules"
+                    accessibilityLabel={t('header.language')}
                     style={[
                       styles.iconBtn,
                       { backgroundColor: palette.cardSoft, borderColor: palette.border },
                     ]}>
-                    <AppIcon name="search" size={18} color={palette.text} />
+                    <AppIcon name="globe" size={17} color={palette.text} />
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() => setSearchOpen(true)}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('header.search')}
+                    style={[
+                      styles.iconBtn,
+                      { backgroundColor: palette.cardSoft, borderColor: palette.border },
+                    ]}>
+                    <AppIcon name="search" size={17} color={palette.text} />
                   </Pressable>
 
                   <Pressable
                     onPress={toggleMode}
                     accessibilityRole="button"
-                    accessibilityLabel={`Switch to ${mode === 'night' ? 'day' : 'night'} theme`}
+                    accessibilityLabel={t('header.theme')}
                     style={[
                       styles.iconBtn,
                       { backgroundColor: palette.cardSoft, borderColor: palette.border },
                     ]}>
                     <AppIcon
                       name={mode === 'night' ? 'sun' : 'moon'}
-                      size={18}
+                      size={17}
                       color={mode === 'night' ? palette.metrics.streak : palette.metrics.sleep}
                     />
                   </Pressable>
@@ -270,7 +334,7 @@ function PersistentAppChrome() {
                     }}
                     onLongPress={confirmSignOut}
                     accessibilityRole="button"
-                    accessibilityLabel="Open profile"
+                    accessibilityLabel={t('header.profile')}
                     style={[
                       styles.avatarBtn,
                       { backgroundColor: palette.cardSoft, borderColor: palette.borderStrong, overflow: 'hidden' },
@@ -292,38 +356,96 @@ function PersistentAppChrome() {
             </GlassSurface>
 
           <View style={styles.pillsWrap}>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.subPills}>
-              {pills.map((p) => {
-                const isOn = pathname === p.route;
-                return (
-                  <Pressable
-                    key={p.route}
-                    onPress={() => {
-                      if (!isOn) router.navigate(p.route as never);
-                    }}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: isOn }}
-                    style={[
-                      styles.subPill,
-                      {
-                        backgroundColor: isOn ? palette.accent : palette.card,
-                        borderColor: isOn ? palette.accent : palette.border,
-                      },
-                    ]}>
-                    <Text
-                      style={[
-                        styles.subPillText,
-                        { color: isOn ? palette.onAccent : palette.textSecondary },
+            {scrollTiles ? (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.subTilesScroll}>
+                {tiles.map((tile) => {
+                  const isOn = pathname === tile.route;
+                  const label = t(tile.labelKey);
+                  return (
+                    <Pressable
+                      key={tile.route}
+                      onPress={() => {
+                        if (!isOn) router.navigate(tile.route as never);
+                      }}
+                      accessibilityRole="tab"
+                      accessibilityLabel={label}
+                      accessibilityState={{ selected: isOn }}
+                      style={({ pressed }) => [
+                        styles.subTile,
+                        styles.subTileFixed,
+                        {
+                          backgroundColor: isOn ? palette.accent : palette.card,
+                          borderColor: isOn ? palette.accent : palette.border,
+                        },
+                        pressed && styles.pressed,
                       ]}>
-                      {p.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
+                      <AppIcon
+                        name={tile.icon}
+                        size={20}
+                        color={isOn ? palette.onAccent : palette.textPrimary}
+                      />
+                      <Text
+                        numberOfLines={2}
+                        style={[
+                          styles.subTileText,
+                          {
+                            color: isOn ? palette.onAccent : palette.textSecondary,
+                            fontFamily: font('bold'),
+                          },
+                        ]}>
+                        {label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            ) : (
+              <View style={styles.subTilesRow}>
+                {tiles.map((tile) => {
+                  const isOn = pathname === tile.route;
+                  const label = t(tile.labelKey);
+                  return (
+                    <Pressable
+                      key={tile.route}
+                      onPress={() => {
+                        if (!isOn) router.navigate(tile.route as never);
+                      }}
+                      accessibilityRole="tab"
+                      accessibilityLabel={label}
+                      accessibilityState={{ selected: isOn }}
+                      style={({ pressed }) => [
+                        styles.subTile,
+                        styles.subTileFlex,
+                        {
+                          backgroundColor: isOn ? palette.accent : palette.card,
+                          borderColor: isOn ? palette.accent : palette.border,
+                        },
+                        pressed && styles.pressed,
+                      ]}>
+                      <AppIcon
+                        name={tile.icon}
+                        size={20}
+                        color={isOn ? palette.onAccent : palette.textPrimary}
+                      />
+                      <Text
+                        numberOfLines={2}
+                        style={[
+                          styles.subTileText,
+                          {
+                            color: isOn ? palette.onAccent : palette.textSecondary,
+                            fontFamily: font('bold'),
+                          },
+                        ]}>
+                        {label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
           </View>
         </>
       ) : null}
@@ -396,42 +518,47 @@ function PersistentAppChrome() {
             style={styles.tabBarChrome}>
             <View style={styles.tabBar}>
               <TabButton
-                label="Train"
+                label={t('tabs.train')}
                 active={activeTab === 'train'}
                 icon="dumbbell"
+                fontFamily={font('bold')}
                 onPress={() => {
                   if (pathname !== '/home') router.navigate('/home' as never);
                 }}
               />
               <TabButton
-                label="Food"
+                label={t('tabs.food')}
                 active={activeTab === 'food'}
                 icon="food"
+                fontFamily={font('bold')}
                 onPress={() => {
                   if (pathname !== '/nutrition') router.navigate('/nutrition' as never);
                 }}
               />
               <TabButton
-                label="Coach"
+                label={t('tabs.coach')}
                 active={activeTab === 'coach'}
                 icon="sparkles"
+                fontFamily={font('bold')}
                 center
                 onPress={() => {
                   if (pathname !== '/coach') router.navigate('/coach' as never);
                 }}
               />
               <TabButton
-                label="Recover"
+                label={t('tabs.recover')}
                 active={activeTab === 'recover'}
                 icon="moon"
+                fontFamily={font('bold')}
                 onPress={() => {
                   if (pathname !== '/sleep') router.navigate('/sleep' as never);
                 }}
               />
               <TabButton
-                label="Me"
+                label={t('tabs.me')}
                 active={activeTab === 'me'}
                 icon="person"
+                fontFamily={font('bold')}
                 onPress={() => {
                   if (pathname !== '/profile') router.navigate('/profile' as never);
                 }}
@@ -457,7 +584,9 @@ function PersistentAppChrome() {
               intensity={38}
               borderColor={palette.borderStrong}
               contentStyle={styles.modalCard}>
-              <Text style={[styles.modalTitle, { color: palette.text }]}>Jump to...</Text>
+              <Text style={[styles.modalTitle, { color: palette.text, fontFamily: font('bold') }]}>
+                {t('search.title')}
+              </Text>
               <TextInput
                 style={[
                   styles.modalInput,
@@ -465,11 +594,12 @@ function PersistentAppChrome() {
                     backgroundColor: palette.cardSoft,
                     borderColor: palette.border,
                     color: palette.text,
+                    fontFamily: font('semi'),
                   },
                 ]}
                 value={searchQuery}
                 onChangeText={setSearchQuery}
-                placeholder="Search workout, food, sleep, help..."
+                placeholder={t('search.placeholder')}
                 placeholderTextColor={palette.subtle}
                 autoFocus
               />
@@ -493,6 +623,61 @@ function PersistentAppChrome() {
         </Pressable>
       </Modal>
 
+      {/* Header Language Picker Modal */}
+      <Modal
+        visible={langOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setLangOpen(false)}>
+        <Pressable
+          style={[styles.modalBackdrop, { backgroundColor: palette.scrim }]}
+          onPress={() => setLangOpen(false)}>
+          <Pressable onPress={() => {}} style={styles.modalCardWrap}>
+            <GlassSurface
+              radius={Radii.card}
+              blurPx={24}
+              intensity={38}
+              borderColor={palette.borderStrong}
+              contentStyle={styles.modalCard}>
+              <Text style={[styles.modalTitle, { color: palette.text, fontFamily: font('bold') }]}>
+                {t('profile.language')}
+              </Text>
+              <ScrollView style={{ maxHeight: 360 }} showsVerticalScrollIndicator={false}>
+                {SARVAM_LANGUAGES.map((l, idx) => {
+                  const active = appLanguage === l.code;
+                  return (
+                    <Pressable
+                      key={l.code}
+                      onPress={() => {
+                        setAppLanguage(l.code);
+                        setLangOpen(false);
+                      }}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
+                      style={[
+                        styles.modalRow,
+                        idx === 0 && { borderTopWidth: 0 },
+                        { borderTopColor: palette.border },
+                      ]}>
+                      <Text
+                        style={[
+                          styles.modalRowText,
+                          { color: active ? palette.accent : palette.text },
+                        ]}>
+                        {l.short} · {l.label}
+                      </Text>
+                      {active ? (
+                        <Text style={{ color: palette.accent, fontWeight: '700' }}>✓</Text>
+                      ) : null}
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            </GlassSurface>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
       {/* Quick Add Sheet */}
       <Modal
         visible={quickAddOpen}
@@ -510,27 +695,32 @@ function PersistentAppChrome() {
               borderColor={palette.borderStrong}
               style={styles.sheetGlass}
               contentStyle={styles.sheetCard}>
-              <Text style={[styles.modalTitle, { color: palette.text }]}>Quick Add</Text>
+              <Text style={[styles.modalTitle, { color: palette.text, fontFamily: font('bold') }]}>
+                {t('quick.title')}
+              </Text>
               <View style={styles.sheetGrid}>
                 <QuickAddTile
-                  label="Log Set"
+                  label={t('quick.logSet')}
                   color={palette.metrics.workout}
+                  fontFamily={font('bold')}
                   onPress={() => {
                     setQuickAddOpen(false);
                     router.navigate('/push' as never);
                   }}
                 />
                 <QuickAddTile
-                  label="Log Meal"
+                  label={t('quick.logMeal')}
                   color={palette.metrics.calories}
+                  fontFamily={font('bold')}
                   onPress={() => {
                     setQuickAddOpen(false);
                     router.navigate('/foodsearch' as never);
                   }}
                 />
                 <QuickAddTile
-                  label="+250 ml Water"
+                  label={t('quick.addWater')}
                   color={palette.metrics.water}
+                  fontFamily={font('bold')}
                   onPress={() => {
                     addWaterMl(250);
                     completeQuest('log_water');
@@ -539,8 +729,9 @@ function PersistentAppChrome() {
                   }}
                 />
                 <QuickAddTile
-                  label="Log Sleep"
+                  label={t('quick.logSleep')}
                   color={palette.metrics.sleep}
+                  fontFamily={font('bold')}
                   onPress={() => {
                     setQuickAddOpen(false);
                     router.navigate('/sleep' as never);
@@ -562,10 +753,12 @@ function PersistentAppChrome() {
 function QuickAddTile({
   label,
   color,
+  fontFamily,
   onPress,
 }: {
   label: string;
   color: string;
+  fontFamily?: string;
   onPress: () => void;
 }) {
   const { palette } = useTheme();
@@ -578,7 +771,15 @@ function QuickAddTile({
         { backgroundColor: palette.cardSoft, borderColor: color },
         pressed && styles.pressed,
       ]}>
-      <Text style={[styles.quickTileText, { color: palette.textPrimary }]}>{label}</Text>
+      <Text
+        style={[
+          styles.quickTileText,
+          { color: palette.textPrimary },
+          fontFamily ? { fontFamily } : undefined,
+        ]}
+        numberOfLines={2}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -587,12 +788,14 @@ function TabButton({
   label,
   active,
   icon,
+  fontFamily,
   center = false,
   onPress,
 }: {
   label: string;
   active: boolean;
   icon: AppIconName;
+  fontFamily?: string;
   center?: boolean;
   onPress: () => void;
 }) {
@@ -601,6 +804,7 @@ function TabButton({
     <Pressable
       onPress={onPress}
       accessibilityRole="tab"
+      accessibilityLabel={label}
       accessibilityState={{ selected: active }}
       style={({ pressed }) => [styles.tabItem, pressed && styles.pressed]}>
       <View
@@ -622,7 +826,13 @@ function TabButton({
           color={center ? palette.onAccent : active ? palette.accent : palette.textSecondary}
         />
       </View>
-      <Text style={[styles.tabLabel, { color: active ? palette.accent : palette.textSecondary }]}>
+      <Text
+        numberOfLines={1}
+        style={[
+          styles.tabLabel,
+          { color: active ? palette.accent : palette.textSecondary },
+          fontFamily ? { fontFamily } : undefined,
+        ]}>
         {label}
       </Text>
     </Pressable>
@@ -637,6 +847,24 @@ export default function RootLayout() {
     Inter_400Regular,
     Inter_500Medium,
     Inter_600SemiBold,
+    NotoSansDevanagari_400Regular,
+    NotoSansDevanagari_600SemiBold,
+    NotoSansTamil_400Regular,
+    NotoSansTamil_600SemiBold,
+    NotoSansTelugu_400Regular,
+    NotoSansTelugu_600SemiBold,
+    NotoSansKannada_400Regular,
+    NotoSansKannada_600SemiBold,
+    NotoSansBengali_400Regular,
+    NotoSansBengali_600SemiBold,
+    NotoSansGujarati_400Regular,
+    NotoSansGujarati_600SemiBold,
+    NotoSansMalayalam_400Regular,
+    NotoSansMalayalam_600SemiBold,
+    NotoSansGurmukhi_400Regular,
+    NotoSansGurmukhi_600SemiBold,
+    NotoSansOriya_400Regular,
+    NotoSansOriya_600SemiBold,
   });
 
   useEffect(() => {
@@ -708,26 +936,26 @@ const styles = StyleSheet.create({
   headerRight: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Space.sm,
+    gap: 6,
   },
   iconBtn: {
-    width: 44,
-    height: 44,
+    width: 38,
+    height: 38,
     borderRadius: Radii.pill,
-    borderWidth: 2,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarBtn: {
-    width: 44,
-    height: 44,
+    width: 38,
+    height: 38,
     borderRadius: Radii.pill,
-    borderWidth: 2,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarText: {
-    fontSize: 16,
+    fontSize: 15,
     fontFamily: PixelFonts.displayBold,
   },
   avatarImg: {
@@ -739,22 +967,38 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
     paddingTop: Space.sm,
-    paddingBottom: 4,
+    paddingBottom: 6,
   },
-  subPills: {
+  subTilesRow: {
+    flexDirection: 'row',
     paddingHorizontal: Space.md,
-    gap: Space.sm,
+    gap: 8,
   },
-  subPill: {
-    minHeight: 36,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: Radii.pill,
-    borderWidth: 2,
+  subTilesScroll: {
+    paddingHorizontal: Space.md,
+    gap: 8,
+  },
+  subTile: {
+    minHeight: 68,
+    borderRadius: Radii.md,
+    borderWidth: 1,
+    paddingHorizontal: 6,
+    paddingVertical: 8,
+    alignItems: 'center',
     justifyContent: 'center',
+    gap: 5,
   },
-  subPillText: {
-    fontSize: 12.5,
+  subTileFlex: {
+    flex: 1,
+    flexBasis: 0,
+  },
+  subTileFixed: {
+    width: 72,
+  },
+  subTileText: {
+    fontSize: 12,
+    lineHeight: 14,
+    textAlign: 'center',
     fontFamily: PixelFonts.bodyBold,
   },
   stackWrap: {
