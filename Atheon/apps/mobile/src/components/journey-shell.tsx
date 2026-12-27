@@ -1,7 +1,8 @@
 import React from 'react';
 import { RefreshControlProps, ScrollView, StyleSheet } from 'react-native';
 
-import { Space } from '@/constants/journey-theme';
+import { arcadeTheme, Space } from '@/constants/journey-theme';
+import { useTheme } from '@/context/theme-context';
 
 /**
  * Lightweight content-only scroll container.
@@ -20,10 +21,11 @@ export function JourneyShell({
   children: React.ReactNode;
 }) {
   const isAuth = stepNumber === '01';
+  const { mode } = useTheme();
 
   return (
     <ScrollView
-      style={[styles.scroll, { backgroundColor: 'transparent' }]}
+      style={[styles.scroll, { backgroundColor: arcadeTheme(mode).sky }]}
       contentContainerStyle={[
         styles.content,
         { paddingTop: isAuth ? 28 : Space.md },

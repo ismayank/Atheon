@@ -118,6 +118,16 @@ describe('email OTP', () => {
     clientVersion: 'test',
   });
 
+  it('directs an unregistered email to signup without issuing a login code', async () => {
+    users.findUnique.mockResolvedValue(null);
+    await expect(service.requestOtp({ email, purpose: 'LOGIN' })).rejects.toMatchObject({
+      status: 404,
+      message: expect.stringContaining('Create Account'),
+    });
+    expect(challenges.create).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it('retries a pre-delivery SMTP timeout with the same OTP challenge', async () => {
     send.mockRejectedValueOnce(
       Object.assign(new Error('Greeting timeout'), {

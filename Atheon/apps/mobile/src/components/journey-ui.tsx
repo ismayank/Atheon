@@ -8,9 +8,8 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-import { GlassSurface } from '@/components/glass-surface';
 import { GameButton, PixelProgressBar, ReadinessRing } from '@/components/pixel-ui';
-import { PixelFonts, Radii, Space } from '@/constants/journey-theme';
+import { arcadeTheme, PixelFonts, Radii, Space } from '@/constants/journey-theme';
 import { useTheme } from '@/context/theme-context';
 
 export { GameButton, QuestCard, XPBar, CoinBadge, ReadinessRing, StatTile, EmptyState, ErrorState, Skeleton, Toast } from '@/components/pixel-ui';
@@ -174,14 +173,11 @@ export function ScreenCard({
   dark?: boolean;
   style?: ViewStyle;
 }) {
+  const { mode } = useTheme();
   return (
-    <GlassSurface
-      radius={Radii.card}
-      intensity={22}
-      blurPx={16}
-      contentStyle={[styles.card, style]}>
+    <View style={[styles.card, arcadeTheme(mode).face, style]}>
       {children}
-    </GlassSurface>
+    </View>
   );
 }
 
@@ -201,8 +197,8 @@ export function ScreenChip({
   const chipColor = color ?? palette.accent;
   const chipStyle = [
     styles.chip,
-    { backgroundColor: palette.cardSoft, borderColor: color ?? palette.border },
-    active && { backgroundColor: palette.accentSoft, borderColor: chipColor },
+    arcadeTheme(palette.mode).face,
+    active && { borderColor: chipColor },
   ];
   const textStyle = [styles.chipText, { color: active ? palette.textPrimary : palette.textSecondary }];
   if (onPress) {
@@ -270,7 +266,7 @@ export function StepperControl({
           accessibilityLabel={`Decrease ${label}`}
           style={({ pressed }) => [
             styles.stepBtn,
-            { backgroundColor: palette.cardSoft, borderColor: palette.borderStrong },
+            arcadeTheme(palette.mode).face,
             pressed && styles.pressed,
           ]}>
           <Text style={[styles.stepBtnText, { color: palette.text }]}>−</Text>
@@ -282,7 +278,7 @@ export function StepperControl({
           accessibilityLabel={`Increase ${label}`}
           style={({ pressed }) => [
             styles.stepBtn,
-            { backgroundColor: palette.cardSoft, borderColor: palette.borderStrong },
+            arcadeTheme(palette.mode).face,
             pressed && styles.pressed,
           ]}>
           <Text style={[styles.stepBtnText, { color: palette.text }]}>+</Text>

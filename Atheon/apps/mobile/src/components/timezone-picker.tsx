@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTheme } from '@/context/theme-context';
-import { Radii } from '@/constants/journey-theme';
+import { arcadeTheme } from '@/constants/journey-theme';
 
 const commonZones = [
   'UTC', 'Asia/Kolkata', 'Asia/Dubai', 'Asia/Kathmandu', 'Asia/Singapore', 'Asia/Tokyo',
@@ -29,15 +29,16 @@ export function TimezonePicker({ value, onChange }: { value: string | null; onCh
   const close = () => { setOpen(false); setQuery(''); setLimit(12); };
   const choose = (zone: string | null) => { onChange(zone); close(); };
   const text = { color: palette.text };
+  const { face } = arcadeTheme(palette.mode);
   return (
     <View style={{ gap: 6 }}>
       <Pressable accessibilityRole="button" accessibilityLabel="Choose timezone" accessibilityState={{ expanded: open }}
-        style={[styles.field, { borderColor: palette.border, backgroundColor: palette.card }]}
+        style={[styles.field, face]}
         onPress={() => open ? close() : setOpen(true)}>
         <Text style={text}>{value ? label(value) : 'Select timezone (optional)'} {open ? '▴' : '▾'}</Text>
       </Pressable>
-      {open && <View style={[styles.field, { borderColor: palette.border, backgroundColor: palette.card }]}>
-        <TextInput accessibilityLabel="Search timezones" style={[styles.search, text]}
+      {open && <View style={[styles.field, face]}>
+        <TextInput accessibilityLabel="Search timezones" style={[styles.search, text, face, { boxShadow: 'none' }]}
           placeholder="Search, e.g. Mumbai" placeholderTextColor={palette.muted}
           value={query} onChangeText={s => { setQuery(s); setLimit(12); }} />
         <Pressable accessibilityRole="button" style={styles.option} onPress={() => choose(null)}>
@@ -59,7 +60,7 @@ export function TimezonePicker({ value, onChange }: { value: string | null; onCh
 }
 
 const styles = StyleSheet.create({
-  field: { borderWidth: 1, borderRadius: Radii.sm, padding: 12 },
+  field: { padding: 12, minHeight: 46 },
   search: { padding: 8, fontSize: 16 },
   option: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
 });

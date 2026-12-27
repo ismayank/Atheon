@@ -6,6 +6,7 @@ import { TimezonePicker } from '@/components/timezone-picker';
 import { JourneyButton, ScreenCard, ScreenSub, ScreenTitle, ScreenTopRow } from '@/components/journey-ui';
 import { useJourney } from '@/context/journey-context';
 import { useTheme } from '@/context/theme-context';
+import { arcadeTheme, PixelFonts } from '@/constants/journey-theme';
 import { cleanSettings, equipment, type Preferences } from '@/services/onboarding';
 
 export default function PreferencesScreen() {
@@ -26,11 +27,12 @@ export default function PreferencesScreen() {
     } catch (e) { setError(e instanceof Error ? e.message : 'Check your preferences.'); }
   }
   const text = { color: palette.textPrimary };
-  const input = [styles.input, text, { borderColor: palette.borderStrong }];
+  const { face, ink } = arcadeTheme(palette.mode);
+  const input = [styles.input, text, face, { boxShadow: 'none' }];
   function choice(value: string, checked: boolean, press: () => void) {
     return <Pressable key={value} accessibilityRole="checkbox" accessibilityState={{ checked }}
-      onPress={press} style={[styles.choice, { borderColor: checked ? palette.accent : palette.borderStrong }]}>
-      <Text style={text}>{checked ? '✓ ' : ''}{value.replace(/_/g, ' ').toLowerCase()}</Text>
+      onPress={press} style={({ pressed }) => [styles.choice, face, checked && { backgroundColor: '#FFD12E' }, pressed && { opacity: 0.8 }]}>
+      <Text style={[{ fontFamily: PixelFonts.bodyBold }, checked ? { color: '#111827' } : text]}>{checked ? '✓ ' : ''}{value.replace(/_/g, ' ').toLowerCase()}</Text>
     </Pressable>;
   }
   return <JourneyShell stepNumber="04">
@@ -59,14 +61,14 @@ export default function PreferencesScreen() {
           : item === 'NONE' ? ['NONE'] : [...settings.availableEquipment.filter((v) => v !== 'NONE'), item] }));
       })}</View>
     </ScreenCard>
-    {error || onboarding.error ? <Text accessibilityRole="alert" style={text}>{error || onboarding.error}</Text> : null}
+    {error || onboarding.error ? <Text accessibilityRole="alert" style={[text, { borderLeftWidth: 3, borderLeftColor: ink, paddingLeft: 8 }]}>{error || onboarding.error}</Text> : null}
     <JourneyButton label="Customize daily targets" onPress={next} />
     <JourneyButton label="Back to goal" variant="ghost" onPress={() => onboarding.phase === 'setup' ? onboarding.edit({ step: 'goal' }) : router.navigate('/goal')} />
   </JourneyShell>;
 }
 const styles = StyleSheet.create({
   field: { gap: 4, marginVertical: 8 },
-  input: { minHeight: 46, borderWidth: 1, borderRadius: 6, paddingHorizontal: 10 },
+  input: { minHeight: 46, paddingHorizontal: 12, fontFamily: PixelFonts.body, fontSize: 16 },
   choice: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderWidth: 1.5, borderRadius: 8 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 8 },
 });

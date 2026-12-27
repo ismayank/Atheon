@@ -19,7 +19,7 @@ import Svg, { Rect } from 'react-native-svg';
 import { GlassSurface } from '@/components/glass-surface';
 import { triggerHaptic } from '@/components/motion-ui';
 import { PixelIcon, PixelIconName } from '@/components/pixel-icon';
-import { PixelFonts, Radii, Space } from '@/constants/journey-theme';
+import { arcadeTheme, PixelFonts, Radii, Space } from '@/constants/journey-theme';
 import { useTheme } from '@/context/theme-context';
 import { useT } from '@/i18n';
 
@@ -48,8 +48,8 @@ export function GameButton({
   const scale = useSharedValue(1);
 
   const isPrimary = tone === 'grass' || tone === 'berry';
-  const bg = isPrimary ? palette.accent : palette.cardSoft;
-  const textColor = isPrimary ? palette.onAccent : palette.textPrimary;
+  const bg = isPrimary ? (tone === 'berry' ? '#FB7185' : '#35C759') : '#FFD12E';
+  const textColor = '#111827';
 
   const animStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
@@ -92,16 +92,15 @@ export function GameButton({
         accessibilityLabel={accessibilityLabel ?? label}
         style={[
           styles.btnOuter,
-          { backgroundColor: bg },
           disabled && styles.disabled,
         ]}>
         <View
           style={[
             styles.btnFace,
+            arcadeTheme(palette.mode).face,
             {
               backgroundColor: bg,
-              borderColor: isPrimary ? palette.accent : palette.border,
-              opacity: pressed ? 0.88 : 1,
+              ...(pressed && { boxShadow: 'none', transform: [{ translateX: 3 }, { translateY: 3 }] }),
             },
           ]}>
           <Text
@@ -109,7 +108,9 @@ export function GameButton({
               styles.btnText,
               {
                 color: textColor,
-                fontFamily: isIndic ? font('bold') : PixelFonts.displayBold,
+                fontFamily: isIndic ? font('bold') : PixelFonts.pixel,
+                fontSize: isIndic ? 15 : 10,
+                textAlign: 'center',
               },
             ]}>
             {label}

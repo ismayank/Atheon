@@ -6,6 +6,7 @@ import {
   HttpException,
   HttpStatus,
   BadRequestException,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -123,7 +124,6 @@ export class AuthService {
     const email = dto.email.trim().toLowerCase();
     const purpose = dto.purpose;
 
-    // Return a generic response regardless of account eligibility.
     const genericResponse = {
       message:
         'If the request can be processed, a verification code will be sent.',
@@ -138,7 +138,10 @@ export class AuthService {
       return genericResponse;
     }
 
-    if (purpose === 'LOGIN' && (!existingUser || !existingUser.isActive)) {
+    if (purpose === 'LOGIN' && !existingUser) {
+      throw new NotFoundException('No account found for this email. Check the address or choose Create Account.');
+    }
+    if (purpose === 'LOGIN' && !existingUser?.isActive) {
       return genericResponse;
     }
     const now = new Date();

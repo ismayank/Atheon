@@ -53,7 +53,7 @@ flowchart LR
 
 - **`Atheon/apps/mobile`** — Cross-platform iOS, Android, and Web client built with Expo Router, React Native, Reanimated, `expo-audio`, `expo-image-picker`, `expo-blur`, `react-native-svg`, and 11-language static i18n JSON bundles (`Noto Sans` scripts).
 - **`Atheon/apps/api`** — NestJS backend with strict `ValidationPipe` DTOs, JWT access/refresh sessions, rate limiting (`@nestjs/throttler`), Swagger docs, and modular domains:
-  - `auth` — Email-only OTP (`SIGNUP` / `LOGIN`) via Gmail SMTP with anti-enumeration & 60s cooldown, plus real Google Sign-In (`POST /api/v1/auth/google` & `/google/link`).
+  - `auth` — Email OTP (`SIGNUP` / `LOGIN`) via Gmail SMTP with a 60s resend cooldown. Email login returns `404` for an unregistered address so the UI can direct the user to Create Account; this reveals whether an address is registered. Google Sign-In uses `POST /api/v1/auth/google` and `/google/link`.
   - `profile` & `onboarding` — User profile (`displayName`, `dateOfBirth`, `heightCm`, `gender`, `activityLevel`), targets, and first-time `/setup-profile` flow asking for **name, age, and weight** whenever missing.
   - `training`, `nutrition`, `wellness`, `reports` — Workouts, meals, daily steps, hydration, recovery check-ins, body metrics (weight history), and weekly summaries.
   - `ai` — Server-side gateway for all Sarvam AI endpoints (keeps `SARVAM_API_KEY` off the client).

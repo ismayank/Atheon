@@ -4,9 +4,8 @@ import Svg, { Path } from 'react-native-svg';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BrandMark } from '@/components/brand-mark';
-import { AmbientBlobs } from '@/components/glass-surface';
 import { PixelProgressBar } from '@/components/pixel-ui';
-import { PixelFonts, Space } from '@/constants/journey-theme';
+import { arcadeTheme, PixelFonts, Space } from '@/constants/journey-theme';
 import { useTheme } from '@/context/theme-context';
 
 function RetroGround({ isDay }: { isDay: boolean }) {
@@ -113,7 +112,7 @@ function DumbbellLoader({ label }: { label: string }) {
 export function LoadingScreen({ label }: { label: string }) {
   const { mode, reduceMotion } = useTheme();
   const isDay = mode === 'day';
-  const bg = isDay ? '#EAF6FF' : '#0B1030';
+  const bg = arcadeTheme(mode).sky;
   const border = isDay ? '#111827' : '#050814';
   const shadow = isDay ? '#111827' : '#04060F';
   const [pct, setPct] = useState(reduceMotion ? 75 : 22);
@@ -128,7 +127,6 @@ export function LoadingScreen({ label }: { label: string }) {
 
   return (
     <View style={[styles.root, { backgroundColor: bg }]} accessibilityState={{ busy: true }}>
-      <AmbientBlobs />
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
         <View style={styles.center}>
           <View style={styles.cardOuter}>

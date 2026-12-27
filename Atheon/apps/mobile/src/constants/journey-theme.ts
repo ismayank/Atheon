@@ -1,5 +1,20 @@
 export type ThemeMode = 'night' | 'day';
 
+export function arcadeTheme(mode: ThemeMode) {
+  const day = mode === 'day';
+  const ink = day ? '#111827' : '#050814';
+  const shadow = day ? '#111827' : '#04060F';
+  return {
+    sky: day ? '#EAF6FF' : '#0B1030',
+    ink,
+    face: {
+      borderColor: ink, borderWidth: 3, borderRadius: 6,
+      backgroundColor: day ? '#FFFFFF' : '#141B44',
+      boxShadow: `4px 4px 0px ${shadow}`,
+    },
+  };
+}
+
 export type MetricTokenKey =
   | 'steps'
   | 'water'

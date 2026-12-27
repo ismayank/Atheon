@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 
 import { JourneyShell } from '@/components/journey-shell';
 import { JourneyButton, ScreenSub, ScreenTitle, ScreenTopRow } from '@/components/journey-ui';
-import { JourneyFonts, JourneyRadii } from '@/constants/journey-theme';
+import { arcadeTheme, JourneyFonts, JourneyRadii } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
 import { useTheme } from '@/context/theme-context';
 import { GOAL_PRESETS, GoalKey } from '@/data/mock-data';
@@ -36,10 +36,8 @@ export default function GoalOnboardingScreen() {
               onPress={() => setGoal(key)}
               style={({ pressed }) => [
                 styles.opt,
-                {
-                  backgroundColor: palette.card,
-                  borderColor: isOn ? palette.accent : palette.border,
-                },
+                arcadeTheme(palette.mode).face,
+                isOn && { backgroundColor: palette.mode === 'day' ? '#FFF1B5' : '#283456' },
                 pressed && styles.pressed,
               ]}>
               <View style={styles.optTop}>
