@@ -13,7 +13,7 @@ import {
   WEEKLY_VOLUME_HISTORY,
   WorkoutExerciseItem,
 } from '@/data/mock-data';
-import { apiHooks, authApi, AuthTokens, AuthUser } from '@/services/api-hooks';
+import { apiHooks, authApi, AuthPurpose, AuthTokens, AuthUser } from '@/services/api-hooks';
 import { HealthSummary } from '@/services/permissions';
 import { CoachContextSnapshot, sarvamAi, SarvamLanguageCode } from '@/services/sarvam-ai';
 import { secureAuthStorage } from '@/services/secure-auth';
@@ -47,6 +47,8 @@ type JourneyContextValue = {
   // Auth
   email: string;
   setEmail: (v: string) => void;
+  otpChallenge: { email: string; purpose: AuthPurpose } | null;
+  setOtpChallenge: (c: { email: string; purpose: AuthPurpose } | null) => void;
   authUser: AuthUser | null;
   authTokens: AuthTokens | null;
   setAuthSession: (user: AuthUser, tokens: AuthTokens) => void;
@@ -139,6 +141,7 @@ const JourneyContext = createContext<JourneyContextValue | null>(null);
 
 export function JourneyProvider({ children }: { children: React.ReactNode }) {
   const [email, setEmail] = useState('');
+  const [otpChallenge, setOtpChallenge] = useState<{ email: string; purpose: AuthPurpose } | null>(null);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [authTokens, setAuthTokens] = useState<AuthTokens | null>(null);
   const [profilePhotoUri, setProfilePhotoUri] = useState<string | null>(null);
@@ -408,6 +411,8 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
   const value: JourneyContextValue = {
     email,
     setEmail,
+    otpChallenge,
+    setOtpChallenge,
     authUser,
     authTokens,
     setAuthSession,

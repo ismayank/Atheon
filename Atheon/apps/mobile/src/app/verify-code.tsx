@@ -6,7 +6,7 @@ import { BrandMark } from '@/components/brand-mark';
 import { LoadingScreen } from '@/components/loading-screen';
 import { PixelIcon } from '@/components/pixel-icon';
 import { PixelFonts, Space } from '@/constants/journey-theme';
-import { useAccount } from '@/context/account-context';
+import { useJourney } from '@/context/journey-context';
 import { useTheme } from '@/context/theme-context';
 import { authApi } from '@/services/api-hooks';
 
@@ -83,7 +83,7 @@ function RetroGround({ isDay }: { isDay: boolean }) {
 
 export default function VerifyCodeScreen() {
   const { mode } = useTheme();
-  const { challenge, setChallenge, login } = useAccount();
+  const { otpChallenge, setOtpChallenge, setAuthSession } = useJourney();
   const router = useRouter();
 
   const isDay = mode === 'day';
@@ -100,8 +100,8 @@ export default function VerifyCodeScreen() {
   const [error, setError] = useState('');
   const [resent, setResent] = useState(false);
 
-  if (!challenge) return <Redirect href="/" />;
-  const { email, purpose } = challenge;
+  if (!otpChallenge) return <Redirect href="/" />;
+  const { email, purpose } = otpChallenge;
 
   async function submit(resend: boolean) {
     if (pending || (!resend && code.length !== 6)) return;
@@ -114,7 +114,9 @@ export default function VerifyCodeScreen() {
         setResent(true);
       } else {
         const { user, tokens } = await authApi.verifyOtp(email, purpose, code);
-        await login({ user, tokens }, challenge?.offerGoogleLink);
+        setAuthSession(user, tokens);
+        setOtpChallenge(null);
+        router.replace('/home' as never);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to complete verification.');
@@ -218,7 +220,7 @@ export default function VerifyCodeScreen() {
                 fg="#111827"
                 isDay={isDay}
                 onPress={() => {
-                  setChallenge(null);
+                  setOtpChallenge(null);
                   if (router.canGoBack()) router.back();
                   else router.replace('/');
                 }}

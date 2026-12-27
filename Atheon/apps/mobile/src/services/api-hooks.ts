@@ -94,6 +94,13 @@ async function apiRequest<T>(
 }
 
 export const authApi = {
+  google(idToken: string) {
+    return apiRequest<VerifyOtpResponse>('/auth/google', {
+      method: 'POST',
+      body: JSON.stringify({ idToken }),
+    });
+  },
+
   requestOtp(email: string, purpose: AuthPurpose) {
     return apiRequest<RequestOtpResponse>('/auth/request-otp', {
       method: 'POST',

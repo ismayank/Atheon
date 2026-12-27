@@ -1,18 +1,15 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Image } from 'expo-image';
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 
 import { BrandMark } from '@/components/brand-mark';
+import { GoogleCredential } from '@/components/google-credential';
 import { LoadingScreen } from '@/components/loading-screen';
 import { PixelIcon } from '@/components/pixel-icon';
-import { TEST_ACCOUNT } from '@/config/test-account.local';
 import { PixelFonts, Space } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
 import { useTheme } from '@/context/theme-context';
-import { apiHooks, authApi, type AuthPurpose } from '@/services/api-hooks';
-
-const GOOGLE_LOGO_URI = 'https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg';
+import { ApiError, authApi, type AuthPurpose } from '@/services/api-hooks';
 
 function RetroButton({
   label,
@@ -88,7 +85,7 @@ function RetroGround({ isDay }: { isDay: boolean }) {
 export default function SignInScreen() {
   const router = useRouter();
   const { mode } = useTheme();
-  const { setAuthSession, setEmail: setJourneyEmail } = useJourney();
+  const { authUser, setAuthSession, setEmail: setJourneyEmail, setOtpChallenge } = useJourney();
 
   const isDay = mode === 'day';
   const skyBg = isDay ? '#EAF6FF' : '#0B1030';
@@ -102,19 +99,19 @@ export default function SignInScreen() {
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [oauthMsg, setOauthMsg] = useState('');
-  const [googleDown, setGoogleDown] = useState(false);
+
+  if (authUser) return <Redirect href="/home" />;
 
   const handleSendCode = async () => {
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || busy) return;
 
     setErrorMsg('');
-    setOauthMsg('');
     setBusy(true);
     try {
       await authApi.requestOtp(cleanEmail, purpose);
       setJourneyEmail(cleanEmail);
+      setOtpChallenge({ email: cleanEmail, purpose });
       router.push('/verify-code' as never);
     } catch (e) {
       setErrorMsg(
@@ -127,32 +124,25 @@ export default function SignInScreen() {
     }
   };
 
-  const handleGoogleSignIn = () => {
+  const handleGoogleCredential = async (idToken: string) => {
     setErrorMsg('');
-    apiHooks.continueWithOAuth('google');
-    setOauthMsg(
-      'Google OAuth hook ready — connect OAuth credentials on the API to enable live sign-in.',
-    );
-  };
-
-  const enterDevSession = () => {
-    setErrorMsg('');
-    setAuthSession(
-      {
-        id: TEST_ACCOUNT.id,
-        email: TEST_ACCOUNT.email,
-        displayName: TEST_ACCOUNT.displayName,
-        avatarUrl: null,
-      },
-      {
-        accessToken: 'local-test-access',
-        refreshToken: 'local-test-refresh',
-        tokenType: 'Bearer',
-        expiresIn: 900,
-        refreshTokenExpiresIn: 2592000,
-      },
-    );
-    router.replace('/home' as never);
+    setBusy(true);
+    try {
+      const { user, tokens } = await authApi.google(idToken);
+      setAuthSession(user, tokens);
+      router.replace('/home' as never);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        setPurpose('LOGIN');
+        setErrorMsg(
+          'That Google email already has an Atheon account. Enter your email to sign in with a code.',
+        );
+      } else {
+        setErrorMsg(e instanceof Error ? e.message : 'Google sign-in failed.');
+      }
+    } finally {
+      setBusy(false);
+    }
   };
 
   if (busy) return <LoadingScreen label="Contacting Atheon..." />;
@@ -181,7 +171,7 @@ export default function SignInScreen() {
               {purpose === 'LOGIN' ? 'Sign in to Atheon' : 'Create your account'}
             </Text>
             <Text style={[styles.sub, { color: textSecondary }]}>
-              Enter your email or username to receive a one-time verification code.
+              Enter your email to receive a one-time verification code.
             </Text>
 
             <View style={styles.form}>
@@ -226,31 +216,12 @@ export default function SignInScreen() {
                 <View style={[styles.orLine, { backgroundColor: isDay ? '#CBD5E1' : '#334155' }]} />
               </View>
 
-              <Pressable
-                onPress={handleGoogleSignIn}
-                onPressIn={() => setGoogleDown(true)}
-                onPressOut={() => setGoogleDown(false)}
-                accessibilityRole="button"
-                accessibilityLabel="Continue with Google"
-                style={styles.btnOuter}>
-                <View pointerEvents="none" style={[styles.btnShadow, { backgroundColor: shadow }]} />
-                <View
-                  style={[
-                    styles.googleFace,
-                    {
-                      backgroundColor: '#FFFFFF',
-                      borderColor: border,
-                      transform: [{ translateX: googleDown ? 3 : 0 }, { translateY: googleDown ? 3 : 0 }],
-                    },
-                  ]}>
-                  <Image
-                    source={{ uri: GOOGLE_LOGO_URI }}
-                    style={styles.googleLogo}
-                    contentFit="contain"
-                  />
-                  <Text style={styles.googleText}>Continue with Google</Text>
-                </View>
-              </Pressable>
+              <View style={styles.googleWrap}>
+                <GoogleCredential
+                  onCredential={handleGoogleCredential}
+                  onError={(msg) => setErrorMsg(msg)}
+                />
+              </View>
 
               <RetroButton
                 label={purpose === 'LOGIN' ? 'CREATE ACCOUNT' : 'HAVE AN ACCOUNT? SIGN IN'}
@@ -262,36 +233,9 @@ export default function SignInScreen() {
                   setPurpose((p) => (p === 'LOGIN' ? 'SIGNUP' : 'LOGIN'));
                 }}
               />
-
-              {oauthMsg ? (
-                <View style={[styles.infoBox, { backgroundColor: '#2E9BFF', borderColor: border }]}>
-                  <Text style={styles.infoText}>{oauthMsg}</Text>
-                </View>
-              ) : null}
             </View>
           </View>
         </View>
-
-        {__DEV__ ? (
-          <View style={styles.cardOuter}>
-            <View pointerEvents="none" style={[styles.cardShadow, { backgroundColor: shadow }]} />
-            <View style={[styles.devCard, { backgroundColor: cardBg, borderColor: border }]}>
-              <View style={[styles.devTagChip, { backgroundColor: '#FFD12E', borderColor: border }]}>
-                <Text style={styles.devTag}>DEV QUICK ENTRY</Text>
-              </View>
-              <Text style={[styles.devLine, { color: textSecondary }]}>
-                {TEST_ACCOUNT.email}
-              </Text>
-              <RetroButton
-                label="ENTER APP"
-                bg="#2E9BFF"
-                fg="#111827"
-                isDay={isDay}
-                onPress={enterDevSession}
-              />
-            </View>
-          </View>
-        ) : null}
 
         <Text style={[styles.disclaimer, { color: textSecondary }]}>
           ATEHON provides fitness tracking estimates, not medical advice.
@@ -319,6 +263,7 @@ const styles = StyleSheet.create({
     maxWidth: 480,
     width: '100%',
     alignSelf: 'center',
+    justifyContent: 'center',
   },
   hero: {
     alignItems: 'center',
@@ -395,18 +340,6 @@ const styles = StyleSheet.create({
     fontFamily: PixelFonts.bodyBold,
     textAlign: 'center',
   },
-  infoBox: {
-    borderWidth: 2,
-    borderRadius: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-  },
-  infoText: {
-    color: '#111827',
-    fontSize: 12,
-    fontFamily: PixelFonts.bodyBold,
-    textAlign: 'center',
-  },
   btnOuter: {
     position: 'relative',
     paddingRight: 4,
@@ -447,48 +380,9 @@ const styles = StyleSheet.create({
     fontSize: 8.5,
     fontFamily: PixelFonts.pixel,
   },
-  googleFace: {
-    minHeight: 46,
-    flexDirection: 'row',
+  googleWrap: {
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-    borderRadius: 6,
-    borderWidth: 3,
-    paddingHorizontal: Space.md,
-  },
-  googleLogo: {
-    width: 20,
-    height: 20,
-  },
-  googleText: {
-    color: '#111827',
-    fontSize: 14.5,
-    fontFamily: PixelFonts.displayBold,
-  },
-  devCard: {
-    borderRadius: 8,
-    borderWidth: 3,
-    padding: Space.md,
-    gap: 8,
-    alignItems: 'stretch',
-  },
-  devTagChip: {
-    alignSelf: 'center',
-    borderWidth: 2,
-    borderRadius: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  devTag: {
-    color: '#111827',
-    fontSize: 8,
-    fontFamily: PixelFonts.pixel,
-  },
-  devLine: {
-    fontSize: 12,
-    fontFamily: PixelFonts.bodySemi,
-    textAlign: 'center',
+    paddingVertical: 4,
   },
   disclaimer: {
     fontSize: 11.5,

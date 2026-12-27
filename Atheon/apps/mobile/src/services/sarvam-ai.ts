@@ -1,5 +1,23 @@
 import { Platform } from 'react-native';
 import { API_BASE_URL } from '@/services/api-hooks';
+import { secureAuthStorage } from '@/services/secure-auth';
+
+async function getAiHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  try {
+    const raw = await secureAuthStorage.loadSession();
+    if (raw) {
+      const parsed = JSON.parse(raw) as { tokens?: { accessToken?: string } };
+      const token = parsed?.tokens?.accessToken;
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+    }
+  } catch {
+    // Ignore invalid session JSON
+  }
+  return headers;
+}
 
 export const SARVAM_LANGUAGES = [
   { code: 'en-IN', short: 'EN', label: 'English' },
@@ -243,7 +261,7 @@ export const sarvamAi = {
     try {
       const res = await fetch(`${API_BASE_URL}/ai/speech-to-text`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await getAiHeaders(),
         body: JSON.stringify({
           audioBase64: encoded.base64,
           mimeType: encoded.mimeType,
@@ -284,7 +302,7 @@ export const sarvamAi = {
     try {
       const res = await fetch(`${API_BASE_URL}/ai/parse-meal`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await getAiHeaders(),
         body: JSON.stringify({ transcript: trimmed }),
       });
       if (!res.ok) {
@@ -327,7 +345,7 @@ export const sarvamAi = {
     try {
       const res = await fetch(`${API_BASE_URL}/ai/text-to-speech`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await getAiHeaders(),
         body: JSON.stringify({ text: trimmed.slice(0, 2500), language }),
       });
       if (!res.ok) {
@@ -389,7 +407,7 @@ export const sarvamAi = {
     try {
       const res = await fetch(`${API_BASE_URL}/ai/translate`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await getAiHeaders(),
         body: JSON.stringify({
           text: trimmed,
           sourceLanguage,
@@ -436,7 +454,7 @@ export const sarvamAi = {
     try {
       const res = await fetch(`${API_BASE_URL}/ai/todays-call`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await getAiHeaders(),
         body: JSON.stringify(input),
       });
       if (!res.ok) {
@@ -465,7 +483,7 @@ export const sarvamAi = {
     try {
       const res = await fetch(`${API_BASE_URL}/ai/chat`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await getAiHeaders(),
         body: JSON.stringify({ prompt, context: ctx, language }),
       });
       if (res.ok) {
@@ -505,7 +523,7 @@ export const sarvamAi = {
     try {
       const res = await fetch(`${API_BASE_URL}/ai/parse-workout`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await getAiHeaders(),
         body: JSON.stringify({ transcript: trimmed }),
       });
       if (!res.ok) return { sets: [], provider: 'error' };
@@ -541,7 +559,7 @@ export const sarvamAi = {
     try {
       const res = await fetch(`${API_BASE_URL}/ai/dictate-workout`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await getAiHeaders(),
         body: JSON.stringify({
           audioBase64: encoded.base64,
           mimeType: encoded.mimeType,
@@ -580,7 +598,7 @@ export const sarvamAi = {
     try {
       const res = await fetch(`${API_BASE_URL}/ai/analyze-meal-photo`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await getAiHeaders(),
         body: JSON.stringify({ imageBase64, mimeType }),
       });
       if (!res.ok) {
@@ -600,7 +618,7 @@ export const sarvamAi = {
     try {
       const res = await fetch(`${API_BASE_URL}/ai/parse-plan-pdf`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await getAiHeaders(),
         body: JSON.stringify({ pdfBase64, language }),
       });
       if (!res.ok) {
@@ -654,7 +672,7 @@ export const sarvamAi = {
     try {
       const res = await fetch(`${API_BASE_URL}/ai/voice-clone/peptalk`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await getAiHeaders(),
         body: JSON.stringify({
           consent: input.consent,
           refAudioBase64,
@@ -683,6 +701,7 @@ export const sarvamAi = {
     try {
       const res = await fetch(`${API_BASE_URL}/ai/voice-clone/${encodeURIComponent(voiceId)}`, {
         method: 'DELETE',
+        headers: await getAiHeaders(),
       });
       if (!res.ok) return { deleted: false, error: `Delete failed (${res.status})` };
       return { deleted: true };
