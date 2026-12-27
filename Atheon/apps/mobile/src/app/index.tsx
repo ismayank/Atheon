@@ -4,12 +4,13 @@ import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 
 import { BrandMark } from '@/components/brand-mark';
+import { LoadingScreen } from '@/components/loading-screen';
 import { PixelIcon } from '@/components/pixel-icon';
 import { TEST_ACCOUNT } from '@/config/test-account.local';
 import { PixelFonts, Space } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
 import { useTheme } from '@/context/theme-context';
-import { apiHooks } from '@/services/api-hooks';
+import { apiHooks, authApi, type AuthPurpose } from '@/services/api-hooks';
 
 const GOOGLE_LOGO_URI = 'https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg';
 
@@ -18,12 +19,14 @@ function RetroButton({
   bg,
   fg,
   isDay,
+  disabled,
   onPress,
 }: {
   label: string;
   bg: string;
   fg: string;
   isDay: boolean;
+  disabled?: boolean;
   onPress: () => void;
 }) {
   const [down, setDown] = useState(false);
@@ -32,11 +35,12 @@ function RetroButton({
   return (
     <Pressable
       onPress={onPress}
+      disabled={disabled}
       onPressIn={() => setDown(true)}
       onPressOut={() => setDown(false)}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={styles.btnOuter}>
+      style={[styles.btnOuter, disabled && { opacity: 0.55 }]}>
       <View pointerEvents="none" style={[styles.btnShadow, { backgroundColor: shadow }]} />
       <View
         style={[
@@ -84,7 +88,7 @@ function RetroGround({ isDay }: { isDay: boolean }) {
 export default function SignInScreen() {
   const router = useRouter();
   const { mode } = useTheme();
-  const { setAuthSession } = useJourney();
+  const { setAuthSession, setEmail: setJourneyEmail } = useJourney();
 
   const isDay = mode === 'day';
   const skyBg = isDay ? '#EAF6FF' : '#0B1030';
@@ -94,59 +98,64 @@ export default function SignInScreen() {
   const textPrimary = isDay ? '#111827' : '#FFFFFF';
   const textSecondary = isDay ? '#475569' : '#B8C2D8';
 
+  const [purpose, setPurpose] = useState<AuthPurpose>('LOGIN');
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [oauthMsg, setOauthMsg] = useState('');
   const [googleDown, setGoogleDown] = useState(false);
 
-  const handleSignIn = () => {
+  const handleSendCode = async () => {
     const cleanEmail = email.trim().toLowerCase();
-    // Local test account only available in dev builds.
-    if (
-      __DEV__ &&
-      cleanEmail === TEST_ACCOUNT.email.toLowerCase() &&
-      password === TEST_ACCOUNT.password
-    ) {
-      setErrorMsg('');
-      setAuthSession(
-        {
-          id: TEST_ACCOUNT.id,
-          email: TEST_ACCOUNT.email,
-          displayName: TEST_ACCOUNT.displayName,
-          avatarUrl: null,
-        },
-        {
-          accessToken: 'local-test-access',
-          refreshToken: 'local-test-refresh',
-          tokenType: 'Bearer',
-          expiresIn: 900,
-          refreshTokenExpiresIn: 2592000,
-        },
-      );
-      router.replace('/home' as never);
-      return;
-    }
+    if (!cleanEmail || busy) return;
 
-    setErrorMsg(
-      __DEV__
-        ? 'Use the dev test account below, or connect the NestJS OTP API.'
-        : 'Sign-in service unavailable. Check your connection and try again.',
-    );
+    setErrorMsg('');
+    setOauthMsg('');
+    setBusy(true);
+    try {
+      await authApi.requestOtp(cleanEmail, purpose);
+      setJourneyEmail(cleanEmail);
+      router.push('/verify-code' as never);
+    } catch (e) {
+      setErrorMsg(
+        e instanceof Error
+          ? e.message
+          : 'Could not send code. Check that the API server is running.',
+      );
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleGoogleSignIn = () => {
     setErrorMsg('');
     apiHooks.continueWithOAuth('google');
-    setOauthMsg('Google OAuth hook ready — connect OAuth credentials on the API to enable live sign-in.');
+    setOauthMsg(
+      'Google OAuth hook ready — connect OAuth credentials on the API to enable live sign-in.',
+    );
   };
 
-  const fillDevAccount = () => {
-    setEmail(TEST_ACCOUNT.email);
-    setPassword(TEST_ACCOUNT.password);
+  const enterDevSession = () => {
     setErrorMsg('');
-    setOauthMsg('');
+    setAuthSession(
+      {
+        id: TEST_ACCOUNT.id,
+        email: TEST_ACCOUNT.email,
+        displayName: TEST_ACCOUNT.displayName,
+        avatarUrl: null,
+      },
+      {
+        accessToken: 'local-test-access',
+        refreshToken: 'local-test-refresh',
+        tokenType: 'Bearer',
+        expiresIn: 900,
+        refreshTokenExpiresIn: 2592000,
+      },
+    );
+    router.replace('/home' as never);
   };
+
+  if (busy) return <LoadingScreen label="Contacting Atheon..." />;
 
   return (
     <View style={[styles.root, { backgroundColor: skyBg }]}>
@@ -164,13 +173,15 @@ export default function SignInScreen() {
           </View>
         </View>
 
-        {/* Main chunky login card */}
+        {/* Main chunky email-only OTP login card */}
         <View style={styles.cardOuter}>
           <View pointerEvents="none" style={[styles.cardShadow, { backgroundColor: shadow }]} />
           <View style={[styles.cardFace, { backgroundColor: cardBg, borderColor: border }]}>
-            <Text style={[styles.title, { color: textPrimary }]}>Ready for your quest?</Text>
+            <Text style={[styles.title, { color: textPrimary }]}>
+              {purpose === 'LOGIN' ? 'Sign in to Atheon' : 'Create your account'}
+            </Text>
             <Text style={[styles.sub, { color: textSecondary }]}>
-              Log meals, workouts, water and sleep. Keep your streak steady — rest days count too.
+              Enter your email or username to receive a one-time verification code.
             </Text>
 
             <View style={styles.form}>
@@ -189,26 +200,9 @@ export default function SignInScreen() {
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoCorrect={false}
+                returnKeyType="send"
+                onSubmitEditing={() => void handleSendCode()}
                 accessibilityLabel="Email address"
-              />
-
-              <TextInput
-                style={[
-                  styles.input,
-                  { backgroundColor: '#FFFFFF', borderColor: border, color: '#111827' },
-                ]}
-                value={password}
-                onChangeText={(t) => {
-                  setPassword(t);
-                  if (errorMsg) setErrorMsg('');
-                }}
-                placeholder="Password"
-                placeholderTextColor="#64748B"
-                secureTextEntry
-                autoCapitalize="none"
-                returnKeyType="done"
-                onSubmitEditing={handleSignIn}
-                accessibilityLabel="Password"
               />
 
               {errorMsg ? (
@@ -218,11 +212,12 @@ export default function SignInScreen() {
               ) : null}
 
               <RetroButton
-                label="SIGN IN"
+                label="SEND CODE"
                 bg="#35C759"
                 fg="#111827"
                 isDay={isDay}
-                onPress={handleSignIn}
+                disabled={!email.trim()}
+                onPress={() => void handleSendCode()}
               />
 
               <View style={styles.orRow}>
@@ -257,6 +252,17 @@ export default function SignInScreen() {
                 </View>
               </Pressable>
 
+              <RetroButton
+                label={purpose === 'LOGIN' ? 'CREATE ACCOUNT' : 'HAVE AN ACCOUNT? SIGN IN'}
+                bg="#FFD12E"
+                fg="#111827"
+                isDay={isDay}
+                onPress={() => {
+                  setErrorMsg('');
+                  setPurpose((p) => (p === 'LOGIN' ? 'SIGNUP' : 'LOGIN'));
+                }}
+              />
+
               {oauthMsg ? (
                 <View style={[styles.infoBox, { backgroundColor: '#2E9BFF', borderColor: border }]}>
                   <Text style={styles.infoText}>{oauthMsg}</Text>
@@ -271,17 +277,17 @@ export default function SignInScreen() {
             <View pointerEvents="none" style={[styles.cardShadow, { backgroundColor: shadow }]} />
             <View style={[styles.devCard, { backgroundColor: cardBg, borderColor: border }]}>
               <View style={[styles.devTagChip, { backgroundColor: '#FFD12E', borderColor: border }]}>
-                <Text style={styles.devTag}>DEV ONLY · GITIGNORED</Text>
+                <Text style={styles.devTag}>DEV QUICK ENTRY</Text>
               </View>
               <Text style={[styles.devLine, { color: textSecondary }]}>
-                {TEST_ACCOUNT.email} / {TEST_ACCOUNT.password}
+                {TEST_ACCOUNT.email}
               </Text>
               <RetroButton
-                label="AUTO-FILL DEV"
+                label="ENTER APP"
                 bg="#2E9BFF"
                 fg="#111827"
                 isDay={isDay}
-                onPress={fillDevAccount}
+                onPress={enterDevSession}
               />
             </View>
           </View>
@@ -423,7 +429,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Space.md,
   },
   btnText: {
-    fontSize: 10,
+    fontSize: 9.5,
     fontFamily: PixelFonts.pixel,
     letterSpacing: 0.6,
   },
