@@ -1,5 +1,5 @@
-import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { JourneyShell } from '@/components/journey-shell';
@@ -8,19 +8,29 @@ import {
   CoinBadge,
   GameButton,
   QuestCard,
+  ReadinessRing,
+  StatTile,
   XPBar,
 } from '@/components/pixel-ui';
 import { PixelFonts, Radii, Space } from '@/constants/journey-theme';
-import { FitnessReport } from '@/components/fitness-report';
-import { useAccount } from '@/context/account-context';
-import { GOAL_PRESETS } from '@/data/mock-data';
+import { useJourney } from '@/context/journey-context';
 import { useRewards } from '@/context/rewards-context';
 import { useTheme } from '@/context/theme-context';
+import { sarvamAi, TodaysCallResult } from '@/services/sarvam-ai';
 
 export default function QuestHomeScreen() {
   const router = useRouter();
   const { palette } = useTheme();
-  const { snapshot } = useAccount();
+  const {
+    readinessScore,
+    nutritionTotals,
+    targets,
+    steps,
+    waterL,
+    sleepHours,
+    soreness,
+    appLanguage,
+  } = useJourney();
   const {
     level,
     xpInLevel,
@@ -33,18 +43,53 @@ export default function QuestHomeScreen() {
     toggleRestDay,
   } = useRewards();
 
-  if (!snapshot?.goal || !snapshot.targets) return null;
+  const [callResult, setCallResult] = useState<TodaysCallResult | null>(null);
+  const [callLoading, setCallLoading] = useState(false);
+  const [callError, setCallError] = useState<string | null>(null);
+  const [callSpeaking, setCallSpeaking] = useState(false);
+
+  const handleGetTodaysCall = async () => {
+    setCallLoading(true);
+    setCallError(null);
+    const res = await sarvamAi.getTodaysCall({
+      sleepHours,
+      steps,
+      stepGoal: targets.stepGoal,
+      waterL,
+      waterGoalL: targets.waterGoalL,
+      proteinConsumed: nutritionTotals.p,
+      proteinTarget: targets.p,
+      soreness,
+      language: appLanguage,
+    });
+    setCallLoading(false);
+    if (res.result) {
+      setCallResult(res.result);
+    } else if (res.error) {
+      setCallError(res.error);
+    }
+  };
+
+  const handleListenCall = async () => {
+    if (!callResult?.explanation) return;
+    setCallSpeaking(true);
+    const res = await sarvamAi.speakText(callResult.explanation, appLanguage);
+    setCallSpeaking(false);
+    if (!res.spoke && res.error) setCallError(res.error);
+  };
+
+  const kcalLeft = Math.max(0, targets.kcal - nutritionTotals.kcal);
   const allDone = quests.every((q) => q.done);
   const pipMood = restDayActive
     ? 'sleeping'
     : allDone
       ? 'cheering'
-      : 'idle';
+      : waterL < targets.waterGoalL * 0.5
+        ? 'thirsty'
+        : 'idle';
 
   return (
     <JourneyShell stepNumber="00">
-      <FitnessReport goal={GOAL_PRESETS[snapshot.goal].name} />
-      <GameButton tone="neutral" label="Edit preferences and targets" onPress={() => router.push('/goal')} />
       {/* Level, Coins & Pip hero card */}
       <View
         style={[
@@ -61,6 +106,130 @@ export default function QuestHomeScreen() {
             <XPBar level={level} current={xpInLevel} max={xpForNextLevel} />
           </View>
         </View>
+      </View>
+
+      {/* Sarvam Prism — Today's Call (Push / Maintain / Rest) */}
+      <View
+        style={[
+          styles.callCard,
+          { backgroundColor: palette.card, borderColor: palette.border },
+        ]}>
+        <View style={styles.callHeader}>
+          <View>
+            <Text style={[styles.callKicker, { color: palette.subtle }]}>
+              SARVAM PRISM · 105B
+            </Text>
+            <Text style={[styles.callTitle, { color: palette.text }]}>Today&apos;s Call</Text>
+          </View>
+          {callResult ? (
+            <View
+              style={[
+                styles.callBadge,
+                { backgroundColor: palette.text, borderColor: palette.text },
+              ]}>
+              <Text style={[styles.callBadgeText, { color: palette.canvas }]}>
+                {callResult.decision.toUpperCase()} · {Math.round(callResult.confidence * 100)}%
+              </Text>
+            </View>
+          ) : null}
+        </View>
+
+        {callLoading ? (
+          <View style={styles.callLoadingRow}>
+            <ActivityIndicator size="small" color={palette.text} />
+            <Text style={[styles.callMeta, { color: palette.subtle }]}>
+              Asking Sarvam Prism...
+            </Text>
+          </View>
+        ) : callResult ? (
+          <View style={styles.callBody}>
+            <View style={styles.probRow}>
+              {(['Push', 'Maintain', 'Rest'] as const).map((opt) => {
+                const pct = Math.round((callResult.probabilities?.[opt] ?? 0) * 100);
+                return (
+                  <View key={opt} style={styles.probCol}>
+                    <View style={styles.probLabelRow}>
+                      <Text style={[styles.probLabel, { color: palette.text }]}>{opt}</Text>
+                      <Text style={[styles.probPct, { color: palette.subtle }]}>{pct}%</Text>
+                    </View>
+                    <View style={[styles.probTrack, { backgroundColor: palette.cardSoft }]}>
+                      <View
+                        style={[
+                          styles.probFill,
+                          { width: `${pct}%`, backgroundColor: palette.text },
+                        ]}
+                      />
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+            <Text style={[styles.callExplanation, { color: palette.text }]}>
+              {callResult.explanation}
+            </Text>
+            <View style={styles.callActions}>
+              <Pressable
+                onPress={handleGetTodaysCall}
+                style={[styles.callActionBtn, { borderColor: palette.border }]}>
+                <Text style={[styles.callActionText, { color: palette.text }]}>Refresh</Text>
+              </Pressable>
+              <Pressable
+                onPress={handleListenCall}
+                style={[styles.callActionBtn, { borderColor: palette.border }]}>
+                <Text style={[styles.callActionText, { color: palette.text }]}>
+                  {callSpeaking ? 'Playing...' : 'Listen · Bulbul'}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : (
+          <View style={styles.callBody}>
+            <Text style={[styles.callMeta, { color: palette.subtle }]}>
+              Get a calibrated Push / Maintain / Rest decision from sleep ({sleepHours}h), steps ({steps.toLocaleString('en-IN')}), water ({waterL.toFixed(1)}L), and protein ({nutritionTotals.p}g).
+            </Text>
+            <GameButton label="Get Today's Call" tone="grass" onPress={handleGetTodaysCall} />
+          </View>
+        )}
+
+        {callError ? (
+          <Text style={[styles.callError, { color: palette.berry }]}>{callError}</Text>
+        ) : null}
+      </View>
+
+      {/* Readiness Ring + Metric Strip (Home ONLY) */}
+      <View style={styles.ringRow}>
+        <ReadinessRing score={readinessScore} label="READY" size={126} />
+        <View style={styles.tileCol}>
+          <StatTile
+            label="KCAL LEFT"
+            value={kcalLeft.toLocaleString('en-IN')}
+            color={palette.coin}
+            onPress={() => router.push('/nutrition')}
+          />
+          <StatTile
+            label="STEPS"
+            value={steps.toLocaleString('en-IN')}
+            color={palette.sky}
+            onPress={() => router.push('/steps')}
+          />
+        </View>
+      </View>
+
+      <View style={styles.tileRow}>
+        <StatTile
+          label="WATER"
+          value={`${waterL.toFixed(1)} L`}
+          sub={`of ${targets.waterGoalL.toFixed(1)} L`}
+          color={palette.sky}
+          onPress={() => router.push('/hydration')}
+        />
+        <StatTile
+          label="PROTEIN"
+          value={`${nutritionTotals.p} g`}
+          sub={`of ${targets.p} g`}
+          color={palette.grass}
+          onPress={() => router.push('/nutrition')}
+        />
       </View>
 
       {/* Today's 3 Quests (rewarding logging & consistency only) */}
@@ -95,13 +264,13 @@ export default function QuestHomeScreen() {
               styles.badgePill,
               {
                 backgroundColor: b.unlocked ? palette.coinSoft : palette.cardSoft,
-                borderColor: b.unlocked ? palette.reward : palette.border,
+                borderColor: b.unlocked ? palette.coin : palette.border,
               },
             ]}>
             <Text
               style={[
                 styles.badgeText,
-                { color: b.unlocked ? palette.reward : palette.subtle },
+                { color: b.unlocked ? palette.coin : palette.subtle },
               ]}>
               {b.label}
             </Text>
@@ -172,5 +341,100 @@ const styles = StyleSheet.create({
   badgeText: {
     fontSize: 8.5,
     fontFamily: PixelFonts.pixel,
+  },
+  callCard: {
+    borderRadius: Radii.card,
+    borderWidth: 2,
+    padding: Space.md,
+    gap: Space.sm,
+  },
+  callHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Space.sm,
+  },
+  callKicker: {
+    fontSize: 8,
+    fontFamily: PixelFonts.pixel,
+    marginBottom: 2,
+  },
+  callTitle: {
+    fontSize: 18,
+    fontFamily: PixelFonts.displayBold,
+  },
+  callBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: Radii.pill,
+    borderWidth: 1,
+  },
+  callBadgeText: {
+    fontSize: 8,
+    fontFamily: PixelFonts.pixel,
+  },
+  callLoadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 4,
+  },
+  callBody: {
+    gap: Space.sm,
+  },
+  callMeta: {
+    fontSize: 12.5,
+    lineHeight: 18,
+    fontFamily: PixelFonts.body,
+  },
+  probRow: {
+    gap: 6,
+  },
+  probCol: {
+    gap: 3,
+  },
+  probLabelRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  probLabel: {
+    fontSize: 11.5,
+    fontFamily: PixelFonts.bodyBold,
+  },
+  probPct: {
+    fontSize: 11,
+    fontFamily: PixelFonts.bodySemi,
+  },
+  probTrack: {
+    height: 6,
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+  probFill: {
+    height: '100%',
+    borderRadius: 3,
+  },
+  callExplanation: {
+    fontSize: 13,
+    lineHeight: 19,
+    fontFamily: PixelFonts.body,
+  },
+  callActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  callActionBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: Radii.pill,
+    borderWidth: 1.5,
+  },
+  callActionText: {
+    fontSize: 11,
+    fontFamily: PixelFonts.bodyBold,
+  },
+  callError: {
+    fontSize: 11.5,
+    fontFamily: PixelFonts.bodySemi,
   },
 });

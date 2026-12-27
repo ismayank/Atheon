@@ -21,8 +21,7 @@ export function PixelThemeProvider({ children }: { children: React.ReactNode }) 
   const [mode, setModeState] = useState<ThemeMode>('night');
   const [hapticsEnabled, setHapticsState] = useState(true);
   const [soundEnabled, setSoundState] = useState(false); // off by default
-  // Avoid playing motion before the system preference is known.
-  const [reduceMotion, setReduceMotion] = useState(true);
+  const [reduceMotion, setReduceMotion] = useState(false);
 
   useEffect(() => {
     AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion).catch(() => {});
@@ -32,7 +31,7 @@ export function PixelThemeProvider({ children }: { children: React.ReactNode }) 
       if (typeof p.haptics === 'boolean') setHapticsState(p.haptics);
       if (typeof p.sound === 'boolean') setSoundState(p.sound);
     });
-    return () => sub?.remove();
+    return () => sub.remove();
   }, []);
 
   const persist = (nextMode: ThemeMode, nextHaptics: boolean, nextSound: boolean) => {

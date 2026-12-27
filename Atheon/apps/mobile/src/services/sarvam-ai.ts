@@ -1,71 +1,355 @@
-export type CoachRequest = <T>(path: string, options?: RequestInit) => Promise<T>;
-export type VoiceLanguage = 'en-IN' | 'hi-IN';
-export type Thread = { id: string; title: string };
-export type Message = { role: 'USER' | 'ASSISTANT' | 'SYSTEM'; content: string };
-export type MealType = 'BREAKFAST' | 'LUNCH' | 'DINNER' | 'SNACK' | 'OTHER';
-export type MealItem = { name: string; serving: string; kcal: number; p: number; c: number; f: number };
-export type WorkoutSet = { exercise: string; reps: number; weightKg: number | null };
-export type ExerciseOption = { label: string; target: { exerciseId: string } | { sessionExerciseId: string } };
-export type ActiveWorkout = { id: string; name: string | null; exercises: { id: string; exerciseId: string; exerciseName: string; order: number }[] };
+import { Platform } from 'react-native';
+import { createAudioPlayer } from 'expo-audio';
+import { API_BASE_URL } from '@/services/api-hooks';
 
-const post = (body: object): RequestInit => ({ method: 'POST', body: JSON.stringify(body) });
-const rounded = (n: number) => Math.round(n * 100) / 100;
+export const SARVAM_LANGUAGES = [
+  { code: 'en-IN', short: 'EN', label: 'English' },
+  { code: 'hi-IN', short: 'HI', label: 'हिन्दी' },
+  { code: 'ta-IN', short: 'TA', label: 'தமிழ்' },
+  { code: 'te-IN', short: 'TE', label: 'తెలుగు' },
+  { code: 'kn-IN', short: 'KN', label: 'ಕನ್ನಡ' },
+  { code: 'bn-IN', short: 'BN', label: 'বাংলা' },
+  { code: 'mr-IN', short: 'MR', label: 'मराठी' },
+  { code: 'gu-IN', short: 'GU', label: 'ગુજરાતી' },
+  { code: 'ml-IN', short: 'ML', label: 'മലയാളം' },
+  { code: 'pa-IN', short: 'PA', label: 'ਪੰਜਾਬੀ' },
+  { code: 'od-IN', short: 'OD', label: 'ଓଡ଼ିଆ' },
+] as const;
 
-export function createCoachApi(request: CoachRequest) {
-  async function confirmedWrite(path: string, body: object) {
-    const saved = await request<{ id: string }>(path, post(body));
-    if (!saved?.id) throw new Error('Save was not acknowledged. Check your log before retrying.');
-    return saved;
+export type SarvamLanguageCode = (typeof SARVAM_LANGUAGES)[number]['code'];
+
+export type TodaysCallResult = {
+  decision: 'Push' | 'Maintain' | 'Rest' | string;
+  confidence: number;
+  probabilities: Record<string, number>;
+  energyLevel: number;
+  explanation: string;
+  model: string;
+  explainerModel: string;
+  language: SarvamLanguageCode;
+};
+
+let activeWebAudio: HTMLAudioElement | null = null;
+let activeNativePlayer: ReturnType<typeof createAudioPlayer> | null = null;
+
+async function playWavBase64(audioBase64: string): Promise<boolean> {
+  const dataUri = `data:audio/wav;base64,${audioBase64}`;
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof Audio !== 'undefined') {
+    if (activeWebAudio) {
+      activeWebAudio.pause();
+      activeWebAudio = null;
+    }
+    const audio = new Audio(dataUri);
+    activeWebAudio = audio;
+    await audio.play();
+    return true;
   }
-  return {
-    threads: () => request<Thread[]>('/ai/conversations'),
-    history: (id: string) => request<Thread & { messages: Message[] }>(`/ai/conversations/${encodeURIComponent(id)}`),
-    async chat(prompt: string, conversationId?: string, includeSummary = false) {
-      const result = await request<{ conversationId: string; reply: string }>('/ai/chat', post({
-        prompt, conversationId, ...(includeSummary ? { includeSummary: true } : {}),
-      }));
-      if (!result?.conversationId || !result.reply?.trim()) throw new Error('No coach reply was returned. Check history before resending.');
-      return result;
-    },
-    async transcribe(recording: { audioBase64: string; mimeType: string }, language: VoiceLanguage) {
-      const result = await request<{ transcript: string }>('/ai/speech-to-text', post({ ...recording, language }));
-      if (!result?.transcript?.trim()) throw new Error('No speech detected. Try again or type instead.');
-      return result.transcript.trim();
-    },
-    async speech(text: string, language: VoiceLanguage) {
-      const result = await request<{ audioBase64: string; mimeType: string }>('/ai/text-to-speech', post({ text, language }));
-      if (result?.mimeType !== 'audio/wav' || !result.audioBase64) throw new Error('No playable audio was returned.');
-      return `data:audio/wav;base64,${result.audioBase64}`;
-    },
-    async previewMeal(transcript: string) {
-      return (await request<{ items: MealItem[] }>('/ai/parse-meal', post({ transcript }))).items;
-    },
-    async previewWorkout(transcript: string) {
-      return (await request<{ sets: WorkoutSet[] }>('/ai/parse-workout', post({ transcript }))).sets;
-    },
-    async activeWorkout() {
-      return (await request<{ session: ActiveWorkout | null }>('/workouts/active')).session;
-    },
-    async exercises(workout: ActiveWorkout, name: string): Promise<ExerciseOption[]> {
-      const existing = workout.exercises.filter(e => e.exerciseName.toLowerCase().includes(name.toLowerCase()));
-      const options: ExerciseOption[] = existing.map(e => ({
-        label: `${e.exerciseName} (workout #${e.order})`, target: { sessionExerciseId: e.id },
-      }));
-      if (options.length) return options;
-      const matches = await request<{ id: string; name: string }[]>(`/exercises?q=${encodeURIComponent(name.slice(0, 150))}&limit=20`);
-      return matches.map(e => ({ label: e.name, target: { exerciseId: e.id } }));
-    },
-    logMeal(item: MealItem, mealType: MealType) {
-      return confirmedWrite('/meals', {
-        mealType, name: item.name, calories: rounded(item.kcal), proteinGrams: rounded(item.p),
-        carbsGrams: rounded(item.c), fatGrams: rounded(item.f),
-        ...(item.serving.length <= 30 ? { quantity: 1, quantityUnit: item.serving } : {}),
-      });
-    },
-    logSet(workoutId: string, target: ExerciseOption['target'], set: WorkoutSet) {
-      return confirmedWrite(`/workouts/${encodeURIComponent(workoutId)}/sets`, {
-        ...target, reps: set.reps, ...(set.weightKg === null ? {} : { weightKg: rounded(set.weightKg) }),
-      });
-    },
-  };
+
+  try {
+    if (activeNativePlayer) {
+      activeNativePlayer.remove();
+      activeNativePlayer = null;
+    }
+    const player = createAudioPlayer({ uri: dataUri });
+    activeNativePlayer = player;
+    player.play();
+    return true;
+  } catch {
+    return false;
+  }
 }
+
+export type CoachContextSnapshot = {
+  goalName: string;
+  kcalTarget: number;
+  kcalConsumed: number;
+  proteinTarget: number;
+  proteinConsumed: number;
+  steps: number;
+  stepGoal: number;
+  waterL: number;
+  waterGoalL: number;
+  sleepHours: number;
+  readiness: number;
+  totalVolumeKg: number;
+  sessionsCount: number;
+};
+
+export type CoachReply = {
+  toolLabel: string;
+  reply: string;
+};
+
+export type ParsedMealItem = {
+  name: string;
+  serving: string;
+  kcal: number;
+  p: number;
+  c: number;
+  f: number;
+};
+
+function inferMimeType(uri: string, blobType: string): string {
+  const cleanBlob = (blobType || '').split(';')[0].trim().toLowerCase();
+  if (cleanBlob.startsWith('audio/')) return cleanBlob;
+
+  const lower = uri.toLowerCase();
+  if (lower.includes('.m4a') || lower.includes('.mp4') || lower.includes('.aac')) return 'audio/mp4';
+  if (lower.includes('.wav')) return 'audio/wav';
+  if (lower.includes('.mp3')) return 'audio/mpeg';
+  if (lower.includes('.ogg')) return 'audio/ogg';
+  if (lower.includes('.webm')) return 'audio/webm';
+  return 'audio/mp4';
+}
+
+async function blobUriToBase64(uri: string): Promise<{ base64: string; mimeType: string } | null> {
+  try {
+    const res = await fetch(uri);
+    const blob = await res.blob();
+    const mimeType = inferMimeType(uri, blob.type);
+    const base64 = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(String(reader.result ?? ''));
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+    return { base64, mimeType };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Client-side Sarvam AI gateway.
+ * All Sarvam API keys stay strictly on the NestJS backend (/api/v1/ai/*).
+ */
+export const sarvamAi = {
+  async transcribeAudio(
+    audioUri: string | null,
+    language: SarvamLanguageCode | 'unknown' = 'en-IN',
+  ): Promise<{ transcript: string; provider: 'sarvam-backend' | 'error'; error?: string }> {
+    if (!audioUri) {
+      return {
+        transcript: '',
+        provider: 'error',
+        error: 'No audio captured. Please check microphone access and try again.',
+      };
+    }
+
+    const encoded = await blobUriToBase64(audioUri);
+    if (!encoded?.base64) {
+      return {
+        transcript: '',
+        provider: 'error',
+        error: 'Could not read recorded audio file.',
+      };
+    }
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/ai/speech-to-text`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          audioBase64: encoded.base64,
+          mimeType: encoded.mimeType,
+          language,
+        }),
+      });
+      if (!res.ok) {
+        const errBody = await res.text();
+        return {
+          transcript: '',
+          provider: 'error',
+          error: `STT failed (${res.status}): ${errBody}`,
+        };
+      }
+      const data = (await res.json()) as { transcript?: string };
+      return {
+        transcript: (data.transcript ?? '').trim(),
+        provider: 'sarvam-backend',
+      };
+    } catch {
+      return {
+        transcript: '',
+        provider: 'error',
+        error: `Cannot reach Sarvam AI server at ${API_BASE_URL}.`,
+      };
+    }
+  },
+
+  async parseMeal(transcript: string): Promise<{
+    items: ParsedMealItem[];
+    provider: 'sarvam-backend' | 'mock';
+  }> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/ai/parse-meal`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ transcript }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { items?: ParsedMealItem[] };
+        if (Array.isArray(data.items) && data.items.length > 0) {
+          return { items: data.items, provider: 'sarvam-backend' };
+        }
+      }
+    } catch {
+      // Fall through to empty (caller keeps default sample items)
+    }
+    return { items: [], provider: 'mock' };
+  },
+
+  async speakText(
+    text: string,
+    language: SarvamLanguageCode = 'en-IN',
+  ): Promise<{ spoke: boolean; provider: 'bulbul:v3' | 'error'; error?: string }> {
+    const trimmed = text.trim();
+    if (!trimmed) {
+      return { spoke: false, provider: 'error', error: 'Nothing to speak.' };
+    }
+    try {
+      const res = await fetch(`${API_BASE_URL}/ai/text-to-speech`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: trimmed.slice(0, 2500), language }),
+      });
+      if (!res.ok) {
+        const errBody = await res.text();
+        return {
+          spoke: false,
+          provider: 'error',
+          error: `Bulbul TTS failed (${res.status}): ${errBody}`,
+        };
+      }
+      const data = (await res.json()) as { audioBase64?: string };
+      if (!data.audioBase64) {
+        return { spoke: false, provider: 'error', error: 'Bulbul returned no audio.' };
+      }
+      const played = await playWavBase64(data.audioBase64);
+      if (!played) {
+        return {
+          spoke: false,
+          provider: 'error',
+          error: 'Could not play synthesized audio on this device.',
+        };
+      }
+      return { spoke: true, provider: 'bulbul:v3' };
+    } catch {
+      return {
+        spoke: false,
+        provider: 'error',
+        error: `Cannot reach Sarvam AI server at ${API_BASE_URL}.`,
+      };
+    }
+  },
+
+  async translateText(
+    text: string,
+    targetLanguage: SarvamLanguageCode,
+    sourceLanguage: SarvamLanguageCode | 'auto' = 'en-IN',
+    model: 'mayura:v1' | 'sarvam-translate:v1' = 'mayura:v1',
+  ): Promise<{ translatedText: string; provider: 'sarvam-backend' | 'error'; error?: string }> {
+    const trimmed = text.trim();
+    if (!trimmed || sourceLanguage === targetLanguage) {
+      return { translatedText: trimmed, provider: 'sarvam-backend' };
+    }
+    try {
+      const res = await fetch(`${API_BASE_URL}/ai/translate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: trimmed,
+          sourceLanguage,
+          targetLanguage,
+          model,
+        }),
+      });
+      if (!res.ok) {
+        const errBody = await res.text();
+        return {
+          translatedText: trimmed,
+          provider: 'error',
+          error: `Translate failed (${res.status}): ${errBody}`,
+        };
+      }
+      const data = (await res.json()) as { translatedText?: string };
+      return {
+        translatedText: (data.translatedText ?? trimmed).trim(),
+        provider: 'sarvam-backend',
+      };
+    } catch {
+      return {
+        translatedText: trimmed,
+        provider: 'error',
+        error: `Cannot reach Sarvam AI server at ${API_BASE_URL}.`,
+      };
+    }
+  },
+
+  async getTodaysCall(input: {
+    sleepHours: number;
+    steps: number;
+    stepGoal: number;
+    waterL: number;
+    waterGoalL: number;
+    proteinConsumed: number;
+    proteinTarget: number;
+    soreness: 'Low' | 'Moderate' | 'High';
+    language: SarvamLanguageCode;
+  }): Promise<{ result?: TodaysCallResult; error?: string }> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/ai/todays-call`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      });
+      if (!res.ok) {
+        const errBody = await res.text();
+        return { error: `Prism failed (${res.status}): ${errBody}` };
+      }
+      const data = (await res.json()) as TodaysCallResult;
+      return { result: data };
+    } catch {
+      return { error: `Cannot reach Sarvam AI server at ${API_BASE_URL}.` };
+    }
+  },
+
+  async chatWithCoach(
+    prompt: string,
+    ctx: CoachContextSnapshot,
+    language: SarvamLanguageCode = 'en-IN',
+  ): Promise<CoachReply> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/ai/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt, context: ctx, language }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { toolLabel?: string; reply?: string };
+        if (data.reply) {
+          return {
+            toolLabel: data.toolLabel ?? `sarvam-105b-conversations · ${language}`,
+            reply: data.reply,
+          };
+        }
+      }
+    } catch {
+      // Fall through to error message
+    }
+
+    return {
+      toolLabel: 'sarvam-backend · unreachable',
+      reply: `Could not reach the Sarvam AI server at ${API_BASE_URL}. Please check that the API server is running and try again.`,
+    };
+  },
+
+  generateDietPlan(ctx: CoachContextSnapshot): string {
+    const kcalLeft = Math.max(0, ctx.kcalTarget - ctx.kcalConsumed);
+    const proteinLeft = Math.max(0, ctx.proteinTarget - ctx.proteinConsumed);
+    if (proteinLeft > 40) {
+      return `Paneer tikka / chicken tikka (180 g) + 2 rotis + salad · ~480 kcal, ${Math.min(48, proteinLeft)} g protein`;
+    }
+    return `Dal + 2 rotis + 150 g curd · ~${Math.min(420, Math.max(250, kcalLeft))} kcal, balanced macros`;
+  },
+};

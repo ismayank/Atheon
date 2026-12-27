@@ -8,6 +8,21 @@ import { ConfigService } from '@nestjs/config';
 import { SarvamAIClient } from 'sarvamai';
 
 import type { ReportsService } from '../reports/reports.service.js';
+import type { SarvamLanguageCode, TodaysCallDto } from './ai.dto.js';
+
+const LANGUAGE_NAMES: Record<SarvamLanguageCode, string> = {
+  'en-IN': 'English',
+  'hi-IN': 'Hindi',
+  'ta-IN': 'Tamil',
+  'te-IN': 'Telugu',
+  'kn-IN': 'Kannada',
+  'bn-IN': 'Bengali',
+  'mr-IN': 'Marathi',
+  'gu-IN': 'Gujarati',
+  'ml-IN': 'Malayalam',
+  'pa-IN': 'Punjabi',
+  'od-IN': 'Odia',
+};
 
 export type ParsedMealItem = {
   name: string;
@@ -43,6 +58,9 @@ export class AiService {
       configured: Boolean(this.client),
       chatModel: 'sarvam-105b-conversations',
       sttModel: 'saaras:v4',
+      ttsModel: 'bulbul:v3',
+      translateModels: ['mayura:v1', 'sarvam-translate:v1'],
+      decisionModel: 'sarvam-prism',
     };
   }
 
@@ -50,8 +68,10 @@ export class AiService {
     prompt: string,
     summary?: Awaited<ReturnType<ReportsService['weekly']>>,
     history: { role: string; content: string }[] = [],
+    language: SarvamLanguageCode = 'en-IN',
   ) {
     const client = this.requireClient();
+    const langName = LANGUAGE_NAMES[language] ?? 'English';
 
     const statsLine = summary
       ? `Verified seven-day summary: ${JSON.stringify(summary)}`
@@ -63,7 +83,7 @@ export class AiService {
         messages: [
           {
             role: 'system',
-            content: `You are Atheon Coach. Answer in the user's language. Use only the supplied records for statements about personal progress. Missing logs are not evidence of inactivity. Do not diagnose medical conditions or claim to save anything.\n${statsLine}`,
+            content: `You are Atheon Coach. Answer in ${langName} (${language}). Use only the supplied records for statements about personal progress. Missing logs are not evidence of inactivity. Do not diagnose medical conditions or claim to save anything.\n${statsLine}`,
           },
           ...history
             .filter((m) => m.role === 'USER' || m.role === 'ASSISTANT')
@@ -84,17 +104,19 @@ export class AiService {
 
     return {
       reply,
-      toolLabel: 'sarvam-105b-conversations · live',
+      language,
+      toolLabel: `sarvam-105b-conversations · ${language}`,
       provider: 'sarvam-backend' as const,
     };
   }
 
-  async speak(text: string, language: 'en-IN' | 'hi-IN' = 'en-IN') {
+  async speak(text: string, language: SarvamLanguageCode = 'en-IN') {
     const response = await providerResult(
       this.requireClient().textToSpeech.convert({
         text,
         language_code: language,
         model: 'bulbul:v3',
+        speaker: 'shubh',
         output_audio_codec: 'wav',
       }),
     );
@@ -105,14 +127,145 @@ export class AiService {
       audioBase64,
       mimeType: 'audio/wav',
       language,
+      model: 'bulbul:v3',
       provider: 'sarvam-backend',
+    };
+  }
+
+  async translate(
+    text: string,
+    targetLanguage: SarvamLanguageCode,
+    sourceLanguage: SarvamLanguageCode | 'auto' = 'en-IN',
+    model: 'mayura:v1' | 'sarvam-translate:v1' = 'mayura:v1',
+  ) {
+    if (sourceLanguage === targetLanguage) {
+      return {
+        translatedText: text,
+        sourceLanguage,
+        targetLanguage,
+        model,
+        provider: 'sarvam-backend' as const,
+      };
+    }
+
+    const client = this.requireClient();
+    const maxLen = model === 'sarvam-translate:v1' ? 2000 : 1000;
+    const response = await providerResult(
+      client.text.translate({
+        input: text.slice(0, maxLen),
+        source_language_code: sourceLanguage,
+        target_language_code: targetLanguage,
+        model,
+        mode: model === 'sarvam-translate:v1' ? 'formal' : 'modern-colloquial',
+      }),
+    );
+
+    return {
+      translatedText: response.translated_text ?? '',
+      sourceLanguage: response.source_language_code ?? sourceLanguage,
+      targetLanguage,
+      model,
+      provider: 'sarvam-backend' as const,
+    };
+  }
+
+  async todaysCall(input: TodaysCallDto) {
+    const client = this.requireClient();
+    const language = input.language ?? 'en-IN';
+    const langName = LANGUAGE_NAMES[language] ?? 'English';
+
+    const state = {
+      sleep_hours: input.sleepHours,
+      steps_today: Math.round(input.steps),
+      step_goal: Math.round(input.stepGoal ?? 10000),
+      water_liters: input.waterL,
+      water_goal_liters: input.waterGoalL ?? 3,
+      protein_grams: Math.round(input.proteinConsumed),
+      protein_goal_grams: Math.round(input.proteinTarget ?? 150),
+      soreness_level: input.soreness ?? 'Low',
+    };
+
+    const prismRes = await providerResult(
+      client.decisions.create({
+        model: 'sarvam-prism',
+        state,
+        questions: {
+          call: {
+            type: 'choice',
+            instructions:
+              'Based on the athlete recovery and daily habit metrics, what should their training call be today?',
+            criteria: {
+              Push: 'Strong sleep (7h+), low soreness, solid hydration and protein intake. Ready to push intensity or progressive overload.',
+              Maintain:
+                'Moderate recovery, slightly short sleep/water/protein, or moderate soreness. Keep planned volume steady without chasing PRs.',
+              Rest: 'Poor sleep (<6h), high soreness, or very low hydration and nutrition fuel. Prioritize recovery, walking, and sleep.',
+            },
+          },
+          readiness: {
+            type: 'score',
+            instructions: 'Rate overall readiness for training today.',
+            criteria: ['Depleted', 'Low', 'Moderate', 'Ready', 'Peak'],
+          },
+        },
+      }),
+    );
+
+    const callAnswer = prismRes.answers?.call as
+      | { top_option?: string; confidence?: number; probabilities?: Record<string, number> }
+      | undefined;
+    const readinessAnswer = prismRes.answers?.readiness as
+      | { top_option?: string }
+      | undefined;
+
+    const decision = callAnswer?.top_option ?? 'Maintain';
+    const confidence = Number(callAnswer?.confidence ?? 0);
+    const probabilities = callAnswer?.probabilities ?? {};
+    const energyLevel = Number(readinessAnswer?.top_option ?? 2) + 1;
+
+    const explainRes = await providerResult(
+      client.chat.completions({
+        model: 'sarvam-105b-conversations',
+        messages: [
+          {
+            role: 'system',
+            content: `You are Atheon Coach. Write a crisp 1–2 sentence explanation in ${langName} (${language}) for why today's training call is "${decision}". Reference the athlete's actual numbers below. No medical diagnoses.`,
+          },
+          {
+            role: 'user',
+            content: JSON.stringify({
+              decision,
+              confidencePct: Math.round(confidence * 100),
+              energyLevel: `${energyLevel}/5`,
+              metrics: state,
+            }),
+          },
+        ],
+        max_tokens: 140,
+        temperature: 0.4,
+      }),
+    );
+
+    const explanation =
+      explainRes.choices?.[0]?.message?.content?.trim() ||
+      `Today's call is ${decision} based on your sleep, hydration, steps, and protein.`;
+
+    return {
+      decision,
+      confidence,
+      probabilities,
+      energyLevel,
+      explanation,
+      model: 'sarvam-prism',
+      explainerModel: 'sarvam-105b-conversations',
+      language,
+      provider: 'sarvam-backend' as const,
     };
   }
 
   async transcribeAudio(
     audioBase64: string,
     mimeType = 'audio/webm',
-    language: 'en-IN' | 'hi-IN' | 'unknown' = 'unknown',
+    language: SarvamLanguageCode | 'unknown' = 'unknown',
   ) {
     const client = this.requireClient();
 

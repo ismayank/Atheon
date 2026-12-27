@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { AppIcon, AppIconName } from '@/components/app-icon';
 import { JourneyShell } from '@/components/journey-shell';
-import { BrandMark } from '@/components/brand-mark';
+import { PipMascot } from '@/components/pip-mascot';
 import { ScreenCard, ScreenLabel, ScreenSub, ScreenTitle } from '@/components/journey-ui';
 import { PixelFonts, Radii, Space } from '@/constants/journey-theme';
 import { useTheme } from '@/context/theme-context';
@@ -26,7 +26,7 @@ export default function HelpScreen() {
   return (
     <JourneyShell stepNumber="16">
       <View style={styles.topRow}>
-        <BrandMark variant="emblem" width={44} />
+        <PipMascot mood="idle" size={52} />
         <View style={{ flex: 1 }}>
           <ScreenTitle>Help &amp; Privacy</ScreenTitle>
           <ScreenSub>Guides, privacy info, and all modules.</ScreenSub>
@@ -36,7 +36,7 @@ export default function HelpScreen() {
       <ScreenCard style={{ borderColor: palette.grass, backgroundColor: palette.grassSoft, gap: 6 }}>
         <ScreenLabel>Privacy &amp; Safety</ScreenLabel>
         <Text style={[styles.body, { color: palette.text }]}>
-          Fitness logs are saved to your signed-in account on the API. Native session tokens use SecureStore. Coach and voice requests are processed by Sarvam via the backend; sharing your fitness summary is optional.
+          Your auth tokens are stored in device SecureStore and logs persist offline in SQLite. No Sarvam AI keys are bundled in the mobile client.
         </Text>
       </ScreenCard>
 
@@ -105,7 +105,7 @@ const styles = StyleSheet.create({
   iconBox: {
     width: 38,
     height: 38,
-    borderRadius: Radii.md,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },

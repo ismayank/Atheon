@@ -13,7 +13,14 @@ import { ThrottlerGuard } from '@nestjs/throttler';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { ReportsService } from '../reports/reports.service.js';
-import { AudioDto, ChatDto, SynthesisDto, TranscriptDto } from './ai.dto.js';
+import {
+  AudioDto,
+  ChatDto,
+  SynthesisDto,
+  TodaysCallDto,
+  TranscriptDto,
+  TranslateDto,
+} from './ai.dto.js';
 import { AiService } from './ai.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
@@ -50,6 +57,7 @@ export class AiController {
       body.prompt,
       summary,
       thread?.messages.slice(-10),
+      body.language,
     );
     const messages = {
       create: [
@@ -124,10 +132,32 @@ export class AiController {
 
   @Post('text-to-speech')
   @ApiOperation({
-    summary: 'Synthesize an English or Hindi response as base64 WAV audio',
+    summary: 'Synthesize speech in 11 Indian languages as base64 WAV audio via Bulbul v3',
   })
   speak(@Body() body: SynthesisDto) {
     return this.aiService.speak(body.text, body.language);
+  }
+
+  @Post('translate')
+  @ApiOperation({
+    summary: 'Translate text using Sarvam Mayura v1 or Sarvam Translate v1',
+  })
+  translate(@Body() body: TranslateDto) {
+    return this.aiService.translate(
+      body.text,
+      body.targetLanguage,
+      body.sourceLanguage,
+      body.model,
+    );
+  }
+
+  @Post('todays-call')
+  @ApiOperation({
+    summary:
+      'Decide Push / Maintain / Rest using Sarvam Prism, explained by Sarvam 105B',
+  })
+  todaysCall(@Body() body: TodaysCallDto) {
+    return this.aiService.todaysCall(body);
   }
 
   @Post('parse-workout')

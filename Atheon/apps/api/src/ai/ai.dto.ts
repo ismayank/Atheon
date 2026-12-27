@@ -2,13 +2,32 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsBoolean,
   IsIn,
+  IsNumber,
   IsString,
   IsUUID,
   Length,
   Matches,
+  Max,
   MaxLength,
+  Min,
   ValidateIf,
 } from 'class-validator';
+
+export const SARVAM_LANGUAGES = [
+  'en-IN',
+  'hi-IN',
+  'ta-IN',
+  'te-IN',
+  'kn-IN',
+  'bn-IN',
+  'mr-IN',
+  'gu-IN',
+  'ml-IN',
+  'pa-IN',
+  'od-IN',
+] as const;
+
+export type SarvamLanguageCode = (typeof SARVAM_LANGUAGES)[number];
 
 export class ChatDto {
   @ApiPropertyOptional({
@@ -32,6 +51,11 @@ export class ChatDto {
   @ValidateIf((_, v) => v !== undefined)
   @IsBoolean()
   includeSummary?: boolean;
+
+  @ApiPropertyOptional({ enum: SARVAM_LANGUAGES, default: 'en-IN' })
+  @ValidateIf((_, v) => v !== undefined)
+  @IsIn(SARVAM_LANGUAGES)
+  language?: SarvamLanguageCode;
 }
 
 export class TranscriptDto {
@@ -48,10 +72,93 @@ export class SynthesisDto {
   @Length(1, 2500)
   @Matches(/\S/)
   text!: string;
-  @ApiPropertyOptional({ enum: ['en-IN', 'hi-IN'], default: 'en-IN' })
+
+  @ApiPropertyOptional({ enum: SARVAM_LANGUAGES, default: 'en-IN' })
   @ValidateIf((_, v) => v !== undefined)
-  @IsIn(['en-IN', 'hi-IN'])
-  language?: 'en-IN' | 'hi-IN';
+  @IsIn(SARVAM_LANGUAGES)
+  language?: SarvamLanguageCode;
+}
+
+export class TranslateDto {
+  @ApiProperty({ maxLength: 2000 })
+  @IsString()
+  @Length(1, 2000)
+  @Matches(/\S/)
+  text!: string;
+
+  @ApiPropertyOptional({ enum: [...SARVAM_LANGUAGES, 'auto'], default: 'en-IN' })
+  @ValidateIf((_, v) => v !== undefined)
+  @IsIn([...SARVAM_LANGUAGES, 'auto'])
+  sourceLanguage?: SarvamLanguageCode | 'auto';
+
+  @ApiProperty({ enum: SARVAM_LANGUAGES })
+  @IsIn(SARVAM_LANGUAGES)
+  targetLanguage!: SarvamLanguageCode;
+
+  @ApiPropertyOptional({
+    enum: ['mayura:v1', 'sarvam-translate:v1'],
+    default: 'mayura:v1',
+  })
+  @ValidateIf((_, v) => v !== undefined)
+  @IsIn(['mayura:v1', 'sarvam-translate:v1'])
+  model?: 'mayura:v1' | 'sarvam-translate:v1';
+}
+
+export class TodaysCallDto {
+  @ApiProperty({ example: 7.3 })
+  @IsNumber()
+  @Min(0)
+  @Max(24)
+  sleepHours!: number;
+
+  @ApiProperty({ example: 8420 })
+  @IsNumber()
+  @Min(0)
+  @Max(200_000)
+  steps!: number;
+
+  @ApiPropertyOptional({ example: 10000 })
+  @ValidateIf((_, v) => v !== undefined)
+  @IsNumber()
+  @Min(1)
+  @Max(200_000)
+  stepGoal?: number;
+
+  @ApiProperty({ example: 2.4 })
+  @IsNumber()
+  @Min(0)
+  @Max(20)
+  waterL!: number;
+
+  @ApiPropertyOptional({ example: 3 })
+  @ValidateIf((_, v) => v !== undefined)
+  @IsNumber()
+  @Min(0.1)
+  @Max(20)
+  waterGoalL?: number;
+
+  @ApiProperty({ example: 110 })
+  @IsNumber()
+  @Min(0)
+  @Max(1000)
+  proteinConsumed!: number;
+
+  @ApiPropertyOptional({ example: 150 })
+  @ValidateIf((_, v) => v !== undefined)
+  @IsNumber()
+  @Min(1)
+  @Max(1000)
+  proteinTarget?: number;
+
+  @ApiPropertyOptional({ enum: ['Low', 'Moderate', 'High'], default: 'Low' })
+  @ValidateIf((_, v) => v !== undefined)
+  @IsIn(['Low', 'Moderate', 'High'])
+  soreness?: 'Low' | 'Moderate' | 'High';
+
+  @ApiPropertyOptional({ enum: SARVAM_LANGUAGES, default: 'en-IN' })
+  @ValidateIf((_, v) => v !== undefined)
+  @IsIn(SARVAM_LANGUAGES)
+  language?: SarvamLanguageCode;
 }
 
 export class AudioDto {
@@ -69,8 +176,8 @@ export class AudioDto {
   @MaxLength(100)
   mimeType?: string;
 
-  @ApiPropertyOptional({ enum: ['en-IN', 'hi-IN', 'unknown'] })
+  @ApiPropertyOptional({ enum: [...SARVAM_LANGUAGES, 'unknown'] })
   @ValidateIf((_, v) => v !== undefined)
-  @IsIn(['en-IN', 'hi-IN', 'unknown'])
-  language?: 'en-IN' | 'hi-IN' | 'unknown';
+  @IsIn([...SARVAM_LANGUAGES, 'unknown'])
+  language?: SarvamLanguageCode | 'unknown';
 }

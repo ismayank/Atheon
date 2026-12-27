@@ -10,6 +10,68 @@ if (!apiKey) {
 
 const client = new SarvamAIClient({ apiSubscriptionKey: apiKey });
 
+const SUPPORTED_LANGUAGES = [
+  'en-IN',
+  'hi-IN',
+  'ta-IN',
+  'te-IN',
+  'kn-IN',
+  'bn-IN',
+  'mr-IN',
+  'gu-IN',
+  'ml-IN',
+  'pa-IN',
+  'od-IN',
+];
+
+const LANGUAGE_NAMES = {
+  'en-IN': 'English',
+  'hi-IN': 'Hindi',
+  'ta-IN': 'Tamil',
+  'te-IN': 'Telugu',
+  'kn-IN': 'Kannada',
+  'bn-IN': 'Bengali',
+  'mr-IN': 'Marathi',
+  'gu-IN': 'Gujarati',
+  'ml-IN': 'Malayalam',
+  'pa-IN': 'Punjabi',
+  'od-IN': 'Odia',
+};
+
+const RATE_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX = 30;
+const rateBuckets = new Map();
+
+function checkRateLimit(req, res) {
+  const ip =
+    String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() ||
+    req.socket?.remoteAddress ||
+    'unknown';
+  const now = Date.now();
+  const bucket = rateBuckets.get(ip);
+  if (!bucket || now >= bucket.resetAt) {
+    rateBuckets.set(ip, { count: 1, resetAt: now + RATE_WINDOW_MS });
+    return true;
+  }
+  if (bucket.count >= RATE_LIMIT_MAX) {
+    const retryAfter = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
+    res.writeHead(429, {
+      'Content-Type': 'application/json',
+      'Retry-After': String(retryAfter),
+      'Access-Control-Allow-Origin': '*',
+    });
+    res.end(
+      JSON.stringify({
+        message: 'Too many requests. Please wait a moment and try again.',
+        retryAfterSec: retryAfter,
+      }),
+    );
+    return false;
+  }
+  bucket.count += 1;
+  return true;
+}
+
 function sendJson(res, status, data) {
   res.writeHead(status, {
     'Content-Type': 'application/json',
@@ -54,6 +116,8 @@ const server = http.createServer(async (req, res) => {
 
   const url = (req.url ?? '').split('?')[0];
 
+  if (!checkRateLimit(req, res)) return;
+
   try {
     if (req.method === 'GET' && url === '/api/v1/ai/health') {
       return sendJson(res, 200, {
@@ -61,11 +125,18 @@ const server = http.createServer(async (req, res) => {
         mode: 'standalone-ai-dev-server',
         chatModel: 'sarvam-105b-conversations',
         sttModel: 'saaras:v4',
+        ttsModel: 'bulbul:v3',
+        translateModels: ['mayura:v1', 'sarvam-translate:v1'],
+        decisionModel: 'sarvam-prism',
+        supportedLanguages: SUPPORTED_LANGUAGES,
+        rateLimit: { max: RATE_LIMIT_MAX, windowMs: RATE_WINDOW_MS },
       });
     }
 
     if (req.method === 'POST' && url === '/api/v1/ai/chat') {
-      const { prompt = '', context } = await readJson(req);
+      const { prompt = '', context, language = 'en-IN' } = await readJson(req);
+      const langCode = SUPPORTED_LANGUAGES.includes(language) ? language : 'en-IN';
+      const langName = LANGUAGE_NAMES[langCode] ?? 'English';
       const statsLine = context
         ? `User live data — Goal: ${context.goalName ?? 'General'}, Calories: ${context.kcalConsumed ?? 0}/${context.kcalTarget ?? 2400} kcal, Protein: ${context.proteinConsumed ?? 0}/${context.proteinTarget ?? 150} g, Steps: ${context.steps ?? 0}/${context.stepGoal ?? 10000}, Water: ${context.waterL ?? 0}/${context.waterGoalL ?? 3} L, Sleep: ${context.sleepHours ?? 0} h, Readiness: ${context.readiness ?? 0}%, Weekly volume: ${context.totalVolumeKg ?? 0} kg, Sessions: ${context.sessionsCount ?? 0}.`
         : 'No live user metrics provided.';
@@ -75,7 +146,7 @@ const server = http.createServer(async (req, res) => {
         messages: [
           {
             role: 'system',
-            content: `You are ATEHON Coach, a concise, practical fitness and Indian nutrition companion. Answer using the user's live data below. Never give medical diagnoses. Keep replies short (2–4 sentences).\n${statsLine}`,
+            content: `You are ATEHON Coach, a concise, practical fitness and Indian nutrition companion. Answer in ${langName} (${langCode}). Use the user's live data below. Never give medical diagnoses. Keep replies short (2–4 sentences).\n${statsLine}`,
           },
           { role: 'user', content: String(prompt) },
         ],
@@ -88,7 +159,176 @@ const server = http.createServer(async (req, res) => {
         'I could not generate a reply right now.';
       return sendJson(res, 200, {
         reply,
-        toolLabel: 'sarvam-105b-conversations · live',
+        language: langCode,
+        toolLabel: `sarvam-105b-conversations · ${langCode}`,
+        provider: 'sarvam-backend',
+      });
+    }
+
+    if (req.method === 'POST' && url === '/api/v1/ai/text-to-speech') {
+      const { text = '', language = 'en-IN' } = await readJson(req);
+      const trimmed = String(text).trim();
+      if (!trimmed) {
+        return sendJson(res, 400, { message: 'text is required' });
+      }
+      const langCode = SUPPORTED_LANGUAGES.includes(language) ? language : 'en-IN';
+      const response = await client.textToSpeech.convert({
+        text: trimmed.slice(0, 2500),
+        language_code: langCode,
+        model: 'bulbul:v3',
+        speaker: 'shubh',
+        output_audio_codec: 'wav',
+      });
+      const audioBase64 = response.audios?.[0];
+      if (!audioBase64) {
+        return sendJson(res, 502, { message: 'Bulbul returned no audio.' });
+      }
+      return sendJson(res, 200, {
+        audioBase64,
+        mimeType: 'audio/wav',
+        language: langCode,
+        model: 'bulbul:v3',
+        provider: 'sarvam-backend',
+      });
+    }
+
+    if (req.method === 'POST' && url === '/api/v1/ai/translate') {
+      const {
+        text = '',
+        sourceLanguage = 'en-IN',
+        targetLanguage = 'hi-IN',
+        model = 'mayura:v1',
+      } = await readJson(req);
+      const trimmed = String(text).trim();
+      if (!trimmed) {
+        return sendJson(res, 400, { message: 'text is required' });
+      }
+      const target = SUPPORTED_LANGUAGES.includes(targetLanguage) ? targetLanguage : 'hi-IN';
+      const source =
+        sourceLanguage === 'auto' || SUPPORTED_LANGUAGES.includes(sourceLanguage)
+          ? sourceLanguage
+          : 'en-IN';
+      const translateModel =
+        model === 'sarvam-translate:v1' ? 'sarvam-translate:v1' : 'mayura:v1';
+
+      if (source === target) {
+        return sendJson(res, 200, {
+          translatedText: trimmed,
+          sourceLanguage: source,
+          targetLanguage: target,
+          model: translateModel,
+          provider: 'sarvam-backend',
+        });
+      }
+
+      const maxLen = translateModel === 'sarvam-translate:v1' ? 2000 : 1000;
+      const response = await client.text.translate({
+        input: trimmed.slice(0, maxLen),
+        source_language_code: source,
+        target_language_code: target,
+        model: translateModel,
+        mode: translateModel === 'sarvam-translate:v1' ? 'formal' : 'modern-colloquial',
+      });
+
+      return sendJson(res, 200, {
+        translatedText: response.translated_text ?? '',
+        sourceLanguage: response.source_language_code ?? source,
+        targetLanguage: target,
+        model: translateModel,
+        provider: 'sarvam-backend',
+      });
+    }
+
+    if (req.method === 'POST' && url === '/api/v1/ai/todays-call') {
+      const {
+        sleepHours = 7,
+        steps = 0,
+        stepGoal = 10000,
+        waterL = 0,
+        waterGoalL = 3,
+        proteinConsumed = 0,
+        proteinTarget = 150,
+        soreness = 'Low',
+        language = 'en-IN',
+      } = await readJson(req);
+      const langCode = SUPPORTED_LANGUAGES.includes(language) ? language : 'en-IN';
+      const langName = LANGUAGE_NAMES[langCode] ?? 'English';
+
+      const state = {
+        sleep_hours: Number(sleepHours) || 0,
+        steps_today: Math.max(0, Math.round(Number(steps) || 0)),
+        step_goal: Math.max(1, Math.round(Number(stepGoal) || 10000)),
+        water_liters: Number(waterL) || 0,
+        water_goal_liters: Math.max(0.5, Number(waterGoalL) || 3),
+        protein_grams: Math.max(0, Math.round(Number(proteinConsumed) || 0)),
+        protein_goal_grams: Math.max(1, Math.round(Number(proteinTarget) || 150)),
+        soreness_level: String(soreness || 'Low'),
+      };
+
+      const prismRes = await client.decisions.create({
+        model: 'sarvam-prism',
+        state,
+        questions: {
+          call: {
+            type: 'choice',
+            instructions:
+              'Based on the athlete recovery and daily habit metrics, what should their training call be today?',
+            criteria: {
+              Push: 'Strong sleep (7h+), low soreness, solid hydration and protein intake. Ready to push intensity or progressive overload.',
+              Maintain:
+                'Moderate recovery, slightly short sleep/water/protein, or moderate soreness. Keep planned volume steady without chasing PRs.',
+              Rest: 'Poor sleep (<6h), high soreness, or very low hydration and nutrition fuel. Prioritize recovery, walking, and sleep.',
+            },
+          },
+          readiness: {
+            type: 'score',
+            instructions: 'Rate overall readiness for training today.',
+            criteria: ['Depleted', 'Low', 'Moderate', 'Ready', 'Peak'],
+          },
+        },
+      });
+
+      const callAnswer = prismRes.answers?.call;
+      const decision = callAnswer?.top_option ?? 'Maintain';
+      const confidence = Number(callAnswer?.confidence ?? 0);
+      const probabilities = callAnswer?.probabilities ?? {};
+      const readinessAnswer = prismRes.answers?.readiness;
+      const energyLevel = Number(readinessAnswer?.top_option ?? 2) + 1;
+
+      const explainRes = await client.chat.completions({
+        model: 'sarvam-105b-conversations',
+        messages: [
+          {
+            role: 'system',
+            content: `You are ATEHON Coach. Write a crisp 1–2 sentence explanation in ${langName} (${langCode}) for why today's training call is "${decision}". Reference the athlete's actual numbers below. No medical diagnoses.`,
+          },
+          {
+            role: 'user',
+            content: JSON.stringify({
+              decision,
+              confidencePct: Math.round(confidence * 100),
+              energyLevel: `${energyLevel}/5`,
+              metrics: state,
+            }),
+          },
+        ],
+        max_tokens: 140,
+        temperature: 0.4,
+      });
+
+      const explanation =
+        explainRes.choices?.[0]?.message?.content?.trim() ||
+        `Today's call is ${decision} based on your sleep, hydration, steps, and protein.`;
+
+      return sendJson(res, 200, {
+        decision,
+        confidence,
+        probabilities,
+        energyLevel,
+        explanation,
+        model: 'sarvam-prism',
+        explainerModel: 'sarvam-105b-conversations',
+        language: langCode,
         provider: 'sarvam-backend',
       });
     }

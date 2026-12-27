@@ -2,8 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Modal,
-  KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -12,11 +12,15 @@ import {
   View,
 } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, usePathname, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useFonts } from 'expo-font';
 import { PressStart2P_400Regular } from '@expo-google-fonts/press-start-2p';
+import {
+  Newsreader_500Medium,
+  Newsreader_600SemiBold,
+} from '@expo-google-fonts/newsreader';
 import {
   Inter_400Regular,
   Inter_500Medium,
@@ -25,12 +29,10 @@ import {
 } from '@expo-google-fonts/inter';
 
 import { AppIcon, AppIconName } from '@/components/app-icon';
-import { BrandMark } from '@/components/brand-mark';
-import { FocusPressable as Pressable, PixelCorners } from '@/components/journey-motion';
+import { PipMascot } from '@/components/pip-mascot';
 import { Toast } from '@/components/pixel-ui';
 import { PixelFonts, Radii, Space } from '@/constants/journey-theme';
 import { JourneyProvider, useJourney } from '@/context/journey-context';
-import { AccountProvider, useAccount } from '@/context/account-context';
 import { RewardsProvider, useRewards } from '@/context/rewards-context';
 import { PixelThemeProvider, useTheme } from '@/context/theme-context';
 
@@ -42,7 +44,7 @@ const SUB_PILLS: Record<TabKey, { label: string; route: string }[]> = {
   train: [
     { label: 'Home', route: '/home' },
     { label: 'Workout', route: '/push' },
-    { label: 'Progress', route: '/overload' },
+    { label: 'Overload', route: '/overload' },
     { label: 'Analytics', route: '/analytics' },
   ],
   food: [
@@ -77,9 +79,9 @@ function activeTabForPath(pathname: string): TabKey {
 }
 
 const SEARCH_ITEMS = [
-  { title: 'Training journal', keywords: 'home dashboard today quests xp level streak', route: '/home' },
-  { title: 'Workout & plans', keywords: 'workout gym bench press sets plans', route: '/push' },
-  { title: 'Workout progress', keywords: 'strength bench pr history overload', route: '/overload' },
+  { title: 'Quest Home', keywords: 'home quests xp level streak', route: '/home' },
+  { title: 'Workout (Push Day)', keywords: 'workout gym bench press sets', route: '/push' },
+  { title: 'Progressive Overload', keywords: 'strength bench pr history', route: '/overload' },
   { title: 'Weekly Analytics', keywords: 'volume muscle split chart', route: '/analytics' },
   { title: 'Daily Nutrition', keywords: 'calories protein carbs fat meal', route: '/nutrition' },
   { title: 'Voice Food Log', keywords: 'mic audio saaras roti dal paneer', route: '/voicelog' },
@@ -99,18 +101,16 @@ const SEARCH_ITEMS = [
 function PersistentAppChrome() {
   const router = useRouter();
   const pathname = usePathname() || '/';
-  const { palette, mode, toggleMode, reduceMotion } = useTheme();
-  const insets = useSafeAreaInsets();
-  const { authUser, logout } = useJourney();
-  const { snapshot } = useAccount();
-  const { toastMsg, clearToast } =
+  const { palette, mode, toggleMode } = useTheme();
+  const { authUser, logout, addWaterMl } = useJourney();
+  const { streakDays, restDayActive, awardXP, completeQuest, toastMsg, clearToast } =
     useRewards();
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [quickAddOpen, setQuickAddOpen] = useState(false);
 
-  const isAuthScreen = !snapshot?.completed || pathname === '/' || pathname === '/index';
+  const isAuthScreen = pathname === '/' || pathname === '/index';
   const activeTab = activeTabForPath(pathname);
   const pills = SUB_PILLS[activeTab];
 
@@ -124,16 +124,17 @@ function PersistentAppChrome() {
 
   const confirmSignOut = () => {
     if (Platform.OS === 'web') {
-      void logout();
+      logout().then(() => router.replace('/'));
       return;
     }
-    Alert.alert('Sign out?', 'Your local session will be removed.', [
+    Alert.alert('Sign out?', 'This clears your local session and cached data.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Sign out',
         style: 'destructive',
         onPress: async () => {
           await logout();
+          router.replace('/');
         },
       },
     ]);
@@ -150,8 +151,15 @@ function PersistentAppChrome() {
         <>
           <View style={[styles.header, { borderBottomColor: palette.border }]}>
             <View style={styles.headerLeft}>
-              <BrandMark variant="emblem" width={40} />
-              <Text numberOfLines={1} style={[styles.greeting, { color: palette.text }]}>Atheon</Text>
+              <PipMascot mood={restDayActive ? 'sleeping' : 'idle'} size={34} />
+              <View>
+                <Text style={[styles.greeting, { color: palette.text }]}>
+                  {authUser?.displayName ? `Hi, ${authUser.displayName}` : 'ATEHON'}
+                </Text>
+                <Text style={[styles.streakText, { color: palette.coin }]}>
+                  {restDayActive ? 'REST DAY SAFE' : `${streakDays}D STREAK`}
+                </Text>
+              </View>
             </View>
 
             <View style={styles.headerRight}>
@@ -161,6 +169,7 @@ function PersistentAppChrome() {
                 accessibilityLabel="Search modules"
                 style={[
                   styles.iconBtn,
+                  { backgroundColor: palette.card, borderColor: palette.border },
                 ]}>
                 <AppIcon name="search" size={18} color={palette.text} />
               </Pressable>
@@ -171,6 +180,7 @@ function PersistentAppChrome() {
                 accessibilityLabel={`Switch to ${mode === 'night' ? 'day' : 'night'} theme`}
                 style={[
                   styles.iconBtn,
+                  { backgroundColor: palette.card, borderColor: palette.border },
                 ]}>
                 <AppIcon
                   name={mode === 'night' ? 'sun' : 'moon'}
@@ -188,10 +198,10 @@ function PersistentAppChrome() {
                 accessibilityLabel="Open profile"
                 style={[
                   styles.avatarBtn,
-                  { backgroundColor: palette.cardSoft },
+                  { backgroundColor: palette.grassSoft, borderColor: palette.grass },
                 ]}>
                 <Text style={[styles.avatarText, { color: palette.grass }]}>
-                  {(authUser?.displayName || authUser?.email || '').charAt(0).toUpperCase()}
+                  {(authUser?.displayName ?? 'M').charAt(0).toUpperCase()}
                 </Text>
               </Pressable>
             </View>
@@ -215,13 +225,14 @@ function PersistentAppChrome() {
                     style={[
                       styles.subPill,
                       {
-                        borderBottomColor: isOn ? palette.text : 'transparent',
+                        backgroundColor: isOn ? palette.text : palette.card,
+                        borderColor: isOn ? palette.text : palette.border,
                       },
                     ]}>
                     <Text
                       style={[
                         styles.subPillText,
-                        { color: isOn ? palette.grass : palette.muted },
+                        { color: isOn ? palette.canvas : palette.muted },
                       ]}>
                       {p.label}
                     </Text>
@@ -233,26 +244,19 @@ function PersistentAppChrome() {
         </>
       ) : null}
 
+      {/* Main Screen Area — instant switch, zero flash, solid canvas */}
       <View style={[styles.stackWrap, { backgroundColor: palette.canvas }]}>
         <Stack
-          screenOptions={({ route }) => ({
+          screenOptions={{
             headerShown: false,
-            animation: reduceMotion || Platform.OS === 'web' ? 'none'
-              : ['home', 'nutrition', 'coach', 'sleep'].includes(route.name) ? 'fade_from_bottom' : 'slide_from_right',
+            animation: 'none',
             contentStyle: { backgroundColor: palette.canvas },
-          })}>
+          }}>
           <Stack.Screen name="index" />
-          <Stack.Protected guard={!authUser}><Stack.Screen name="verify-code" /></Stack.Protected>
-          <Stack.Protected guard={!!authUser && !!snapshot?.completed}>
-            <Stack.Screen name="home" />
-          </Stack.Protected>
-          <Stack.Protected guard={!!authUser}>
+          <Stack.Screen name="home" />
           <Stack.Screen name="permissions" />
           <Stack.Screen name="goal" />
           <Stack.Screen name="targets" />
-          </Stack.Protected>
-          <Stack.Protected guard={!!authUser && !!snapshot?.completed}>
-          <Stack.Screen name="explore" />
           <Stack.Screen name="push" />
           <Stack.Screen name="overload" />
           <Stack.Screen name="steps" />
@@ -266,12 +270,24 @@ function PersistentAppChrome() {
           <Stack.Screen name="voicecoach" />
           <Stack.Screen name="help" />
           <Stack.Screen name="profile" />
-          </Stack.Protected>
         </Stack>
       </View>
 
+      {/* Solid, persistent FAB + 5-Tab Bar */}
       {!isAuthScreen ? (
         <>
+          <Pressable
+            onPress={() => setQuickAddOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Quick add log"
+            style={({ pressed }) => [
+              styles.fab,
+              { backgroundColor: palette.coin, borderColor: palette.text },
+              pressed && styles.pressed,
+            ]}>
+            <Text style={[styles.fabText, { color: palette.onAccent }]}>+</Text>
+          </Pressable>
+
           <View
             style={[
               styles.tabBar,
@@ -280,6 +296,7 @@ function PersistentAppChrome() {
             <TabButton
               label="Train"
               active={activeTab === 'train'}
+              color={palette.berry}
               icon="dumbbell"
               onPress={() => {
                 if (pathname !== '/home') router.navigate('/home' as never);
@@ -288,28 +305,18 @@ function PersistentAppChrome() {
             <TabButton
               label="Food"
               active={activeTab === 'food'}
+              color={palette.coin}
               icon="food"
               onPress={() => {
                 if (pathname !== '/nutrition') router.navigate('/nutrition' as never);
               }}
             />
-            <View style={styles.tabItem}>
-              <Pressable
-                onPress={() => setQuickAddOpen(true)}
-                accessibilityRole="button"
-                accessibilityLabel="Quick add log"
-                accessibilityState={{ expanded: quickAddOpen }}
-                style={({ pressed }) => [
-                  styles.quickAdd, { backgroundColor: palette.primary }, pressed && styles.pressed,
-                ]}>
-                <Text style={[styles.fabText, { color: palette.onPrimary }]}>+</Text>
-                <PixelCorners outside={palette.card} edge={palette.primary} />
-              </Pressable>
-            </View>
             <TabButton
               label="Coach"
               active={activeTab === 'coach'}
+              color={palette.grass}
               icon="sparkles"
+              center
               onPress={() => {
                 if (pathname !== '/coach') router.navigate('/coach' as never);
               }}
@@ -317,9 +324,19 @@ function PersistentAppChrome() {
             <TabButton
               label="Recover"
               active={activeTab === 'recover'}
+              color={palette.sky}
               icon="moon"
               onPress={() => {
                 if (pathname !== '/sleep') router.navigate('/sleep' as never);
+              }}
+            />
+            <TabButton
+              label="Me"
+              active={activeTab === 'me'}
+              color={palette.dusk}
+              icon="person"
+              onPress={() => {
+                if (pathname !== '/profile') router.navigate('/profile' as never);
               }}
             />
           </View>
@@ -330,9 +347,8 @@ function PersistentAppChrome() {
       <Modal
         visible={searchOpen}
         transparent
-        animationType={reduceMotion ? 'none' : 'fade'}
+        animationType="fade"
         onRequestClose={() => setSearchOpen(false)}>
-        <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Pressable
           style={[styles.modalBackdrop, { backgroundColor: palette.scrim }]}
           onPress={() => setSearchOpen(false)}>
@@ -358,8 +374,6 @@ function PersistentAppChrome() {
               placeholderTextColor={palette.subtle}
               autoFocus
             />
-            <ScrollView keyboardShouldPersistTaps="handled">
-            {searchResults.length === 0 && <Text style={{color:palette.muted}}>No matching screens.</Text>}
             {searchResults.map((item) => (
               <Pressable
                 key={item.route}
@@ -375,17 +389,15 @@ function PersistentAppChrome() {
                 <Text style={[styles.modalArrow, { color: palette.muted }]}>›</Text>
               </Pressable>
             ))}
-            </ScrollView>
           </Pressable>
         </Pressable>
-        </KeyboardAvoidingView>
       </Modal>
 
       {/* Quick Add Sheet */}
       <Modal
         visible={quickAddOpen}
         transparent
-        animationType={reduceMotion ? 'none' : 'slide'}
+        animationType="fade"
         onRequestClose={() => setQuickAddOpen(false)}>
         <Pressable
           style={[styles.sheetBackdrop, { backgroundColor: palette.scrim }]}
@@ -393,17 +405,13 @@ function PersistentAppChrome() {
           <Pressable
             style={[
               styles.sheetCard,
-              { backgroundColor: palette.card, borderColor: palette.borderStrong, paddingBottom: Math.max(insets.bottom,Space.lg) },
+              { backgroundColor: palette.card, borderColor: palette.borderStrong },
             ]}
             onPress={() => {}}>
-            <View style={{width:36,height:4,alignSelf:'center',backgroundColor:palette.borderStrong}} />
-            <View pointerEvents="none" style={[styles.sheetStep, { left: 0, borderLeftColor: palette.borderStrong, borderBottomColor: palette.borderStrong }]} />
-            <View pointerEvents="none" style={[styles.sheetStep, { right: 0, borderRightColor: palette.borderStrong, borderBottomColor: palette.borderStrong }]} />
-            <Text accessibilityRole="header" style={[styles.modalTitle, { color: palette.text }]}>What are you logging?</Text>
+            <Text style={[styles.modalTitle, { color: palette.text }]}>Quick Add</Text>
             <View style={styles.sheetGrid}>
               <QuickAddTile
                 label="Log Set"
-                icon="dumbbell"
                 color={palette.berry}
                 onPress={() => {
                   setQuickAddOpen(false);
@@ -412,7 +420,6 @@ function PersistentAppChrome() {
               />
               <QuickAddTile
                 label="Log Meal"
-                icon="food"
                 color={palette.coin}
                 onPress={() => {
                   setQuickAddOpen(false);
@@ -420,17 +427,17 @@ function PersistentAppChrome() {
                 }}
               />
               <QuickAddTile
-                label="Log Water"
-                icon="water"
+                label="+250 ml Water"
                 color={palette.sky}
                 onPress={() => {
+                  addWaterMl(250);
+                  completeQuest('log_water');
+                  awardXP(10, 5, 'Water logged');
                   setQuickAddOpen(false);
-                  router.navigate('/hydration');
                 }}
               />
               <QuickAddTile
                 label="Log Sleep"
-                icon="moon"
                 color={palette.dusk}
                 onPress={() => {
                   setQuickAddOpen(false);
@@ -449,12 +456,10 @@ function PersistentAppChrome() {
 
 function QuickAddTile({
   label,
-  icon,
   color,
   onPress,
 }: {
   label: string;
-  icon: AppIconName;
   color: string;
   onPress: () => void;
 }) {
@@ -465,11 +470,10 @@ function QuickAddTile({
       accessibilityRole="button"
       style={({ pressed }) => [
         styles.quickTile,
-        { backgroundColor: palette.cardSoft, borderColor: palette.border },
+        { backgroundColor: palette.cardSoft, borderColor: color },
         pressed && styles.pressed,
       ]}>
-      <AppIcon name={icon} color={color} />
-      <Text style={[styles.quickTileText, { color: palette.text }]}>{label}</Text>
+      <Text style={[styles.quickTileText, { color }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -477,12 +481,16 @@ function QuickAddTile({
 function TabButton({
   label,
   active,
+  color,
   icon,
+  center = false,
   onPress,
 }: {
   label: string;
   active: boolean;
+  color: string;
   icon: AppIconName;
+  center?: boolean;
   onPress: () => void;
 }) {
   const { palette } = useTheme();
@@ -495,15 +503,19 @@ function TabButton({
       <View
         style={[
           styles.tabIconWrap,
+          center && [
+            styles.tabIconCenter,
+            { backgroundColor: color, borderColor: palette.text },
+          ],
+          active && !center && { backgroundColor: `${color}22`, borderColor: color },
         ]}>
         <AppIcon
           name={icon}
-          size={18}
-          color={active ? palette.grass : palette.muted}
+          size={center ? 22 : 18}
+          color={center ? palette.onAccent : active ? color : palette.muted}
         />
       </View>
-      {active && <View pointerEvents="none" style={[styles.tabNotch, { backgroundColor: palette.signature }]} />}
-      <Text style={[styles.tabLabel, { color: active ? palette.grass : palette.muted }]}>
+      <Text style={[styles.tabLabel, { color: active ? color : palette.muted }]}>
         {label}
       </Text>
     </Pressable>
@@ -513,6 +525,8 @@ function TabButton({
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
     PressStart2P_400Regular,
+    Newsreader_500Medium,
+    Newsreader_600SemiBold,
     Inter_400Regular,
     Inter_500Medium,
     Inter_600SemiBold,
@@ -530,17 +544,14 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <PixelThemeProvider>
-        <AccountProvider><AccountJourney /></AccountProvider>
+        <RewardsProvider>
+          <JourneyProvider>
+            <PersistentAppChrome />
+          </JourneyProvider>
+        </RewardsProvider>
       </PixelThemeProvider>
     </GestureHandlerRootView>
   );
-}
-
-function AccountJourney() {
-  const { session } = useAccount();
-  return <RewardsProvider key={session?.user.id ?? 'signed-out'} userId={session?.user.id}>
-    <JourneyProvider><PersistentAppChrome /></JourneyProvider>
-  </RewardsProvider>;
 }
 
 const styles = StyleSheet.create({
@@ -553,20 +564,18 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: Space.md,
     paddingVertical: Space.sm,
-    borderBottomWidth: 1,
-    maxWidth: 640,
+    borderBottomWidth: 2,
+    maxWidth: 480,
     width: '100%',
     alignSelf: 'center',
   },
   headerLeft: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: Space.sm,
   },
   greeting: {
-    flexShrink: 1,
-    fontSize: 20,
+    fontSize: 16,
     fontFamily: PixelFonts.displayBold,
   },
   streakText: {
@@ -583,6 +592,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: Radii.pill,
+    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -590,6 +600,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: Radii.pill,
+    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -598,7 +609,7 @@ const styles = StyleSheet.create({
     fontFamily: PixelFonts.displayBold,
   },
   pillsWrap: {
-    maxWidth: 640,
+    maxWidth: 480,
     width: '100%',
     alignSelf: 'center',
     paddingTop: Space.sm,
@@ -609,10 +620,11 @@ const styles = StyleSheet.create({
     gap: Space.sm,
   },
   subPill: {
-    minHeight: 44,
+    minHeight: 36,
     paddingHorizontal: 14,
     paddingVertical: 7,
-    borderBottomWidth: 2,
+    borderRadius: Radii.pill,
+    borderWidth: 2,
     justifyContent: 'center',
   },
   subPillText: {
@@ -622,11 +634,17 @@ const styles = StyleSheet.create({
   stackWrap: {
     flex: 1,
   },
-  quickAdd: {
-    width: 44,
-    height: 44,
+  fab: {
+    position: 'absolute',
+    right: 20,
+    bottom: 84,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
+    zIndex: 20,
   },
   fabText: {
     fontSize: 28,
@@ -639,8 +657,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-around',
     paddingTop: Space.sm,
     paddingBottom: Space.sm,
-    borderTopWidth: 1,
-    maxWidth: 640,
+    borderTopWidth: 2,
+    maxWidth: 480,
     width: '100%',
     alignSelf: 'center',
   },
@@ -652,15 +670,20 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   tabIconWrap: {
-    width: 46,
+    width: 36,
     height: 30,
-    borderRadius: Radii.sm,
-    borderWidth: 1,
+    borderRadius: 12,
+    borderWidth: 2,
     borderColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tabNotch: { position: 'absolute', top: -3, alignSelf: 'center', width: 14, height: 3 },
+  tabIconCenter: {
+    width: 48,
+    height: 44,
+    borderRadius: 22,
+    marginTop: -16,
+  },
   tabLabel: {
     fontSize: 10.5,
     fontFamily: PixelFonts.bodyBold,
@@ -673,7 +696,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: Space.md,
   },
   modalCard: {
-    maxHeight: '90%',
     width: '100%',
     maxWidth: 440,
     borderRadius: Radii.card,
@@ -728,14 +750,11 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: Space.sm,
   },
-  sheetStep: { position: 'absolute', top: 0, width: 6, height: 6, borderColor: 'transparent', borderWidth: 2 },
   quickTile: {
     width: '48%',
     minHeight: 54,
     borderRadius: Radii.card,
-    borderWidth: 1,
-    flexDirection: 'row',
-    gap: 8,
+    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
     padding: Space.sm,
