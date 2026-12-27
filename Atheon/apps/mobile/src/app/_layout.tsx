@@ -193,7 +193,8 @@ function PersistentAppChrome() {
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [langOpen, setLangOpen] = useState(false);
 
-  const isAuthScreen = pathname === '/' || pathname === '/index';
+  const isAuthScreen =
+    pathname === '/' || pathname === '/index' || pathname === '/verify-code';
   const hideFab = isAuthScreen || pathname === '/voicecoach' || pathname === '/coach';
   const activeTab = activeTabForPath(pathname);
   const tiles = SUB_TILES[activeTab];
