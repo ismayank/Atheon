@@ -15,17 +15,30 @@ function fixture() {
     calls.push({ path, method, headers, body });
     if (method === fail) throw new Error('Test transport unavailable');
     if (method === 'PUT' && !unconfirmed) accounts.set(id, { ...JSON.parse(body), completed: true });
+    if (method === 'PATCH') accounts.set(id, { ...accounts.get(id), targets: { ...accounts.get(id).targets, ...JSON.parse(body) } });
     return accounts.get(id) ?? fresh;
   });
   const start = (id) => onboardingSession({
     initial: restore(fresh, null), presets, restore,
     read: () => api.read(id), save: (input) => api.save(id, input),
+    updateWaterGoal: litres => api.updateWaterGoal(id, litres),
     readDraft: async () => drafts.get(draftKey(id)) ?? null,
     writeDraft: async (draft) => { drafts.set(draftKey(id), structuredClone(draft)); },
     clearDraft: async () => { drafts.delete(draftKey(id)); },
   });
   return { start, calls, accounts, drafts, fail: (value) => { fail = value; }, unconfirmed: (value) => { unconfirmed = value; } };
 }
+
+test('hydration edits persist only the water goal and do not publish a failed save', async () => {
+  const f = fixture(), first = f.start('alice');
+  await first.load(); await first.finish();
+  const previous = first.get().draft.targets.waterGoalL;
+  f.fail('PATCH'); assert.equal(await first.saveWaterGoal(3.25), false);
+  assert.equal(first.get().draft.targets.waterGoalL, previous);
+  f.fail(''); assert.equal(await first.saveWaterGoal(3.25), true);
+  assert.deepEqual(JSON.parse(f.calls.at(-1).body), { waterGoalL: 3.25 });
+  const next = f.start('alice'); await next.load(); assert.equal(next.get().draft.targets.waterGoalL, 3.25);
+});
 
 test('resume an incomplete wizard by account, atomically save all fields, then skip on another installation', async () => {
   const f = fixture(), first = f.start('alice');

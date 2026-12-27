@@ -171,7 +171,7 @@ describe('email OTP', () => {
         purpose === 'SIGNUP' ? users.create : users.update,
       ).toHaveBeenCalledOnce();
       expect(transact).toHaveBeenCalledOnce();
-      expect(signAsync).toHaveBeenCalledWith({ sub: user.id });
+      expect(signAsync).toHaveBeenCalledWith({ sub: user.id, sid: sessions.create.mock.calls[0][0].data.id });
       expect(result.tokens).toMatchObject({
         accessToken: 'issued-access-token',
         tokenType: 'Bearer',

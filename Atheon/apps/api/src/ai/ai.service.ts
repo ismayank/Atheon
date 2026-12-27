@@ -363,6 +363,14 @@ export class AiService {
   ) {
     const client = this.requireClient();
 
+    const file = this.recordingFile(audioBase64, mimeType);
+    const res = await providerResult(client.speechToText.transcribe({
+      file, model: 'saaras:v4', language_code: language,
+    }));
+    return { transcript: res.transcript ?? '', languageCode: res.language_code ?? language, provider: 'sarvam-backend' as const };
+  }
+
+  private recordingFile(audioBase64: string, mimeType: string) {
     const cleanBase64 = audioBase64.includes(',')
       ? (audioBase64.split(',')[1] ?? '')
       : audioBase64;
@@ -426,21 +434,7 @@ export class AiService {
       cleanMime = 'audio/webm';
     }
 
-    const file = new File([buffer], `recording.${ext}`, { type: cleanMime });
-
-    const res = await providerResult(
-      client.speechToText.transcribe({
-        file,
-        model: 'saaras:v4',
-        language_code: language,
-      }),
-    );
-
-    return {
-      transcript: res.transcript ?? '',
-      languageCode: res.language_code ?? language,
-      provider: 'sarvam-backend' as const,
-    };
+    return new File([buffer], `recording.${ext}`, { type: cleanMime });
   }
 
   private async parseItems(
@@ -678,7 +672,7 @@ export class AiService {
       ? (pdfBase64.split(',')[1] ?? '')
       : pdfBase64;
     const buffer = Buffer.from(clean, 'base64');
-    if (buffer.length < 16 || buffer.length > 10 * 1024 * 1024) {
+    if (buffer.length < 16 || buffer.length > 10 * 1024 * 1024 || buffer.subarray(0, 5).toString('ascii') !== '%PDF-') {
       throw new BadRequestException('Valid PDF (<=10 MiB) is required.');
     }
     const slot = await providerResult(
@@ -704,7 +698,7 @@ export class AiService {
     );
     let status = job.status;
     for (let i = 0; i < 15; i += 1) {
-      if (status === 'completed' || status === 'failed') break;
+      if (['completed', 'failed', 'rejected', 'partially_completed'].includes(status)) break;
       await new Promise((res) => setTimeout(res, 1500));
       const st = await providerResult(client.docAi.getStatus(job.job_id, {}));
       status = st.status;
@@ -719,7 +713,7 @@ export class AiService {
         provider: 'sarvam-backend' as const,
       };
     }
-    const results = await providerResult(client.docAi.getResults(job.job_id, {}));
+    const results = await providerResult(client.docAi.getResults(job.job_id, { format: 'json' }));
     return {
       jobId: job.job_id,
       status,
@@ -730,22 +724,26 @@ export class AiService {
     };
   }
 
-  async voiceClonePepTalk(input: {
-    consent: boolean;
-    refAudioBase64?: string;
-    refMimeType?: string;
-    voiceId?: string;
-    summaryText?: string;
-    language?: SarvamLanguageCode;
-  }) {
-    if (!input.consent) {
-      throw new BadRequestException('Explicit voice cloning consent is required.');
-    }
+  async enrollVoice(id: string, audio: string, mimeType = 'audio/mp4', language: SarvamLanguageCode = 'en-IN') {
+    const file = this.recordingFile(audio, mimeType);
+    const created = await pepTalkStep('voice enrollment', this.requireClient().voiceCloning.createVoice({
+      name: `atheon-${id}`, language, file,
+    }, { maxRetries: 0, timeoutInSeconds: 90 }));
+    if (!created.data?.voice_id) throw new BadGatewayException('Voice enrollment returned no identifier.');
+    return created.data.voice_id;
+  }
+
+  async findEnrollment(id: string) {
+    const name = `atheon-${id}`;
+    const page = await providerResult(this.requireClient().voiceCloning.listVoices({ search: name }));
+    return page.data.voices.find(v => v.name === name)?.id;
+  }
+
+  async synthesizePepTalk(voiceId: string, summaryText?: string, language: SarvamLanguageCode = 'en-IN') {
     const client = this.requireClient();
-    const language = input.language ?? 'en-IN';
     const langName = LANGUAGE_NAMES[language] ?? 'English';
 
-    const scriptRes = await providerResult(
+    const scriptRes = await pepTalkStep('script generation',
       client.chat.completions({
         model: 'sarvam-105b-conversations',
         messages: [
@@ -755,46 +753,17 @@ export class AiService {
           },
           {
             role: 'user',
-            content: input.summaryText || 'Solid week of workouts and nutrition.',
+            content: summaryText || 'Encourage the user without assuming any personal metrics.',
           },
         ],
         max_tokens: 140,
         temperature: 0.7,
       }),
     );
-    const pepTalk =
-      scriptRes.choices?.[0]?.message?.content?.trim().slice(0, 900) ||
-      'Great consistency this week! Keep showing up and stay hydrated.';
+    const pepTalk = scriptRes.choices?.[0]?.message?.content?.trim().slice(0, 900);
+    if (!pepTalk) throw new BadGatewayException('Pep talk script generation returned no text.');
 
-    let voiceId = input.voiceId?.trim();
-    if (!voiceId) {
-      const raw = input.refAudioBase64 ?? '';
-      const clean = raw.includes(',') ? (raw.split(',')[1] ?? '') : raw;
-      const buf = Buffer.from(clean, 'base64');
-      if (buf.length < 100) {
-        throw new BadRequestException(
-          'Reference audio clip or existing voiceId is required.',
-        );
-      }
-      const refFile = new File([buf], 'ref.m4a', {
-        type: (input.refMimeType ?? 'audio/mp4').split(';')[0] || 'audio/mp4',
-      });
-      const created = await providerResult(
-        client.voiceCloning.createVoice({
-          name: `atehon-${Date.now()}`,
-          language,
-          file: refFile,
-        }),
-      );
-      voiceId = (created as { data?: { voice_id?: string }; voice_id?: string }).data?.voice_id ??
-        (created as { voice_id?: string }).voice_id;
-    }
-
-    if (!voiceId) {
-      throw new BadGatewayException('Voice cloning did not return a voice_id.');
-    }
-
-    const audioRes = await providerResult(
+    const audioRes = await pepTalkStep('audio synthesis',
       client.voiceCloning.convert({
         voice_id: voiceId,
         text: pepTalk,
@@ -802,13 +771,11 @@ export class AiService {
         output_audio_codec: 'wav',
       }),
     );
+    const audioBase64 = audioRes.audio_b64 || audioRes.audio;
+    if (!audioBase64) throw new BadGatewayException('Pep talk audio synthesis returned no playable audio.');
     return {
-      voiceId,
       pepTalk,
-      audioBase64:
-        (audioRes as { audios?: string[]; audio?: string }).audios?.[0] ??
-        (audioRes as { audio?: string }).audio ??
-        '',
+      audioBase64,
       mimeType: 'audio/wav',
       language,
       provider: 'sarvam-backend' as const,
@@ -816,13 +783,31 @@ export class AiService {
   }
 
   async deleteClonedVoice(voiceId: string) {
-    await providerResult(this.requireClient().voiceCloning.deleteVoice(voiceId));
-    return { deleted: true, voiceId, provider: 'sarvam-backend' as const };
+    const client = this.requireClient();
+    try {
+      await client.voiceCloning.deleteVoice(voiceId);
+    } catch (e) {
+      if (e && typeof e === 'object' && 'statusCode' in e && e.statusCode === 404) return;
+      throw new BadGatewayException('Could not confirm voice deletion at the provider. Please retry.');
+    }
   }
 }
 
 function shortText(value: unknown): value is string {
   return typeof value === 'string' && !!value.trim() && value.length <= 200;
+}
+
+async function pepTalkStep<T>(stage: string, request: Promise<T>): Promise<T> {
+  try { return await request; }
+  catch (e) {
+    const status = e && typeof e === 'object' && 'statusCode' in e ? e.statusCode : undefined;
+    if (stage === 'voice enrollment' && (status === 400 || status === 422)) {
+      throw new BadRequestException('Voice enrollment rejected the clip. Record 10-15 seconds of clear, continuous speech in a quiet place.');
+    }
+    if (status === 401 || status === 403) throw new ServiceUnavailableException(`Sarvam denied ${stage}. Check API access and subscription limits.`);
+    if (status === 429) throw new ServiceUnavailableException(`Sarvam rate-limited ${stage}. Try again later.`);
+    throw new BadGatewayException(`Sarvam could not complete ${stage}. Try again later.`);
+  }
 }
 
 function amount(value: unknown): value is number {

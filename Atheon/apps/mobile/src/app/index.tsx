@@ -128,7 +128,7 @@ export default function SignInScreen() {
     setBusy(true);
     try {
       const { user, tokens } = await authApi.google(idToken);
-      setAuthSession(user, tokens);
+      await setAuthSession(user, tokens);
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         setPurpose('LOGIN');

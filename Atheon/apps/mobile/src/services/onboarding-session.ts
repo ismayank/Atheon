@@ -6,6 +6,7 @@ type Dependencies = {
   initial: Draft;
   read: () => Promise<OnboardingSnapshot>;
   save: (input: OnboardingInput) => Promise<OnboardingSnapshot>;
+  updateWaterGoal: (litres: number) => Promise<OnboardingSnapshot>;
   readDraft: () => Promise<Draft | null>;
   writeDraft: (draft: Draft) => Promise<void>;
   clearDraft: () => Promise<void>;
@@ -51,6 +52,19 @@ export function onboardingSession(deps: Dependencies) {
     edit,
     setGoal(goal: GoalKey) {
       if (goal !== state.draft.goal) edit({ goal, targets: deps.presets[goal] });
+    },
+    async saveWaterGoal(litres: number) {
+      if (state.saving || state.phase !== 'complete') return false;
+      publish({ saving: true, error: '' });
+      try {
+        const response = await deps.updateWaterGoal(litres);
+        if (!response.completed || response.targets?.waterGoalL !== litres) throw new Error('Water goal was not confirmed.');
+        publish({ saving: false, draft: { ...state.draft, targets: { ...state.draft.targets, waterGoalL: litres } } });
+        return true;
+      } catch (e) {
+        publish({ saving: false, error: message(e, 'Could not update water goal.') });
+        return false;
+      }
     },
     async finish() {
       if (state.saving || !['setup', 'complete'].includes(state.phase)) return false;

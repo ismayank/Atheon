@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createCoachApi } from '../src/services/sarvam-ai.ts';
+import { conversation, createCoachApi } from '../src/services/coach-api.ts';
 
 function fixture(...responses) {
   const calls = [];
@@ -28,6 +28,45 @@ test('opens account history and continues the selected thread; summary is per-re
     ['/ai/chat', { prompt: 'Follow up', conversationId: 'thread' }],
     ['/ai/chat', { prompt: 'My week?', conversationId: 'thread', includeSummary: true }],
   ]);
+});
+
+test('text and voice share the selected conversation and restore it after reopening', async () => {
+  const threads = [{ id: 'recent', title: 'Today' }, { id: 'old', title: 'Last week' }];
+  let selected = null;
+  const storage = { read: async () => selected, write: async id => { selected = id; } };
+  const messages = [{ role: 'USER', content: 'Plan?' }, { role: 'ASSISTANT', content: 'Rest.' }];
+  const response = { reply: 'Follow up', conversationId: 'old' };
+  const { api, calls } = fixture(threads, { ...threads[0], messages: [] }, threads, { ...threads[1], messages },
+    threads, { ...threads[1], messages }, response, response);
+  const text = conversation(api, storage);
+  await text.restore();
+  assert.equal(text.snapshot().id, 'recent');
+  await text.open('old');
+  const resumed = conversation(api, storage);
+  await resumed.restore();
+  assert.deepEqual(resumed.snapshot().messages, messages);
+  const turn = resumed.send('Text', 'en-IN', true);
+  assert.equal(await resumed.send('Duplicate', 'en-IN'), undefined);
+  await turn;
+  await resumed.send('Spoken', 'hi-IN');
+  assert.deepEqual(calls.slice(-2).map(c => c[1]), [
+    { conversationId: 'old', prompt: 'Text', language: 'en-IN', includeSummary: true },
+    { conversationId: 'old', prompt: 'Spoken', language: 'hi-IN' },
+  ]);
+  assert.equal(resumed.snapshot().messages.length, 6);
+  await resumed.startNew();
+  const fresh = conversation(fixture(threads).api, storage);
+  await fresh.restore();
+  assert.deepEqual(fresh.snapshot().messages, []);
+});
+
+test('failed history restoration never sends the prompt as an unrelated new conversation', async () => {
+  const { api, calls } = fixture([{ id: 'old' }], new Error('History unavailable'));
+  const chat = conversation(api);
+  assert.equal(await chat.send('Continue', 'en-IN'), undefined);
+  assert.equal(chat.snapshot().error, 'History unavailable');
+  assert.equal(chat.snapshot().loaded, false);
+  assert.equal(calls.length, 2);
 });
 
 test('parse previews do not log; explicit saves map estimates and omit unknown weight', async () => {

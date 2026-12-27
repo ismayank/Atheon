@@ -84,9 +84,10 @@ export class AuthService {
     return timingSafeEqual(submittedBuffer, storedBuffer);
   }
 
-  private async generateAccessToken(userId: string): Promise<string> {
+  private async generateAccessToken(userId: string, sessionId: string): Promise<string> {
     return this.jwt.signAsync({
       sub: userId,
+      sid: sessionId,
     });
   }
 
@@ -364,11 +365,13 @@ export class AuthService {
     authenticate: (tx: Prisma.TransactionClient) => Promise<SessionUser>,
   ) {
     const refreshToken = this.generateRefreshToken();
+    const sessionId = randomUUID();
     const refreshTokenExpiresIn = this.REFRESH_TOKEN_EXPIRY_DAYS * 24 * 60 * 60;
     const user = await this.prisma.$transaction(async (tx) => {
       const authenticatedUser = await authenticate(tx);
       await tx.authSession.create({
         data: {
+          id: sessionId,
           userId: authenticatedUser.id,
           refreshTokenHash: this.hashRefreshToken(refreshToken),
           tokenFamilyId: randomUUID(),
@@ -380,7 +383,7 @@ export class AuthService {
     });
 
     // Generate the access JWT after the transaction succeeds.
-    const accessToken = await this.generateAccessToken(user.id);
+    const accessToken = await this.generateAccessToken(user.id, sessionId);
 
     return {
       message,
@@ -453,7 +456,7 @@ export class AuthService {
       throw new UnauthorizedException('Invalid or expired refresh token.');
     }
 
-    const accessToken = await this.generateAccessToken(session.userId);
+    const accessToken = await this.generateAccessToken(session.userId, session.id);
 
     return {
       message: 'Tokens refreshed successfully.',

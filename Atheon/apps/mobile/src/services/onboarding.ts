@@ -87,6 +87,8 @@ export function onboardingClient(request: <T>(path: string, options: RequestInit
     });
   return {
     read: (token: string) => send('GET', token),
+    updateWaterGoal: (token: string, waterGoalL: number) =>
+      request<OnboardingSnapshot>('/onboarding/targets', { method: 'PATCH', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ waterGoalL }) }),
     async save(token: string, { goal, settings, targets }: OnboardingInput) {
       const result = await send('PUT', token, { goal, settings: cleanSettings(settings), targets: targetsFrom(targets) });
       if (!result?.completed) throw new Error('The server did not confirm completion. Your setup has not been marked complete.');

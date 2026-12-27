@@ -39,6 +39,7 @@ export type PixelPalette = {
   glassBorder: string;
   border: string;
   borderStrong: string;
+  focus: string;
   textPrimary: string;
   textSecondary: string;
   text: string;
@@ -89,7 +90,8 @@ export const NIGHT_PALETTE: PixelPalette = {
   glassHighlight: 'rgba(255, 255, 255, 0.24)',
   glassBorder: 'rgba(255, 255, 255, 0.14)',
   border: 'rgba(255, 255, 255, 0.14)',
-  borderStrong: 'rgba(255, 255, 255, 0.26)',
+  borderStrong: '#8390AC',
+  focus: '#BCAEFF',
   textPrimary: '#F8FAFC',
   textSecondary: '#B8C2D8',
   text: '#F8FAFC',
@@ -146,7 +148,8 @@ export const DAY_PALETTE: PixelPalette = {
   glassHighlight: 'rgba(255, 255, 255, 0.92)',
   glassBorder: 'rgba(15, 23, 42, 0.10)',
   border: 'rgba(15, 23, 42, 0.10)',
-  borderStrong: 'rgba(15, 23, 42, 0.18)',
+  borderStrong: '#69758A',
+  focus: '#4325D1',
   textPrimary: '#0F172A',
   textSecondary: '#475569',
   text: '#0F172A',

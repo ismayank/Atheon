@@ -13,6 +13,7 @@ export function useOnboarding(userId?: string, token?: string) {
       initial: { goal: 'maintenance', settings: defaultSettings, targets: presets.maintenance, step: 'goal' },
       read: () => onboardingApi.read(token!),
       save: (input) => onboardingApi.save(token!, input),
+      updateWaterGoal: value => onboardingApi.updateWaterGoal(token!, value),
       readDraft: () => offlineStorage.getItem<Draft | null>(key, null),
       writeDraft: (draft) => offlineStorage.setItemStrict(key, draft),
       clearDraft: () => offlineStorage.removeItem(key),

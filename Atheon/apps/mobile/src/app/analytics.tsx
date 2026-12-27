@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 
 import { JourneyShell } from '@/components/journey-shell';
 import { PixelIcon } from '@/components/pixel-icon';
@@ -17,21 +17,37 @@ import {
 } from '@/components/journey-ui';
 import { JourneyFonts } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
+import { useAccount } from '@/context/account-context';
 import { useTheme } from '@/context/theme-context';
+import { formatMeasure } from '@/services/display-units';
 import { useLiveAudio } from '@/hooks/use-live-audio';
-import { playWavBase64, sarvamAi } from '@/services/sarvam-ai';
+import { playWavBase64, sarvamAi, stopAudioPlayback } from '@/services/sarvam-ai';
+
+async function discardSample(uri: string) {
+  if (uri.startsWith('blob:')) URL.revokeObjectURL(uri);
+  else if (uri.startsWith('file:')) {
+    const { File } = await import('expo-file-system');
+    const sample = new File(uri);
+    if (sample.exists) sample.delete();
+  }
+}
 
 export default function WeeklyAnalyticsScreen() {
   const router = useRouter();
   const { palette } = useTheme();
   const {
-    todayVolumeKg,
-    totalWeeklyVolumeKg,
-    sessionsCount,
+    report, weeklySummary, refreshReport, reportError, onboarding,
     muscleSplit,
     appLanguage,
   } = useJourney();
-  const { isRecording, durationSec, startRecording, stopRecording } = useLiveAudio(10);
+  useFocusEffect(React.useCallback(() => { void refreshReport(); }, [refreshReport]));
+  const { request } = useAccount();
+  const { isRecording, durationSec, startRecording, stopRecording, cancelRecording, error: micError } = useLiveAudio(10);
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  const focused = useRef(false);
+  const revision = useRef(0);
+  const [loaded, setLoaded] = useState(false);
 
   const [consent, setConsent] = useState(false);
   const [voiceId, setVoiceId] = useState<string | null>(null);
@@ -39,79 +55,138 @@ export default function WeeklyAnalyticsScreen() {
   const [pepStatus, setPepStatus] = useState<string | null>(null);
   const [pepAudio, setPepAudio] = useState<string | null>(null);
 
+  const restore = useCallback(async (rev: number) => {
+    try {
+      const clones = await request<{ id: string }[]>('/ai/voice-clone');
+      if (rev === revision.current) { setVoiceId(clones[0]?.id ?? null); setLoaded(true); }
+    } catch {
+      if (rev === revision.current) { setLoaded(false); setPepStatus('Could not check saved voices. Retry to manage your clone.'); }
+    }
+  }, [request]);
+  useFocusEffect(useCallback(() => {
+    focused.current = true;
+    const rev = ++revision.current;
+    setLoaded(false);
+    void restore(rev);
+    return () => {
+      focused.current = false;
+      revision.current++;
+      void cancelRecording();
+      stopAudioPlayback('clone');
+      setConsent(false); setPepAudio(null); setPepTalk(''); setPepStatus(null);
+    };
+  }, [cancelRecording, restore]));
+
   const handleRecordAndClone = async () => {
+    if (pending.current || !loaded) return;
+    if (!weeklySummary) {
+      if (isRecording) await cancelRecording();
+      setPepStatus('Load your weekly report before generating a pep talk.');
+      return;
+    }
     if (!consent) {
       setPepStatus('Please tick the voice cloning consent box first.');
       return;
     }
-    if (isRecording) {
+    pending.current = true;
+    setBusy(true);
+    const rev = revision.current;
+    let uri: string | null = null;
+    try {
+      if (!isRecording && !voiceId) {
+        const ok = await startRecording();
+        if (ok && rev === revision.current) setPepStatus('Speak naturally for 10-15 seconds, then tap Stop & Generate.');
+        return;
+      }
       setPepStatus('Generating pep talk in your voice...');
-      const uri = await stopRecording();
-      const res = await sarvamAi.generateVoiceClonePepTalk({
+      uri = isRecording ? await stopRecording() : null;
+      if (rev !== revision.current) return;
+      setConsent(false); setPepAudio(null); setPepTalk(''); stopAudioPlayback('clone');
+      if (!voiceId && (!uri || durationSec < 5)) {
+        setPepStatus('Sample too short. Record at least 5 seconds; aim for 10-15 seconds of continuous speech.');
+        return;
+      }
+      const res = await sarvamAi.generateVoiceClonePepTalk(request, {
         consent: true,
         refAudioUri: voiceId ? null : uri,
         voiceId: voiceId ?? undefined,
-        summaryText: `${sessionsCount} sessions, ${totalWeeklyVolumeKg} kg lifted this week.`,
+        summaryText: weeklySummary,
         language: appLanguage,
       });
+      if (rev !== revision.current) return;
       if (res.error) {
         setPepStatus(res.error);
+        await restore(rev);
         return;
       }
       if (res.voiceId) setVoiceId(res.voiceId);
       if (res.pepTalk) setPepTalk(res.pepTalk);
       if (res.audioBase64) {
         setPepAudio(res.audioBase64);
-        await playWavBase64(res.audioBase64);
+        if (!(await playWavBase64(res.audioBase64, undefined, 'clone'))) { setPepStatus('Audio generated but playback failed. Tap Replay.'); return; }
       }
       setPepStatus('Pep talk ready in your cloned voice!');
-    } else {
-      const ok = await startRecording();
-      if (ok) setPepStatus('Recording voice sample (speak 5-10 seconds)...');
+    } catch (e) { if (rev === revision.current) setPepStatus(e instanceof Error ? e.message : 'Could not generate or play the pep talk.'); }
+    finally {
+      if (uri) await discardSample(uri).catch(() => setPepStatus('Could not remove the local recording. Clear the app cache.'));
+      if (rev !== revision.current && focused.current) await restore(revision.current);
+      pending.current = false; setBusy(false);
     }
   };
 
   const handleDeleteVoice = async () => {
-    if (!voiceId) return;
+    if (!voiceId || pending.current) return;
+    const rev = revision.current;
+    pending.current = true; setBusy(true);
+    stopAudioPlayback('clone'); setPepAudio(null); setPepTalk(''); setConsent(false);
     setPepStatus('Deleting cloned voice...');
-    const res = await sarvamAi.deleteClonedVoice(voiceId);
-    if (res.deleted) {
+    try {
+      const res = await request<{ deleted: boolean }>(`/ai/voice-clone/${encodeURIComponent(voiceId)}`, { method: 'DELETE' });
+      if (rev !== revision.current) return;
+      if (!res.deleted) throw new Error('Deletion not confirmed.');
       setVoiceId(null);
-      setPepAudio(null);
       setPepStatus('Cloned voice permanently deleted.');
-    } else {
-      setPepStatus(res.error ?? 'Delete failed.');
+      await restore(rev);
+    } catch (e) { if (rev === revision.current) setPepStatus(e instanceof Error ? e.message : 'Deletion not confirmed. Please retry.'); }
+    finally {
+      if (rev !== revision.current && focused.current) await restore(revision.current);
+      pending.current = false; setBusy(false);
     }
   };
 
   return (
     <JourneyShell stepNumber="08">
       <ScreenTopRow
-        left="Current workout"
-        right="Live strain"
+        left="Weekly report"
+        right={report?.timezone ?? ''}
         icon={<PixelIcon name="completed" size={13} color={palette.metrics.completed} />}
       />
+      {report ? <>
       <StatHero
-        value={totalWeeklyVolumeKg.toLocaleString('en-IN')}
-        unit="kg lifted"
+        value={formatMeasure(report.workouts.volumeKg, 'weight', onboarding.draft.settings.unitSystem)}
+        unit="lifted"
         color={palette.textPrimary}
       />
       <ScreenSub>
-        Today&apos;s Push Day contributed {todayVolumeKg.toLocaleString('en-IN')} kg live.
+        {report.startDate} to {report.endDate} · Completed workouts only
       </ScreenSub>
 
       <ScreenCard style={{ gap: 10 }}>
-        <ScreenLabel>Completed set volume</ScreenLabel>
-        <ScreenSub>{todayVolumeKg ? `${todayVolumeKg} kg this workout` : 'No weighted sets completed yet.'}</ScreenSub>
+        <ScreenLabel>Weekly activity</ScreenLabel>
+        <KeyValueRow label="Recorded steps" value={report.activity.steps?.toLocaleString() ?? 'Not logged'} />
+        <KeyValueRow label="Logged water" value={report.hydration.amountMl === null ? 'Not logged' : formatMeasure(report.hydration.amountMl, 'water', onboarding.draft.settings.unitSystem)} />
+        <KeyValueRow label="Average recorded sleep" value={report.recovery.averageSleepMinutes === null ? 'Not logged' : `${Math.round(report.recovery.averageSleepMinutes)} min`} />
+        <KeyValueRow label="Logged energy" value={report.nutrition.calories === null ? 'Not logged' : `${report.nutrition.calories} kcal`} />
       </ScreenCard>
 
       <ScreenCard>
-        <KeyValueRow label="Sessions" value={String(sessionsCount)} first />
-        <KeyValueRow label="Today volume" value={`${todayVolumeKg.toLocaleString('en-IN')} kg`} />
+        <KeyValueRow label="Completed sessions" value={String(report.workouts.completed)} first />
+        <KeyValueRow label="Completed sets" value={String(report.workouts.completedSets)} />
       </ScreenCard>
 
       <ScreenCard style={{ gap: 10 }}>
-        <ScreenLabel>Muscle distribution</ScreenLabel>
+        <ScreenLabel>Share of completed sets by muscle</ScreenLabel>
+        {!muscleSplit.length && <ScreenSub>No completed sets in this period.</ScreenSub>}
         {muscleSplit.map((m) => (
           <MacroRow
             key={m.label}
@@ -123,29 +198,35 @@ export default function WeeklyAnalyticsScreen() {
         ))}
       </ScreenCard>
 
+      </> : <ScreenCard><ScreenSub>{reportError || 'Loading your weekly report…'}</ScreenSub>
+        {reportError ? <ScreenChip label="Retry weekly report" onPress={refreshReport} /> : null}</ScreenCard>}
+
       {/* Item 7: Content Studio / Voice Cloning — Weekly Pep Talk */}
       <ScreenCard style={{ gap: 8 }}>
         <ScreenLabel>Weekly Pep Talk (Cloned Voice · Consent Required)</ScreenLabel>
         <Pressable
+          disabled={isRecording || busy}
           onPress={() => setConsent((c) => !c)}
           style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Text style={{ color: palette.textPrimary, fontFamily: JourneyFonts.mono, fontSize: 12 }}>
-            {consent ? '[x]' : '[ ]'} I consent to clone my voice for this pep talk.
+            {consent ? '[x]' : '[ ]'} Send my voice sample (for enrollment) and weekly summary to Sarvam for this pep talk. Sarvam retains my cloned voice until I delete it.
           </Text>
         </Pressable>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           <ScreenChip
-            label={isRecording ? `Stop & Generate (${durationSec}s)` : 'Record Voice & Pep Talk'}
+            label={busy ? 'Working...' : isRecording ? `Stop & Generate (${durationSec}s)` : voiceId ? 'Generate with saved voice' : 'Record Voice & Pep Talk'}
             active={consent}
             onPress={handleRecordAndClone}
           />
-          {pepAudio ? (
-            <ScreenChip label="Replay" onPress={() => playWavBase64(pepAudio)} />
+          {!loaded && <ScreenChip label="Check saved voices" onPress={() => void restore(revision.current)} />}
+          {pepAudio && !busy ? (
+            <ScreenChip label="Replay" onPress={() => void playWavBase64(pepAudio, undefined, 'clone').catch(() => setPepStatus('Playback failed.'))} />
           ) : null}
           {voiceId ? (
             <ScreenChip label="Delete Voice Clone" onPress={handleDeleteVoice} />
           ) : null}
         </View>
+        {micError ? <ScreenSub>{micError}</ScreenSub> : null}
         {pepStatus ? (
           <Text style={{ color: palette.textSecondary, fontSize: 11.5, fontFamily: JourneyFonts.mono }}>
             {pepStatus}

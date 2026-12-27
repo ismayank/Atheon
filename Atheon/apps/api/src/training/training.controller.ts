@@ -20,6 +20,9 @@ import {
   CatalogDto,
   CreateExerciseDto,
   HistoryDto,
+  JourneyExerciseDto,
+  JourneySetDto,
+  WorkingWeightDto,
   LogSetDto,
   NotesDto,
   PageDto,
@@ -125,6 +128,57 @@ export class TrainingController {
     @Body() dto: NotesDto,
   ) {
     return this.training.editExercise(user, id, entryId, dto.notes);
+  }
+
+  @Post('workouts/:id/journey-exercises')
+  journeyExercise(
+    @CurrentUser() user: string,
+    @Id() id: string,
+    @Body() dto: JourneyExerciseDto,
+  ) {
+    return this.training.journeyExercise(user, id, dto);
+  }
+
+  @Post('workouts/:id/exercises/:entryId/sets')
+  addSet(
+    @CurrentUser() user: string,
+    @Id() id: string,
+    @Id('entryId') entry: string,
+    @Body() dto: JourneySetDto,
+  ) {
+    return this.training.saveSet(user, id, entry, dto);
+  }
+
+  @Put('workouts/:id/exercises/:entryId/sets/:setId')
+  updateSet(
+    @CurrentUser() user: string,
+    @Id() id: string,
+    @Id('entryId') entry: string,
+    @Id('setId') set: string,
+    @Body() dto: JourneySetDto,
+  ) {
+    return this.training.saveSet(user, id, entry, dto, set);
+  }
+
+  @Delete('workouts/:id/exercises/:entryId/sets/:setId')
+  @HttpCode(204)
+  removeSet(
+    @CurrentUser() user: string,
+    @Id() id: string,
+    @Id('entryId') entry: string,
+    @Id('setId') set: string,
+  ) {
+    return this.training.removeSet(user, id, entry, set);
+  }
+
+  @Put('workouts/:id/exercises/:entryId/working-weight')
+  workingWeight(
+    @CurrentUser() user: string,
+    @Id() id: string,
+    @Id('entryId') entry: string,
+    @Body() dto: WorkingWeightDto,
+  ) {
+    return this.training.workingWeight(user, id, entry, dto.weightKg);
   }
 
   @Delete('workouts/:id/exercises/:entryId')

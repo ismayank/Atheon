@@ -11,6 +11,8 @@ import type {
   CatalogDto,
   CreateExerciseDto,
   HistoryDto,
+  JourneyExerciseDto,
+  JourneySetDto,
   LogSetDto,
   PageDto,
   PlanDto,
@@ -30,7 +32,10 @@ const planDetails = {
 const sessionDetails = {
   exercises: {
     orderBy: { order: 'asc' },
-    include: { sets: { orderBy: { setNumber: 'asc' } } },
+    include: {
+      exercise: { select: { primaryMuscleGroup: true } },
+      sets: { orderBy: { setNumber: 'asc' } },
+    },
   },
 } as const;
 const missing = (kind: string) => new NotFoundException(`${kind} not found.`);
@@ -274,6 +279,147 @@ export class TrainingService {
     return this.changeSession(userId, id, (tx) =>
       this.append(tx, userId, id, dto),
     );
+  }
+
+  journeyExercise(userId: string, id: string, dto: JourneyExerciseDto) {
+    return this.changeSession(userId, id, async (tx) => {
+      const exercise =
+        (await tx.exercise.findFirst({
+          where: {
+            ...visible(userId),
+            name: { equals: dto.name, mode: 'insensitive' },
+          },
+          orderBy: [{ isCustom: 'asc' }, { id: 'asc' }],
+        })) ??
+        (await tx.exercise.create({
+          data: {
+            name: dto.name,
+            type: 'STRENGTH',
+            primaryMuscleGroup: dto.muscle,
+            isCustom: true,
+            createdById: userId,
+          },
+        }));
+      const entry = await this.append(tx, userId, id, {
+        exerciseId: exercise.id,
+      });
+      const prior = dto.initialSet
+        ? null
+        : await tx.workoutSessionExercise.findFirst({
+            where: {
+              exerciseId: exercise.id,
+              workoutSession: { userId, status: 'COMPLETED' },
+              nextWeightKg: { not: null },
+            },
+            orderBy: [
+              { workoutSession: { completedAt: 'desc' } },
+              { order: 'desc' },
+            ],
+            select: { nextWeightKg: true },
+          });
+      const set = dto.initialSet ?? {
+        reps: 10,
+        weightKg: prior?.nextWeightKg ?? 0,
+        done: false,
+      };
+      await tx.workoutSet.create({
+        data: {
+          workoutSessionExerciseId: entry.id,
+          setNumber: 1,
+          reps: set.reps,
+          weightKg: set.weightKg,
+          isCompleted: set.done,
+        },
+      });
+      return entry;
+    });
+  }
+
+  saveSet(
+    userId: string,
+    id: string,
+    entry: string,
+    dto: JourneySetDto,
+    set?: string,
+  ) {
+    return this.changeSession(userId, id, async (tx) => {
+      if (
+        !(await tx.workoutSessionExercise.count({
+          where: { id: entry, workoutSessionId: id },
+        }))
+      )
+        throw missing('Workout exercise');
+      const data = {
+        reps: dto.reps,
+        weightKg: dto.weightKg,
+        isCompleted: dto.done,
+      };
+      if (set) {
+        if (
+          !(
+            await tx.workoutSet.updateMany({
+              where: { id: set, workoutSessionExerciseId: entry },
+              data,
+            })
+          ).count
+        )
+          throw missing('Workout set');
+      } else {
+        const last = await tx.workoutSet.aggregate({
+          where: { workoutSessionExerciseId: entry },
+          _max: { setNumber: true },
+        });
+        await tx.workoutSet.create({
+          data: {
+            ...data,
+            workoutSessionExerciseId: entry,
+            setNumber: (last._max.setNumber ?? 0) + 1,
+          },
+        });
+      }
+    });
+  }
+
+  removeSet(userId: string, id: string, entry: string, set: string) {
+    return this.changeSession(userId, id, async (tx) => {
+      if (
+        !(
+          await tx.workoutSet.deleteMany({
+            where: {
+              id: set,
+              workoutSessionExerciseId: entry,
+              workoutSessionExercise: { workoutSessionId: id },
+            },
+          })
+        ).count
+      )
+        throw missing('Workout set');
+    });
+  }
+
+  async workingWeight(
+    userId: string,
+    id: string,
+    entry: string,
+    weightKg: number,
+  ) {
+    const result = await this.db.workoutSessionExercise.updateMany({
+      where: {
+        id: entry,
+        workoutSessionId: id,
+        workoutSession: { userId, status: 'COMPLETED' },
+        sets: {
+          some: {
+            isCompleted: true,
+            reps: { not: null },
+            weightKg: { not: null },
+          },
+        },
+      },
+      data: { nextWeightKg: weightKg },
+    });
+    if (!result.count) throw missing('Completed weighted exercise');
+    return { weightKg };
   }
 
   editExercise(

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { LayoutAnimation, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 
 import { AppIcon, AppIconName } from '@/components/app-icon';
 import { GlassSurface } from '@/components/glass-surface';
@@ -30,18 +30,16 @@ import {
   unlockAudioPlayback,
 } from '@/services/sarvam-ai';
 import { offlineStorage } from '@/services/storage';
+import { formatMeasure } from '@/services/display-units';
 
 const FEELINGS: FeelingOption[] = ['Fresh', 'Okay', 'Sore', 'Pain'];
 
-function todayStorageKey(owner: string): string {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `todaysCall:${owner}:${y}-${m}-${day}`;
+export default function QuestHomeScreen() {
+  const { authUser, accountDay } = useJourney();
+  return <DailyHome key={`${authUser?.id}:${accountDay}`} date={accountDay} />;
 }
 
-export default function QuestHomeScreen() {
+function DailyHome({ date }: { date: string }) {
   const router = useRouter();
   const { palette, reduceMotion } = useTheme();
   const { t, font, isIndic } = useT();
@@ -50,15 +48,18 @@ export default function QuestHomeScreen() {
     nutritionTotals,
     targets,
     steps,
-    waterL,
+    waterL, onboarding,
     sleepHours,
     soreness,
     sessionsCount,
+    report, refreshReport, reloadWellness, reloadMeals,
     todayVolumeKg,
     loggedMeals,
     authUser,
     appLanguage,
   } = useJourney();
+  const system = onboarding.draft.settings.unitSystem;
+  useFocusEffect(React.useCallback(() => { void refreshReport(); }, [refreshReport]));
   const {
     level,
     xpInLevel,
@@ -103,7 +104,7 @@ export default function QuestHomeScreen() {
     listened: boolean,
   ) => {
     if (!result || !authUser) return;
-    offlineStorage.setItem(todayStorageKey(authUser.id), {
+    offlineStorage.setItem(`todaysCall:${authUser.id}:${date}`, {
       feeling,
       result,
       collapsed,
@@ -121,7 +122,7 @@ export default function QuestHomeScreen() {
   useEffect(() => {
     let active = true;
     if (!authUser?.id) return;
-    const key = todayStorageKey(authUser.id);
+    const key = `todaysCall:${authUser.id}:${date}`;
     offlineStorage
       .getItem<{
         result?: TodaysCallResult;
@@ -145,9 +146,9 @@ export default function QuestHomeScreen() {
       });
     return () => {
       active = false;
-      stopAudioPlayback();
+      stopAudioPlayback('home');
     };
-  }, [authUser?.id]);
+  }, [authUser?.id, date]);
 
   const feelingLabel = (f: FeelingOption) => {
     if (f === 'Fresh') return t('call.feeling.fresh');
@@ -205,10 +206,10 @@ export default function QuestHomeScreen() {
       const res = await sarvamAi.getTodaysCall({
         feeling: activeFeeling,
         sleepHours: sleepHours || null,
-        recentTraining: {
+        recentTraining: report ? {
           sessionsCount,
           todayVolumeKg,
-        },
+        } : null,
         steps,
         stepGoal: targets.stepGoal,
         waterL,
@@ -237,7 +238,7 @@ export default function QuestHomeScreen() {
 
   const handleListenCall = async () => {
     if (callSpeaking || callAudioLoading) {
-      stopAudioPlayback();
+      stopAudioPlayback('home');
       setCallSpeaking(false);
       setCallAudioLoading(false);
       return;
@@ -251,9 +252,10 @@ export default function QuestHomeScreen() {
     unlockAudioPlayback();
     setCallError(null);
 
-    const onPlaybackComplete = () => {
-      animateToggle();
+    const onPlaybackComplete = (interrupted?: boolean) => {
       setCallSpeaking(false);
+      if (interrupted) return;
+      animateToggle();
       setCallListened(true);
       setCallCollapsed(true);
       persistCall(selectedFeeling, callResult, true, true);
@@ -263,7 +265,7 @@ export default function QuestHomeScreen() {
       setCallSpeaking(true);
       const { playWavBase64 } = await import('@/services/sarvam-ai');
       try {
-        const ok = await playWavBase64(cachedAudioRef.current.base64, onPlaybackComplete);
+        const ok = await playWavBase64(cachedAudioRef.current.base64, onPlaybackComplete, 'home');
         if (!ok) {
           setCallSpeaking(false);
           setCallError('Could not play audio on this device.');
@@ -276,7 +278,7 @@ export default function QuestHomeScreen() {
     }
 
     setCallAudioLoading(true);
-    const res = await sarvamAi.speakText(textToSpeak, appLanguage, onPlaybackComplete);
+    const res = await sarvamAi.speakText(textToSpeak, appLanguage, onPlaybackComplete, 'home');
     setCallAudioLoading(false);
     if (res.audioBase64) {
       cachedAudioRef.current = { key: cacheKey, base64: res.audioBase64 };
@@ -290,7 +292,7 @@ export default function QuestHomeScreen() {
   };
 
   const handleFeelDifferent = () => {
-    stopAudioPlayback();
+    stopAudioPlayback('home');
     animateToggle();
     setCallSpeaking(false);
     setCallAudioLoading(false);
@@ -376,7 +378,7 @@ export default function QuestHomeScreen() {
       refreshControl={
         <RefreshControl
           refreshing={callLoading}
-          onRefresh={() => { void reloadQuests(); void handleGetTodaysCall(true); }}
+          onRefresh={() => { void reloadQuests(); reloadMeals(); void reloadWellness(); void refreshReport(); void handleGetTodaysCall(true); }}
           tintColor={palette.accent}
           colors={[palette.accent]}
         />
@@ -675,13 +677,13 @@ export default function QuestHomeScreen() {
                   {t('call.inputSleep')}: {callResult.inputs?.sleep_hours != null ? `${callResult.inputs.sleep_hours} h` : '—'}
                 </Text>
                 <Text style={[styles.whyLine, { color: palette.textSecondary, fontFamily: displayBodyFont }]}>
-                  {t('call.inputTraining')}: {sessionsCount} · {todayVolumeKg.toLocaleString('en-IN')} kg
+                  {t('call.inputTraining')}: {report ? `${sessionsCount} · ${formatMeasure(todayVolumeKg, 'weight', system)}` : '—'}
                 </Text>
                 <Text style={[styles.whyLine, { color: palette.textSecondary, fontFamily: displayBodyFont }]}>
                   {t('call.inputSteps')}: {steps.toLocaleString('en-IN')} / {targets.stepGoal.toLocaleString('en-IN')}
                 </Text>
                 <Text style={[styles.whyLine, { color: palette.textSecondary, fontFamily: displayBodyFont }]}>
-                  {t('call.inputWater')}: {waterL.toFixed(1)} / {targets.waterGoalL.toFixed(1)} L
+                  {t('call.inputWater')}: {formatMeasure(waterL * 1000, 'water', system)} / {formatMeasure(targets.waterGoalL * 1000, 'water', system)}
                 </Text>
                 <Text style={[styles.whyLine, { color: palette.textSecondary, fontFamily: displayBodyFont }]}>
                   {t('call.inputProtein')}: {nutritionTotals.p} / {targets.p} g
@@ -830,8 +832,8 @@ export default function QuestHomeScreen() {
       <View style={styles.tileRow}>
         <StatTile
           label={t('home.water')}
-          value={`${waterL.toFixed(1)} L`}
-          sub={`${t('home.of')} ${targets.waterGoalL.toFixed(1)} L`}
+          value={formatMeasure(waterL * 1000, 'water', system)}
+          sub={`${t('home.of')} ${formatMeasure(targets.waterGoalL * 1000, 'water', system)}`}
           color={palette.metrics.water}
           icon={
             <PixelIcon

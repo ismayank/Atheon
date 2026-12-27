@@ -38,6 +38,7 @@
     },
     "plugins": [
       "expo-router",
+      "expo-notifications",
       [
         "expo-splash-screen",
         {
@@ -60,8 +61,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow Atheon to choose a photo to save to your account.",
-          "cameraPermission": "Allow Atheon to take a profile photo to save to your account."
+          "photosPermission": "Allow Atheon to choose a profile photo or a meal photo for analysis.",
+          "cameraPermission": "Allow Atheon to take a profile photo or a meal photo for analysis."
         }
       ],
       "react-native-health-connect",

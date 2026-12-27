@@ -68,6 +68,16 @@ export class NutritionController {
     return this.service.create(userId, dto);
   }
 
+  @Get('food/custom')
+  customFoods(@CurrentUser() userId: string) {
+    return this.service.customFoods(userId);
+  }
+
+  @Post('food/custom/log')
+  logCustom(@CurrentUser() userId: string, @Body() dto: CreateMealDto) {
+    return this.service.create(userId, dto, true);
+  }
+
   @Get('meals')
   @ApiOperation({
     summary: 'Page through your meals, latest consumption first.',

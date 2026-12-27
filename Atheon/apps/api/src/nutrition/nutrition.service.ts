@@ -114,15 +114,21 @@ export class NutritionService {
     );
   }
 
-  async create(userId: string, dto: CreateMealDto) {
+  async customFoods(userId: string) {
+    const foods = await this.prisma.customFood.findMany({ where: { userId }, orderBy: { name: 'asc' } });
+    return foods.map(({ name, serving, kcal, p, c, f }) => ({
+      id: `custom:${name}`, name, serving, kcal: kcal.toNumber(), p: p.toNumber(), c: c.toNumber(), f: f.toNumber(),
+    }));
+  }
+
+  async create(userId: string, dto: CreateMealDto, saveToCatalog = false) {
     const data = foodData(dto);
     if (data.name === undefined || data.calories === undefined) {
       throw new BadRequestException(
         'Provide foodId or a manual name and total calories.',
       );
     }
-    return mealResponse(
-      await this.prisma.nutritionEntry.create({
+    const entry = this.prisma.nutritionEntry.create({
         data: {
           ...data,
           name: data.name,
@@ -130,8 +136,14 @@ export class NutritionService {
           mealType: dto.mealType,
           consumedAt: dto.consumedAt ? new Date(dto.consumedAt) : new Date(),
         },
-      }),
-    );
+      });
+    if (!saveToCatalog) return mealResponse(await entry);
+    const { name, calories: kcal } = data;
+    const values = { serving: data.quantityUnit ?? '1 serving', kcal, p: data.proteinGrams ?? 0, c: data.carbsGrams ?? 0, f: data.fatGrams ?? 0 };
+    const [logged] = await this.prisma.$transaction([entry, this.prisma.customFood.upsert({
+      where: { userId_name: { userId, name } }, create: { userId, name, ...values }, update: values,
+    })]);
+    return mealResponse(logged);
   }
 
   async history(userId: string, { limit = 50, offset = 0 }: MealHistoryDto) {

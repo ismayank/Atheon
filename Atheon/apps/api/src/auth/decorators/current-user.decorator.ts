@@ -12,3 +12,8 @@ export const CurrentUser = createParamDecorator(
     return request.user.sub;
   },
 );
+
+export const CurrentSessionId = createParamDecorator(
+  (_data: unknown, context: ExecutionContext): string | undefined =>
+    context.switchToHttp().getRequest<{ user: { sid?: string } }>().user.sid,
+);
