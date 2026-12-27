@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import * as ImagePicker from 'expo-image-picker';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
 import { JourneyShell } from '@/components/journey-shell';
 import { PixelLoader, ScalePressable } from '@/components/motion-ui';
@@ -19,6 +21,7 @@ import type { LoggedMealItem } from '@/data/mock-data';
 import { useLiveAudio } from '@/hooks/use-live-audio';
 import { useTheme } from '@/context/theme-context';
 import { sarvamAi } from '@/services/sarvam-ai';
+import { catalogMeal } from '@/services/catalog-meal';
 
 function PixelWaveform({
   levels,
@@ -83,7 +86,7 @@ function PixelWaveform({
 
 export default function VoiceFoodLogScreen() {
   const router = useRouter();
-  const { addMealItem, appLanguage } = useJourney();
+  const { addMealItem, appLanguage, foodDb } = useJourney();
   const {
     isRecording,
     levels,
@@ -113,6 +116,8 @@ export default function VoiceFoodLogScreen() {
 
   const runParseTranscript = async (text: string) => {
     const trimmed = text.trim();
+    setParsedItems([]);
+    setLogged(false);
     if (!trimmed) {
       setParseError('Say or type what you ate first.');
       setProviderLabel('Parse · empty');
@@ -120,7 +125,8 @@ export default function VoiceFoodLogScreen() {
     }
     setParseError(null);
     setProviderLabel('Parsing meal...');
-    const parsed = await sarvamAi.parseMeal(trimmed);
+    const catalog = catalogMeal(trimmed, foodDb);
+    const parsed = catalog ? { provider: 'catalog' as const, items: catalog } : await sarvamAi.parseMeal(trimmed);
     if (parsed.provider === 'error') {
       setParseError(parsed.error ?? 'Could not parse meal items.');
       setProviderLabel('Parse · error');
@@ -141,7 +147,7 @@ export default function VoiceFoodLogScreen() {
         })),
       );
       setLogged(false);
-      setProviderLabel('Saaras · live');
+      setProviderLabel(catalog ? 'Food catalog · estimates' : 'Saaras · live');
     } else {
       setParseError('No food items detected in that text. Mention foods like "2 rotis and dal".');
       setProviderLabel('Transcribed · no items');
@@ -181,53 +187,44 @@ export default function VoiceFoodLogScreen() {
     audioDevices[0]?.label ||
     'Default microphone';
 
-  const handleSnapThaliWeb = () => {
-    if (Platform.OS !== 'web' || typeof document === 'undefined') {
-      setProviderLabel('Photo picker: web ready');
-      return;
+  const handleMealPhoto = async (camera: boolean) => {
+    if (processing || isRecording) return;
+    try {
+      if (camera && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
+        throw new Error('Camera permission is required to take a photo. You can also choose an existing photo.');
+      }
+      const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], allowsEditing: false };
+      const result = camera ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
+      if (result.canceled) return;
+      setProcessing(true);
+      setParseError(null);
+      setParsedItems([]);
+      setLogged(false);
+      setProviderLabel('Analyzing meal photo...');
+      const asset = result.assets[0];
+      const ctx = ImageManipulator.manipulate(asset.uri);
+      let base64: string | undefined;
+      try {
+        if (Math.max(asset.width, asset.height) > 1280) ctx.resize(asset.width >= asset.height ? { width: 1280 } : { height: 1280 });
+        const image = await ctx.renderAsync();
+        try {
+          const jpeg = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.8, base64: true });
+          base64 = jpeg.base64;
+          if (Platform.OS === 'web' && jpeg.uri.startsWith('blob:')) URL.revokeObjectURL(jpeg.uri);
+        } finally { image.release(); }
+      } finally { ctx.release(); }
+      if (!base64) throw new Error('Could not read this image. Choose a different photo.');
+      const res = await sarvamAi.analyzeMealPhoto(base64, 'image/jpeg');
+      if (res.error || !res.items.length) throw new Error(res.error || 'No food identified. Try a clearer meal photo.');
+      setParsedItems(res.items.map((it, idx) => ({ ...it, id: `img-${Date.now()}-${idx}`, category: 'Lunch' })));
+      setTranscript(`Detected ${res.items.length} item(s). Review below before logging.`);
+      setProviderLabel('Meal photo ready');
+    } catch (e) {
+      setParseError(e instanceof Error ? e.message : 'Could not analyze this meal photo.');
+      setProviderLabel('Photo unavailable');
+    } finally {
+      setProcessing(false);
     }
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'image/*';
-    input.onchange = () => {
-      const file = input.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onloadend = async () => {
-        setProcessing(true);
-        setProviderLabel('Analyzing thali · Gemma4');
-        const base64 = String(reader.result ?? '');
-        const res = await sarvamAi.analyzeMealPhoto(base64, file.type || 'image/jpeg');
-        setProcessing(false);
-        if (res.error) {
-          setTranscript(res.error);
-          setProviderLabel('Gemma4 · error');
-          return;
-        }
-        if (res.items.length === 0) {
-          setTranscript('Could not identify food items. Try a clearer meal photo.');
-          setProviderLabel('Gemma4 · empty');
-          return;
-        }
-        setTranscript(`Detected ${res.items.length} item(s) via Token Factory gemma4. Edit below if needed.`);
-        setParsedItems(
-          res.items.map((it, idx) => ({
-            id: `img-${Date.now()}-${idx}`,
-            category: 'Lunch',
-            name: it.name,
-            serving: it.serving,
-            kcal: it.kcal,
-            p: it.p,
-            c: it.c,
-            f: it.f,
-          })),
-        );
-        setLogged(false);
-        setProviderLabel('Gemma4 · live');
-      };
-      reader.readAsDataURL(file);
-    };
-    input.click();
   };
 
   const handleToggleMic = async () => {
@@ -293,10 +290,12 @@ export default function VoiceFoodLogScreen() {
       <ScreenTitle>Speak your meal</ScreenTitle>
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <ScreenChip
-          label="Snap your thali · Gemma4"
+          label="Choose meal photo"
           active
-          onPress={handleSnapThaliWeb}
+          disabled={processing || isRecording}
+          onPress={() => void handleMealPhoto(false)}
         />
+        {Platform.OS !== 'web' && <ScreenChip label="Take photo" disabled={processing || isRecording} onPress={() => void handleMealPhoto(true)} />}
       </View>
 
       {/* Bespoke thin pixelated waveform card */}
@@ -468,7 +467,7 @@ export default function VoiceFoodLogScreen() {
         placeholderTextColor={palette.textSecondary}
       />
 
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+      <View style={{ alignItems: 'flex-start', gap: 8 }}>
         <ScreenSub>Edit calories or remove items before logging:</ScreenSub>
         <ScreenChip
           label={processing ? 'Parsing...' : 'Parse meal'}

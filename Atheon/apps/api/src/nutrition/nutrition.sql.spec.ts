@@ -16,6 +16,17 @@ describe('meal persistence on disposable PostgreSQL', () => {
     await db?.close();
   }, 30000);
 
+  it('keeps reusable food private and independent of the logged meal', async () => {
+    const user = await db.client.user.create({ data: { email: `${randomUUID()}@example.invalid` } });
+    const other = await db.client.user.create({ data: { email: `${randomUUID()}@example.invalid` } });
+    const entry = await service.create(user.id, { name: 'My lunch', mealType: 'LUNCH', calories: 280, proteinGrams: 18 }, true);
+    await service.remove(user.id, entry.id);
+    expect(await service.customFoods(user.id)).toEqual([{ id: 'custom:My lunch', name: 'My lunch', serving: '1 serving', kcal: 280, p: 18, c: 0, f: 0 }]);
+    expect(await service.customFoods(other.id)).toEqual([]);
+    await service.create(user.id, { name: 'My lunch', mealType: 'DINNER', calories: 300 }, true);
+    expect(await service.customFoods(user.id)).toMatchObject([{ kcal: 300 }]);
+  });
+
   it('isolates owners and recalculates fractional daily totals after changes', async () => {
     const user = await db.client.user.create({
       data: {

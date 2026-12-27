@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { JourneyShell } from '@/components/journey-shell';
@@ -19,7 +19,7 @@ import { JourneyFonts } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
 import { useTheme } from '@/context/theme-context';
 import { LoggedMealItem } from '@/data/mock-data';
-import { sarvamAi } from '@/services/sarvam-ai';
+import { ReferencePlans } from '@/components/reference-plans';
 
 export default function DailyNutritionScreen() {
   const router = useRouter();
@@ -31,12 +31,11 @@ export default function DailyNutritionScreen() {
     addMealItem, mealsReady, mealsError, reloadMeals,
     nutritionTotals,
     appLanguage,
+    authTokens, authUser,
   } = useJourney();
   const left = Math.max(0, targets.kcal - nutritionTotals.kcal);
   const [mealError, setMealError] = useState('');
   const [savingMeal, setSavingMeal] = useState(false);
-  const [pdfStatus, setPdfStatus] = useState<string | null>(null);
-  const [pdfPreview, setPdfPreview] = useState<string>('');
   const [deletedMeal, setDeletedMeal] = useState<{
     item: LoggedMealItem;
     index: number;
@@ -66,32 +65,6 @@ export default function DailyNutritionScreen() {
     finally { setSavingMeal(false); }
   };
 
-  const handleUploadPlanPdf = () => {
-    if (Platform.OS !== 'web' || typeof document === 'undefined') {
-      setPdfStatus('PDF upload is ready on web; native document picker not installed.');
-      return;
-    }
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'application/pdf';
-    input.onchange = () => {
-      const file = input.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onloadend = async () => {
-        setPdfStatus('Parsing PDF with Sarvam Document AI...');
-        const res = await sarvamAi.parsePlanPdf(String(reader.result ?? ''), appLanguage);
-        if (res.error) {
-          setPdfStatus(res.error);
-          return;
-        }
-        setPdfPreview(res.markdown || `Job ${res.jobId ?? ''} status: ${res.status}`);
-        setPdfStatus(`Extracted (${res.status}) · confirm before saving`);
-      };
-      reader.readAsDataURL(file);
-    };
-    input.click();
-  };
 
   return (
     <JourneyShell stepNumber="11">
@@ -180,27 +153,7 @@ export default function DailyNutritionScreen() {
 
       <ScreenChip label="Ask Coach for a meal suggestion" onPress={() => router.push('/coach')} />
 
-      {/* Item 6: Sarvam Document AI — Upload Gym or Diet Plan PDF */}
-      <ScreenCard style={{ gap: 8 }}>
-        <ScreenLabel>Upload Diet / Gym Plan PDF (Document AI)</ScreenLabel>
-        <ScreenChip label="Upload PDF · sarvam-vision-v1" active onPress={handleUploadPlanPdf} />
-        {pdfStatus ? <Text style={[styles.mealMeta, { color: palette.textSecondary }]}>{pdfStatus}</Text> : null}
-        {pdfPreview ? (
-          <View style={{ gap: 6 }}>
-            <Text style={[styles.mealMeta, { color: palette.textSecondary }]} numberOfLines={8}>
-              {pdfPreview}
-            </Text>
-            <ScreenChip
-              label="Confirm Plan"
-              active
-              onPress={() => {
-                setPdfStatus('Plan confirmed!');
-                setPdfPreview('');
-              }}
-            />
-          </View>
-        ) : null}
-      </ScreenCard>
+      {authUser && authTokens ? <ReferencePlans key={authUser.id} token={authTokens.accessToken} language={appLanguage} /> : null}
 
       <View style={styles.spacer} />
       <JourneyButton label="Check Sleep & Recovery" onPress={() => router.push('/sleep')} />
