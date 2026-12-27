@@ -65,6 +65,8 @@ export default function QuestHomeScreen() {
     xpForNextLevel,
     coins,
     quests,
+    questError,
+    reloadQuests,
     badges,
     restDayActive,
     completeQuest,
@@ -318,7 +320,7 @@ export default function QuestHomeScreen() {
   };
 
   const kcalLeft = Math.max(0, targets.kcal - nutritionTotals.kcal);
-  const allDone = quests.every((q) => q.done);
+  const allDone = quests.length > 0 && quests.every((q) => q.done);
   const pipMood = restDayActive
     ? 'sleeping'
     : allDone
@@ -374,7 +376,7 @@ export default function QuestHomeScreen() {
       refreshControl={
         <RefreshControl
           refreshing={callLoading}
-          onRefresh={() => void handleGetTodaysCall(true)}
+          onRefresh={() => { void reloadQuests(); void handleGetTodaysCall(true); }}
           tintColor={palette.accent}
           colors={[palette.accent]}
         />
@@ -856,9 +858,13 @@ export default function QuestHomeScreen() {
         {t('home.dailyQuests')}
       </Text>
       <View style={styles.questList}>
-        {quests.map((q) => (
+        {questError ? <>
+          <Text accessibilityRole="alert" style={{ color: palette.text }}>{questError}</Text>
+          <GameButton label="Retry daily quests" onPress={() => void reloadQuests()} />
+        </> : !quests.length ? <PixelLoader label="Loading daily quests..." /> : null}
+        {!questError && quests.map((q) => (
           <QuestCard
-            key={q.id}
+            key={q.kind}
             title={questTitle(q.kind, q.title)}
             xp={q.xp}
             coins={q.coins}

@@ -1120,3 +1120,15 @@ All Sarvam API calls stay strictly server-side using `SARVAM_API_KEY`. NestJS ro
 | Content Studio / Voice Cloning Beta | Weekly recap pep talk in user's cloned voice (consent checkbox + delete option) | `POST /api/v1/ai/voice-clone/peptalk`, `DELETE /api/v1/ai/voice-clone/:voiceId` | `Atheon/apps/api/src/ai/ai.service.ts`, `Atheon/apps/mobile/src/app/analytics.tsx` | partial (`listVoices` tested live 200; voice creation needs real 5-10s human clip) |
 | Voice Agents (in-app loop) | Hands-free workout companion (Dictate -> log set -> Bulbul confirm) | `POST /api/v1/ai/dictate-workout` + `POST /api/v1/ai/text-to-speech` | `Atheon/apps/mobile/src/app/voicecoach.tsx` | yes (in-app loop; hosted Samvaad requires separate dashboard agent ID) |
 | Cowork / MCP Server | Read-only, Bearer-authenticated MCP server exposing weekly stats & AI capabilities | `POST /mcp`, `GET /health` | `Atheon/apps/api/mcp-server.mjs` | yes (`401` unauth, `200` `tools/list` & `tools/call`) |
+### Daily quest persistence
+
+Daily quest checkmarks and their XP/coins are saved by the authenticated API. `GET /api/v1/quests/daily` returns today's quests, the next reset time, and lifetime quest XP/coins. `PUT /api/v1/quests/daily/:date/:kind` uses the date from that response. A quest pays once per account per calendar day in the account's settings timezone (UTC if unset). Logging out does not delete completions. Older device-only checkmarks have no date and are not imported.
+
+Apply the `20261227130000_daily_quests` Prisma migration before deploying the updated API and app. To verify a test account in Supabase SQL Editor:
+
+```sql
+SELECT q.date, q.kind, q.xp, q.coins
+FROM daily_quest_completions q JOIN users u ON u.id = q."userId"
+WHERE u.email = 'your-test-account@example.com'
+ORDER BY q.date DESC, q.kind;
+```

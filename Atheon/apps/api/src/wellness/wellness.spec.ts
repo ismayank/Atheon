@@ -9,6 +9,7 @@ import {
   RecoveryDto,
 } from './wellness.dto.js';
 import { WellnessService } from './wellness.service.js';
+import { DailyQuestsService } from './daily-quests.service.js';
 
 describe('wellness with disposable PostgreSQL', () => {
   let database: Awaited<ReturnType<typeof disposableDatabase>>;
@@ -37,6 +38,31 @@ describe('wellness with disposable PostgreSQL', () => {
   afterAll(async () => {
     await database?.close();
   }, 30000);
+
+  it('shares daily completions across sessions, awards once and rolls over at account midnight', async () => {
+    const first = new DailyQuestsService(database.client as PrismaService);
+    const second = new DailyQuestsService(database.client as PrismaService);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-11-02T04:59:00Z')); // Still Nov 1 in New York.
+      const today = (await first.read(alice)).date;
+      expect(today).toBe('2026-11-01');
+      const claims = await Promise.all([first, second].map(device => device.complete(alice, today, 'log_water')));
+      expect(claims.filter(r => r.awarded)).toHaveLength(1);
+      expect(await second.read(alice)).toMatchObject({ xp: 25, coins: 10, quests: expect.arrayContaining([{ kind: 'log_water', title: 'Log hydration', xp: 25, coins: 10, done: true }]) });
+      expect(await first.read(bob)).toMatchObject({ xp: 0, coins: 0, date: '2026-11-02' });
+      vi.setSystemTime(new Date('2026-11-02T05:00:00Z'));
+      const tomorrow = await second.read(alice);
+      expect(tomorrow.quests.every(q => !q.done)).toBe(true);
+      expect(tomorrow.xp).toBe(25);
+      await expect(first.complete(alice, today, 'log_water')).rejects.toThrow('quest day changed');
+      await expect(first.complete(alice, tomorrow.date, 'invented')).rejects.toThrow('Unknown daily quest');
+      await second.complete(alice, tomorrow.date, 'log_water');
+      expect(await first.read(alice)).toMatchObject({ xp: 50, coins: 20 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it('replaces same-day activity without counting twice or transferring source to missing values', async () => {
     await service.syncActivity(bob, { date, steps: 1, source: 'manual' });

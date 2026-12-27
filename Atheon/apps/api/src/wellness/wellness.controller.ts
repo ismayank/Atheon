@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
@@ -11,13 +11,24 @@ import {
   RecoveryDto,
 } from './wellness.dto.js';
 import { WellnessService } from './wellness.service.js';
+import { DailyQuestsService } from './daily-quests.service.js';
 
 @ApiTags('Wellness')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
 @Controller()
 export class WellnessController {
-  constructor(private readonly service: WellnessService) {}
+  constructor(private readonly service: WellnessService, private readonly quests: DailyQuestsService) {}
+
+  @Get('quests/daily')
+  dailyQuests(@CurrentUser() userId: string) {
+    return this.quests.read(userId);
+  }
+
+  @Put('quests/daily/:date/:kind')
+  completeQuest(@CurrentUser() userId: string, @Param('date') date: string, @Param('kind') kind: string) {
+    return this.quests.complete(userId, date, kind);
+  }
 
   @Post('activity/sync')
   syncActivity(@CurrentUser() userId: string, @Body() dto: ActivityDto) {

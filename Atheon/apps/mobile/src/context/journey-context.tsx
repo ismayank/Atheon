@@ -195,6 +195,7 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
   const targets = useMemo(() => ({ ...onboarding.draft.targets, workoutDays: GOAL_PRESETS[goal].workoutDays }), [onboarding.draft.targets, goal]);
 
   const [exercises, setExercises] = useState<WorkoutExerciseItem[]>([]);
+  const workoutItemSequence = React.useRef(0);
   const [workoutDone, setWorkoutDone] = useState(false);
   const [nextBenchWeightKg, setNextBenchWeightKg] = useState(0);
   const [overloadAccepted, setOverloadAccepted] = useState(false);
@@ -604,16 +605,17 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
     addExercise: (name, muscle, initialSet) => {
       const trimmed = name.trim();
       if (!trimmed) return;
+      const sequence = ++workoutItemSequence.current;
       setExercises((prev) => [
         ...prev,
         {
-          id: `ex-${Date.now()}`,
+          id: `ex-${sequence}`,
           name: trimmed,
           muscle,
           targetSets: 3,
           sets: [
             {
-              id: `s-${Date.now()}`,
+              id: `s-${sequence}`,
               weightKg: initialSet ? Math.max(0, initialSet.weightKg) : 20,
               reps: initialSet ? Math.max(1, initialSet.reps) : 10,
               done: initialSet?.done ?? false,
@@ -623,6 +625,7 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
       ]);
     },
     addSet: (exerciseId, weightKg, reps) => {
+      const setId = `s-${++workoutItemSequence.current}`;
       setExercises((prev) =>
         prev.map((ex) =>
           ex.id === exerciseId
@@ -630,7 +633,7 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
                 ...ex,
                 sets: [
                   ...ex.sets,
-                  { id: `s-${Date.now()}-${Math.random()}`, weightKg, reps, done: false },
+                  { id: setId, weightKg, reps, done: false },
                 ],
               }
             : ex,

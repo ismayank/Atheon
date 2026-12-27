@@ -98,6 +98,25 @@ async function apiRequest<T>(
 
 export const onboardingApi = onboardingClient(apiRequest);
 
+export type DailyQuest = {
+  kind: 'log_meal' | 'log_water' | 'log_session';
+  title: string;
+  xp: number;
+  coins: number;
+  done: boolean;
+};
+export type DailyQuests = { date: string; resetsAt: string; quests: DailyQuest[]; xp: number; coins: number };
+export const dailyQuestsApi = {
+  read(token: string) {
+    return apiRequest<DailyQuests>('/quests/daily', { headers: { Authorization: `Bearer ${token}` } });
+  },
+  complete(token: string, date: string, kind: DailyQuest['kind']) {
+    return apiRequest<{ awarded: boolean }>(`/quests/daily/${date}/${kind}`, {
+      method: 'PUT', headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+};
+
 export const authApi = {
   google(idToken: string) {
     return apiRequest<VerifyOtpResponse>('/auth/google', {

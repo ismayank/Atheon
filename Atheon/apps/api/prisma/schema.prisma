@@ -143,10 +143,23 @@ model User {
   activityDays     ActivityDaily[]
   hydrationLogs    HydrationLog[]
   recoveryCheckIns RecoveryCheckIn[]
+  dailyQuestCompletions DailyQuestCompletion[]
 
   aiConversations AIConversation[]
 
   @@map("users")
+}
+
+model DailyQuestCompletion {
+  userId String @db.Uuid
+  date DateTime @db.Date
+  kind String @db.VarChar(32)
+  xp Int
+  coins Int
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, date, kind])
+  @@map("daily_quest_completions")
 }
 
 model UserProfile {

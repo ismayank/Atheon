@@ -1,15 +1,8 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { AppState } from 'react-native';
+import { dailyQuestsApi, type DailyQuest, type DailyQuests } from '@/services/api-hooks';
 import { offlineStorage } from '@/services/storage';
 import { useJourney } from './journey-context';
-
-export type QuestItem = {
-  id: string;
-  title: string;
-  xp: number;
-  coins: number;
-  done: boolean;
-  kind: 'log_meal' | 'log_water' | 'log_session' | 'rest_day';
-};
 
 export type BadgeItem = {
   id: string;
@@ -22,7 +15,6 @@ type RewardsState = {
   coins: number;
   streakDays: number;
   restDayActive: boolean;
-  quests: QuestItem[];
 };
 
 const DEFAULT_REWARDS: RewardsState = {
@@ -30,11 +22,6 @@ const DEFAULT_REWARDS: RewardsState = {
   coins: 0,
   streakDays: 0,
   restDayActive: false,
-  quests: [
-    { id: 'q-meal', title: 'Log a meal today', xp: 40, coins: 15, done: false, kind: 'log_meal' },
-    { id: 'q-water', title: 'Log hydration', xp: 25, coins: 10, done: false, kind: 'log_water' },
-    { id: 'q-session', title: 'Check in on training or rest', xp: 50, coins: 20, done: false, kind: 'log_session' },
-  ],
 };
 
 type RewardsContextValue = {
@@ -45,13 +32,15 @@ type RewardsContextValue = {
   coins: number;
   streakDays: number;
   restDayActive: boolean;
-  quests: QuestItem[];
+  quests: DailyQuest[];
+  questError: string;
+  reloadQuests: () => void;
   badges: BadgeItem[];
   toastMsg: string | null;
   clearToast: () => void;
   showToast: (msg: string) => void;
   awardXP: (xpDelta: number, coinsDelta: number, reason: string) => void;
-  completeQuest: (kind: QuestItem['kind']) => void;
+  completeQuest: (kind: DailyQuest['kind']) => Promise<void>;
   toggleRestDay: () => void;
   resetRewards: () => void;
 };
@@ -59,19 +48,58 @@ type RewardsContextValue = {
 const RewardsContext = createContext<RewardsContextValue | null>(null);
 
 export function RewardsProvider({ children }: { children: React.ReactNode }) {
-  const { authUser } = useJourney();
-  return <AccountRewards key={authUser?.id ?? ''} owner={authUser?.id}>{children}</AccountRewards>;
+  const { authUser, authTokens, onboarding } = useJourney();
+  const token = onboarding.phase === 'complete' ? authTokens?.accessToken : undefined;
+  return <AccountRewards key={authUser?.id ?? ''} owner={authUser?.id} token={token}>{children}</AccountRewards>;
 }
 
-function AccountRewards({ children, owner }: { children: React.ReactNode; owner?: string }) {
+function AccountRewards({ children, owner, token }: { children: React.ReactNode; owner?: string; token?: string }) {
   const [state, setState] = useState<RewardsState>(DEFAULT_REWARDS);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [daily, setDaily] = useState<DailyQuests | null>(null);
+  const [questError, setQuestError] = useState('');
+  const [revision, setRevision] = useState(0);
+  const reloadQuests = useCallback(() => setRevision(n => n + 1), []);
+  useEffect(() => {
+    if (!token) return;
+    let current = true;
+    dailyQuestsApi.read(token).then(result => {
+      if (current) { setDaily(result); setQuestError(''); }
+    }).catch((e: unknown) => {
+      if (current) setQuestError(e instanceof Error ? e.message : 'Could not load daily quests.');
+    });
+    return () => { current = false; };
+  }, [token, revision]);
+
+  useEffect(() => {
+    const listener = AppState.addEventListener('change', status => {
+      if (status === 'active') reloadQuests();
+    });
+    return () => listener.remove();
+  }, [reloadQuests]);
+
+  const resetsAt = daily?.resetsAt;
+  useEffect(() => {
+    if (!resetsAt) return;
+    const timer = setTimeout(() => {
+      setDaily(null);
+      reloadQuests();
+    }, Math.max(0, Date.parse(resetsAt) - Date.now()) + 100);
+    return () => clearTimeout(timer);
+  }, [resetsAt, reloadQuests]);
 
   useEffect(() => {
     if (!owner) return;
     let current = true;
-    offlineStorage.getItem<RewardsState>(`rewards:${owner}`, DEFAULT_REWARDS).then((saved) => {
-      if (current && saved && typeof saved.xp === 'number') setState(saved);
+    offlineStorage.getItem<RewardsState & { quests?: DailyQuest[] }>(`rewards:${owner}`, DEFAULT_REWARDS).then((saved) => {
+      if (!current || !saved || typeof saved.xp !== 'number') return;
+      // Legacy checkmarks have no date. Preserve non-quest bonuses, not unverified daily completions.
+      const oldQuests = saved.quests?.filter(q => q.done) ?? [];
+      setState({
+        xp: Math.max(0, saved.xp - oldQuests.reduce((n, q) => n + q.xp, 0)),
+        coins: Math.max(0, saved.coins - oldQuests.reduce((n, q) => n + q.coins, 0)),
+        streakDays: saved.streakDays, restDayActive: saved.restDayActive,
+      });
     });
     return () => { current = false; };
   }, [owner]);
@@ -95,17 +123,18 @@ function AccountRewards({ children, owner }: { children: React.ReactNode; owner?
     showToast(`+${xpDelta} XP · +${coinsDelta} coins · ${reason}`);
   };
 
-  const completeQuest = (kind: QuestItem['kind']) => {
-    const target = state.quests.find((q) => q.kind === kind);
-    if (!target || target.done) return;
-    const next: RewardsState = {
-      ...state,
-      xp: state.xp + target.xp,
-      coins: state.coins + target.coins,
-      quests: state.quests.map((q) => (q.kind === kind ? { ...q, done: true } : q)),
-    };
-    persist(next);
-    showToast(`Quest done! +${target.xp} XP · +${target.coins} coins`);
+  const quests = daily?.quests ?? [];
+  const completeQuest = async (kind: DailyQuest['kind']) => {
+    const target = quests.find(q => q.kind === kind);
+    if (!daily || !target || !token) { showToast('Daily quests are unavailable. Reload them on Home.'); return; }
+    if (target.done) return;
+    try {
+      const { awarded } = await dailyQuestsApi.complete(token, daily.date, kind);
+      if (awarded) showToast(`Quest done! +${target.xp} XP · +${target.coins} coins`);
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : 'Could not save this quest. Try again.');
+    }
+    reloadQuests();
   };
 
   const toggleRestDay = () => {
@@ -122,27 +151,30 @@ function AccountRewards({ children, owner }: { children: React.ReactNode; owner?
   };
 
   const xpForNextLevel = 200;
-  const level = Math.floor(state.xp / xpForNextLevel) + 1;
-  const xpInLevel = state.xp % xpForNextLevel;
+  const xp = state.xp + (daily?.xp ?? 0);
+  const level = Math.floor(xp / xpForNextLevel) + 1;
+  const xpInLevel = xp % xpForNextLevel;
 
   const badges: BadgeItem[] = [
-    { id: 'b-first', label: 'First Log', unlocked: state.quests.some(q => q.done) },
+    { id: 'b-first', label: 'First Log', unlocked: (daily?.xp ?? 0) > 0 },
     { id: 'b-streak', label: '5-Day Streak', unlocked: state.streakDays >= 5 },
-    { id: 'b-quest', label: 'Quest Finisher', unlocked: state.quests.every((q) => q.done) },
+    { id: 'b-quest', label: 'Quest Finisher', unlocked: quests.length > 0 && quests.every((q) => q.done) },
     { id: 'b-rest', label: 'Rest Wise', unlocked: state.restDayActive },
   ];
 
   return (
     <RewardsContext.Provider
       value={{
-        xp: state.xp,
+        xp,
         level,
         xpInLevel,
         xpForNextLevel,
-        coins: state.coins,
+        coins: state.coins + (daily?.coins ?? 0),
         streakDays: state.streakDays,
         restDayActive: state.restDayActive,
-        quests: state.quests,
+        quests,
+        questError,
+        reloadQuests,
         badges,
         toastMsg,
         clearToast: () => setToastMsg(null),
