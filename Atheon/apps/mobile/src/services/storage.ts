@@ -1,5 +1,13 @@
 const STORAGE_PREFIX = 'atehon_kv_';
 
+async function clearAllStrict(): Promise<void> {
+  const storage = window.localStorage;
+  for (let i = storage.length - 1; i >= 0; i--) {
+    const key = storage.key(i);
+    if (key?.startsWith(STORAGE_PREFIX)) storage.removeItem(key);
+  }
+}
+
 /**
  * Web offline storage backed by localStorage.
  * Native iOS/Android uses storage.native.ts (expo-sqlite) so Metro never bundles wa-sqlite.wasm on web.
@@ -55,15 +63,10 @@ export const offlineStorage = {
     window.localStorage.removeItem(`${STORAGE_PREFIX}${key}`);
   },
 
+  clearAllStrict,
   async clearAll(): Promise<void> {
     try {
-      if (typeof window === 'undefined' || !window.localStorage) return;
-      const keys: string[] = [];
-      for (let i = 0; i < window.localStorage.length; i++) {
-        const k = window.localStorage.key(i);
-        if (k?.startsWith(STORAGE_PREFIX)) keys.push(k);
-      }
-      keys.forEach((k) => window.localStorage.removeItem(k));
+      await clearAllStrict();
     } catch {
       // Ignore
     }

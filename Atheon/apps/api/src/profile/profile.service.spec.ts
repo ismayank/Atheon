@@ -1,6 +1,30 @@
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { ProfileService } from './profile.service.js';
 
+describe('account export', () => {
+  const findUnique = vi.fn();
+  const service = new ProfileService({ user: { findUnique } } as unknown as PrismaService);
+
+  it('scopes the export to its authenticated owner without selecting credentials or provider IDs', async () => {
+    const record = { id: 'owner', nutritionEntries: [{ id: 'meal' }] };
+    findUnique.mockResolvedValue(record);
+    expect(await service.exportAccount(record.id)).toMatchObject({ version: 1, account: record });
+    const { where, select } = findUnique.mock.lastCall![0];
+    expect(where).toEqual({ id: 'owner' });
+    expect(select.authIdentities || select.authSessions || select.otpChallenges).toBeFalsy();
+    expect(select.referencePlans.select.jobId).toBeUndefined();
+    expect(select.voiceClones.select.providerVoiceId).toBeUndefined();
+    expect(select.aiConversations.include.messages.select.metadata).toBeUndefined();
+    expect(select.workoutSessions.include.exercises.include.sets).toBe(true);
+    expect(select.customFoods).toBe(true);
+  });
+
+  it('does not produce a successful empty export for a missing account', async () => {
+    findUnique.mockResolvedValue(null);
+    await expect(service.exportAccount('missing')).rejects.toMatchObject({ status: 404 });
+  });
+});
+
 describe('partial profile writes', () => {
   const user = {
     id: 'member',
