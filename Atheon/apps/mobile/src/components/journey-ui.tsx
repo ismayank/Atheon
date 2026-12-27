@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import Animated, {
   Easing,
@@ -9,8 +9,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { GlassSurface } from '@/components/glass-surface';
-import { PixelIcon } from '@/components/pixel-icon';
-import { GameButton, PixelProgressBar } from '@/components/pixel-ui';
+import { GameButton, PixelProgressBar, ReadinessRing } from '@/components/pixel-ui';
 import { PixelFonts, Radii, Space } from '@/constants/journey-theme';
 import { useTheme } from '@/context/theme-context';
 
@@ -87,40 +86,10 @@ export function ScoreBadge({
   sub?: string;
   color?: string;
 }) {
-  const { palette, reduceMotion } = useTheme();
-  const clamped = Math.max(0, Math.min(100, Math.round(score)));
-  const ring = color ?? palette.accent;
-  const [displayScore, setDisplayScore] = useState(reduceMotion ? clamped : 0);
-  const lastRef = useRef(reduceMotion ? clamped : 0);
-
-  useEffect(() => {
-    if (reduceMotion) {
-      lastRef.current = clamped;
-      const t = setTimeout(() => setDisplayScore(clamped), 0);
-      return () => clearTimeout(t);
-    }
-    const from = lastRef.current;
-    lastRef.current = clamped;
-    const duration = 800;
-    const start = Date.now();
-    let rafId = 0;
-    const tick = () => {
-      const t = Math.min(1, (Date.now() - start) / duration);
-      const eased = 1 - Math.pow(1 - t, 3);
-      setDisplayScore(Math.round(from + (clamped - from) * eased));
-      if (t < 1) rafId = requestAnimationFrame(tick);
-    };
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-  }, [clamped, reduceMotion]);
-
+  const { palette } = useTheme();
   return (
-    <View style={[styles.scoreRing, { borderColor: ring, backgroundColor: palette.card }]}>
-      <Text style={[styles.scoreValue, { color: palette.textPrimary }]}>{displayScore}%</Text>
-      <View style={styles.topLeft}>
-        <PixelIcon name="readiness" size={14} fill={clamped / 100} color={ring} />
-        <Text style={[styles.scoreLabel, { color: palette.textSecondary }]}>{label}</Text>
-      </View>
+    <View style={styles.scoreWrap}>
+      <ReadinessRing score={score} label={label} size={162} color={color} />
       {sub ? <Text style={[styles.scoreSub, { color: palette.textSecondary }]}>{sub}</Text> : null}
     </View>
   );
@@ -484,15 +453,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: PixelFonts.bodySemi,
   },
-  scoreRing: {
-    width: 132,
-    height: 132,
-    borderRadius: 66,
-    borderWidth: 6,
+  scoreWrap: {
     alignItems: 'center',
     justifyContent: 'center',
     alignSelf: 'center',
-    gap: 2,
+    gap: 6,
   },
   scoreValue: {
     fontSize: 30,

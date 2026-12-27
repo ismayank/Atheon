@@ -2,10 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
+import { AppIcon, AppIconName } from '@/components/app-icon';
 import { GlassSurface } from '@/components/glass-surface';
 import { JourneyShell } from '@/components/journey-shell';
 import { PixelLoader } from '@/components/motion-ui';
-import { PixelIcon, PixelIconName } from '@/components/pixel-icon';
+import { PixelIcon } from '@/components/pixel-icon';
 import { PipMascot } from '@/components/pip-mascot';
 import {
   CoinBadge,
@@ -112,7 +113,7 @@ export default function QuestHomeScreen() {
     return t('call.feeling.pain');
   };
 
-  const feelingIcon = (f: FeelingOption): PixelIconName => {
+  const feelingIcon = (f: FeelingOption): AppIconName => {
     if (f === 'Fresh') return 'feelFresh';
     if (f === 'Okay') return 'feelOkay';
     if (f === 'Sore') return 'feelSore';
@@ -568,9 +569,9 @@ export default function QuestHomeScreen() {
                       },
                       pressed && { opacity: 0.8 },
                     ]}>
-                    <PixelIcon
+                    <AppIcon
                       name={feelingIcon(f)}
-                      size={26}
+                      size={24}
                       color={active ? palette.onAccent : fColor}
                     />
                     <Text

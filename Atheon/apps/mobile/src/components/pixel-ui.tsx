@@ -9,13 +9,12 @@ import {
 } from 'react-native';
 import Reanimated, {
   Easing,
-  useAnimatedProps,
   useAnimatedStyle,
   useSharedValue,
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, { Circle } from 'react-native-svg';
+import Svg, { Rect } from 'react-native-svg';
 
 import { GlassSurface } from '@/components/glass-surface';
 import { triggerHaptic } from '@/components/motion-ui';
@@ -24,7 +23,7 @@ import { PixelFonts, Radii, Space } from '@/constants/journey-theme';
 import { useTheme } from '@/context/theme-context';
 import { useT } from '@/i18n';
 
-const AnimatedCircle = Reanimated.createAnimatedComponent(Circle);
+const RING_SEGMENTS = 24;
 
 export type ButtonTone = 'grass' | 'berry' | 'coin' | 'sky' | 'dusk' | 'neutral';
 
@@ -393,18 +392,17 @@ export function ReadinessRing({
   const { palette, reduceMotion } = useTheme();
   const { font, isIndic } = useT();
   const clamped = Math.max(0, Math.min(100, Math.round(score)));
-  const stroke = 12;
-  const radius = (size - stroke) / 2;
-  const circumference = 2 * Math.PI * radius;
   const ringColor = color ?? palette.metrics.readiness;
+  const cx = size / 2;
+  const cy = size / 2;
+  const blockSize = Math.max(7, Math.round(size * 0.072));
+  const radius = size / 2 - blockSize * 0.85;
 
-  const progress = useSharedValue(reduceMotion ? clamped / 100 : 0);
   const [displayScore, setDisplayScore] = useState(reduceMotion ? clamped : 0);
   const lastTargetRef = useRef(reduceMotion ? clamped : 0);
 
   useEffect(() => {
     if (reduceMotion) {
-      progress.value = clamped / 100;
       lastTargetRef.current = clamped;
       const t = setTimeout(() => setDisplayScore(clamped), 0);
       return () => clearTimeout(t);
@@ -413,12 +411,6 @@ export function ReadinessRing({
     const from = lastTargetRef.current;
     lastTargetRef.current = clamped;
     const duration = 800;
-
-    progress.value = withTiming(clamped / 100, {
-      duration,
-      easing: Easing.out(Easing.cubic),
-    });
-
     const startTime = Date.now();
     let rafId = 0;
     const tick = () => {
@@ -432,37 +424,34 @@ export function ReadinessRing({
     };
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [clamped, reduceMotion, progress]);
+  }, [clamped, reduceMotion]);
 
-  const animatedCircleProps = useAnimatedProps(() => ({
-    strokeDashoffset: circumference * (1 - progress.value),
-  }));
+  const litCount = Math.round((displayScore / 100) * RING_SEGMENTS);
 
   return (
     <View
       style={[styles.ringWrap, { width: size, height: size }]}
       accessibilityLabel={`${label} ${clamped} percent`}>
       <Svg width={size} height={size}>
-        <Circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          stroke={palette.cardSoft}
-          strokeWidth={stroke}
-          fill="none"
-        />
-        <AnimatedCircle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          stroke={ringColor}
-          strokeWidth={stroke}
-          strokeDasharray={`${circumference} ${circumference}`}
-          animatedProps={animatedCircleProps}
-          strokeLinecap="round"
-          transform={`rotate(-90 ${size / 2} ${size / 2})`}
-          fill="none"
-        />
+        {Array.from({ length: RING_SEGMENTS }).map((_, i) => {
+          const deg = (i / RING_SEGMENTS) * 360 - 90;
+          const rad = (deg * Math.PI) / 180;
+          const x = cx + Math.cos(rad) * radius - blockSize / 2;
+          const y = cy + Math.sin(rad) * radius - blockSize / 2;
+          const lit = i < litCount;
+          return (
+            <Rect
+              key={i}
+              x={x}
+              y={y}
+              width={blockSize}
+              height={blockSize}
+              rx={1}
+              fill={lit ? ringColor : palette.border}
+              opacity={lit ? 1 : 0.35}
+            />
+          );
+        })}
       </Svg>
       <View style={styles.ringCenter}>
         <Text style={[styles.ringNum, { color: palette.textPrimary }]}>
