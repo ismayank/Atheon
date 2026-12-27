@@ -456,6 +456,49 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { items, provider: 'sarvam-backend' });
     }
 
+    if (req.method === 'POST' && url === '/api/v1/ai/parse-workout') {
+      const { transcript = '' } = await readJson(req);
+      const trimmed = String(transcript).trim();
+      if (!trimmed) {
+        return sendJson(res, 400, { message: 'transcript is required', sets: [] });
+      }
+      const response = await client.chat.completions({
+        model: 'sarvam-105b-conversations',
+        messages: [
+          {
+            role: 'system',
+            content:
+              'Extract only strength sets explicitly mentioned in the transcript. Return ONLY a raw JSON array (no markdown fences) where each object has keys: exercise (string), reps (positive integer), weightKg (number or null if not spoken). Return [] if no sets were mentioned.',
+          },
+          { role: 'user', content: trimmed },
+        ],
+        max_tokens: 400,
+        temperature: 0.1,
+      });
+      const raw = response.choices?.[0]?.message?.content?.trim() ?? '[]';
+      const match = raw.match(/\[[\s\S]*\]/);
+      let sets = [];
+      if (match) {
+        try {
+          const parsed = JSON.parse(match[0]);
+          if (Array.isArray(parsed)) {
+            sets = parsed.map((s) => ({
+              exercise: String(s.exercise ?? 'Exercise'),
+              reps: Math.max(1, Math.round(Number(s.reps) || 1)),
+              weightKg:
+                s.weightKg === null || s.weightKg === undefined
+                  ? null
+                  : Math.max(0, Number(s.weightKg) || 0),
+            }));
+          }
+        } catch {
+          sets = [];
+        }
+      }
+      console.log(`[PARSE-WORKOUT] sets=${sets.length} transcript=${JSON.stringify(trimmed.slice(0, 120))}`);
+      return sendJson(res, 200, { sets, requiresConfirmation: false, provider: 'sarvam-backend' });
+    }
+
     if (req.method === 'POST' && url === '/api/v1/ai/dictate-workout') {
       const { audioBase64 = '', mimeType = 'audio/mp4', language = 'en-IN' } = await readJson(req);
       const clean = String(audioBase64).includes(',')

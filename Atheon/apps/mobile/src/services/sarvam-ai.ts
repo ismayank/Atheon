@@ -464,6 +464,31 @@ export const sarvamAi = {
     return `Dal + 2 rotis + 150 g curd · ~${Math.min(420, Math.max(250, kcalLeft))} kcal, balanced macros`;
   },
 
+  async parseWorkout(transcript: string): Promise<{
+    sets: { exercise: string; reps: number; weightKg: number | null }[];
+    provider: 'sarvam-backend' | 'error';
+  }> {
+    const trimmed = transcript.trim();
+    if (!trimmed) return { sets: [], provider: 'sarvam-backend' };
+    try {
+      const res = await fetch(`${API_BASE_URL}/ai/parse-workout`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ transcript: trimmed }),
+      });
+      if (!res.ok) return { sets: [], provider: 'error' };
+      const data = (await res.json()) as {
+        sets?: { exercise: string; reps: number; weightKg: number | null }[];
+      };
+      return {
+        sets: Array.isArray(data.sets) ? data.sets : [],
+        provider: 'sarvam-backend',
+      };
+    } catch {
+      return { sets: [], provider: 'error' };
+    }
+  },
+
   async dictateWorkout(
     audioUri: string | null,
     language: SarvamLanguageCode = 'en-IN',

@@ -100,6 +100,7 @@ export function useLiveAudio(barCount = BAR_COUNT) {
   const [durationSec, setDurationSec] = useState(0);
   const [activeMicLabel, setActiveMicLabel] = useState<string>('');
   const [peakLevel, setPeakLevel] = useState<number>(0);
+  const [liveLevel, setLiveLevel] = useState<number>(0);
   const [micMuted, setMicMuted] = useState(false);
   const [audioDevices, setAudioDevices] = useState<{ id: string; label: string }[]>([]);
 
@@ -229,6 +230,7 @@ export function useLiveAudio(barCount = BAR_COUNT) {
       setAudioUri(null);
       setDurationSec(0);
       setPeakLevel(0);
+      setLiveLevel(0);
       setMicMuted(false);
       pcmChunksRef.current = [];
       pcmSampleCountRef.current = 0;
@@ -383,6 +385,7 @@ export function useLiveAudio(barCount = BAR_COUNT) {
               }
               const analyserEnergy = Math.min(100, Math.round((tPeak / 48) * 100));
               const energy = Math.max(liveEnergyRef.current, analyserEnergy);
+              setLiveLevel(energy);
               if (energy > peakSeenRef.current) {
                 peakSeenRef.current = energy;
               }
@@ -515,6 +518,7 @@ export function useLiveAudio(barCount = BAR_COUNT) {
             peakSeenRef.current = energy;
             setPeakLevel(energy);
           }
+          setLiveLevel(energy);
           setLevels((prev) => [
             ...prev.slice(1),
             Math.max(10, Math.min(100, Math.round(energy * (0.78 + Math.random() * 0.35)))),
@@ -590,6 +594,7 @@ export function useLiveAudio(barCount = BAR_COUNT) {
 
     cleanup();
     setLevels(idleLevels(barCount));
+    setLiveLevel(0);
     setAudioUri(capturedUri);
     return capturedUri;
   }, [barCount, cleanup]);
@@ -618,6 +623,7 @@ export function useLiveAudio(barCount = BAR_COUNT) {
     }
     cleanup();
     setLevels(idleLevels(barCount));
+    setLiveLevel(0);
     setMicMuted(false);
   }, [barCount, cleanup]);
 
@@ -629,6 +635,7 @@ export function useLiveAudio(barCount = BAR_COUNT) {
     error,
     activeMicLabel,
     peakLevel,
+    liveLevel,
     micMuted,
     audioDevices,
     startRecording,

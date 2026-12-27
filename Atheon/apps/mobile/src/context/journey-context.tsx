@@ -75,7 +75,11 @@ type JourneyContextValue = {
 
   // Live Workout
   exercises: WorkoutExerciseItem[];
-  addExercise: (name: string, muscle: MuscleGroup) => void;
+  addExercise: (
+    name: string,
+    muscle: MuscleGroup,
+    initialSet?: { weightKg: number; reps: number; done?: boolean },
+  ) => void;
   addSet: (exerciseId: string, weightKg: number, reps: number) => void;
   toggleSetDone: (exerciseId: string, setId: string) => void;
   updateSet: (exerciseId: string, setId: string, weightKg: number, reps: number) => void;
@@ -444,7 +448,7 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
     targets,
     updateTarget,
     exercises,
-    addExercise: (name, muscle) => {
+    addExercise: (name, muscle, initialSet) => {
       const trimmed = name.trim();
       if (!trimmed) return;
       setExercises((prev) => [
@@ -454,7 +458,14 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
           name: trimmed,
           muscle,
           targetSets: 3,
-          sets: [{ id: `s-${Date.now()}`, weightKg: 20, reps: 10, done: false }],
+          sets: [
+            {
+              id: `s-${Date.now()}`,
+              weightKg: initialSet ? Math.max(0, initialSet.weightKg) : 20,
+              reps: initialSet ? Math.max(1, initialSet.reps) : 10,
+              done: initialSet?.done ?? false,
+            },
+          ],
         },
       ]);
     },

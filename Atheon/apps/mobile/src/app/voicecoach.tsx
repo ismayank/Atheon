@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -8,8 +9,8 @@ import {
   View,
 } from 'react-native';
 
-import { AppIcon } from '@/components/app-icon';
 import { PixelLoader, ScalePressable } from '@/components/motion-ui';
+import { PixelIcon } from '@/components/pixel-icon';
 import { JourneyFonts, PixelFonts, Space } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
 import { useTheme } from '@/context/theme-context';
@@ -23,6 +24,20 @@ import {
 } from '@/services/sarvam-ai';
 
 type VoicePhase = 'idle' | 'listening' | 'thinking' | 'speaking';
+
+const SPEECH_THRESHOLD = 14;
+const SILENCE_SUBMIT_MS = 1600;
+const BARGE_IN_THRESHOLD = 42;
+const BARGE_IN_HOLD_MS = 280;
+
+function looksLikeWorkoutSet(text: string): boolean {
+  const hasNumber = /\d/.test(text);
+  const hasWorkoutWord =
+    /\b(reps?|sets?|kg|kilos?|kilograms?|lbs?|pounds?|bench|squat|deadlift|curl|row|press|pull[\s-]?ups?|push[\s-]?ups?|lunges?|dip|fly|lat|ohp|rdl|log|logged)\b/i.test(
+      text,
+    );
+  return hasNumber && hasWorkoutWord;
+}
 
 function classifyError(raw: string): { kind: 'mic' | 'no_speech' | 'network' | 'other'; message: string } {
   const lower = raw.toLowerCase();
@@ -47,9 +62,6 @@ function classifyError(raw: string): { kind: 'mic' | 'no_speech' | 'network' | '
   return { kind: 'other', message: raw };
 }
 
-/**
- * Tiny geometric pixel studs placed inside corners of arcade boxes.
- */
 function PixelStuds({ color }: { color: string }) {
   return (
     <>
@@ -61,9 +73,6 @@ function PixelStuds({ color }: { color: string }) {
   );
 }
 
-/**
- * Original 8-bit geometric brick row (decorative stage base).
- */
 function PixelGroundStrip({ color, alt }: { color: string; alt: string }) {
   return (
     <View style={styles.groundStrip} pointerEvents="none">
@@ -81,7 +90,7 @@ function PixelGroundStrip({ color, alt }: { color: string; alt: string }) {
 }
 
 /**
- * User speaking waveform: mirrored stacked 8-bit pixel blocks radiating from center.
+ * User speaking waveform: mirrored stacked 8-bit pixel blocks driven by real mic input.
  */
 function UserPixelWave({
   levels,
@@ -130,7 +139,7 @@ function UserPixelWave({
 
 /**
  * Agent speaking waveform: distinct bottom-anchored stepped chiptune equalizer
- * with floating pixel cap bricks (completely different pattern from user mic wave).
+ * with floating cap pixel bricks.
  */
 function CoachChiptuneWave({
   color,
@@ -161,23 +170,10 @@ function CoachChiptuneWave({
         const rows = Math.max(1, Math.min(MAX_ROWS - 1, Math.round(raw * (MAX_ROWS - 1))));
         return (
           <View key={i} style={styles.chipCol}>
-            {/* Floating cap pixel brick */}
-            <View
-              style={[
-                styles.chipCap,
-                { backgroundColor: capColor },
-              ]}
-            />
+            <View style={[styles.chipCap, { backgroundColor: capColor }]} />
             <View style={styles.chipSpacer} />
-            {/* Solid stepped column bricks */}
             {Array.from({ length: rows }).map((__, b) => (
-              <View
-                key={`c-${b}`}
-                style={[
-                  styles.chipBrick,
-                  { backgroundColor: color },
-                ]}
-              />
+              <View key={`c-${b}`} style={[styles.chipBrick, { backgroundColor: color }]} />
             ))}
           </View>
         );
@@ -197,6 +193,7 @@ export default function VoiceCoachScreen() {
     error: micError,
     activeMicLabel,
     peakLevel,
+    liveLevel,
     micMuted,
     audioDevices,
     startRecording,
@@ -204,7 +201,6 @@ export default function VoiceCoachScreen() {
     cancelRecording,
   } = useLiveAudio(14);
 
-  const [mode, setMode] = useState<'coach' | 'workout'>('coach');
   const [selectedMicId, setSelectedMicId] = useState<string | undefined>(undefined);
   const [langModalOpen, setLangModalOpen] = useState(false);
   const [micModalOpen, setMicModalOpen] = useState(false);
@@ -212,7 +208,7 @@ export default function VoiceCoachScreen() {
   const [thinking, setThinking] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [replyText, setReplyText] = useState(
-    'Ask about your workouts, macros, steps, or diet plan.',
+    'Ask a question or say a set like "Bench press 60 kg 8 reps". Pause to send, or interrupt anytime.',
   );
   const [transcript, setTranscript] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -222,11 +218,11 @@ export default function VoiceCoachScreen() {
     audioBase64: string;
   } | null>(null);
 
-  useEffect(() => {
-    return () => {
-      stopAudioPlayback();
-    };
-  }, []);
+  const hasSpokenRef = useRef(false);
+  const lastSpeechAtRef = useRef(0);
+  const autoSubmittingRef = useRef(false);
+  const micGrantedOnceRef = useRef(false);
+  const turnIdRef = useRef(0);
 
   const currentLang =
     SARVAM_LANGUAGES.find((l) => l.code === appLanguage) ?? SARVAM_LANGUAGES[0];
@@ -245,20 +241,246 @@ export default function VoiceCoachScreen() {
       : phase === 'thinking'
         ? 'THINKING...'
         : phase === 'speaking'
-          ? 'SPEAKING · TAP TO STOP'
+          ? 'SPEAKING · INTERRUPT ANYTIME'
           : 'TAP TO SPEAK';
 
   const showSilenceHint =
     isRecording && (micMuted || (durationSec >= 2 && peakLevel < 5));
 
-  const showError = (raw: string) => {
+  const showError = useCallback((raw: string) => {
     setErrorMsg(classifyError(raw).message);
-  };
+  }, []);
 
-  const handleStopSpeaking = () => {
+  const stopSpeakingNow = useCallback(() => {
+    turnIdRef.current += 1;
     stopAudioPlayback();
     setIsSpeaking(false);
-  };
+  }, []);
+
+  const playReply = useCallback(
+    async (text: string, turnId: number) => {
+      setIsSpeaking(true);
+      const tts = await sarvamAi.speakText(text, appLanguage, () => {
+        if (turnIdRef.current === turnId) setIsSpeaking(false);
+      });
+      if (turnIdRef.current !== turnId) return;
+      if (tts.audioBase64) {
+        setCachedAudio({ text, lang: appLanguage, audioBase64: tts.audioBase64 });
+      }
+      if (!tts.spoke) {
+        setIsSpeaking(false);
+        if (tts.error) showError(tts.error);
+      }
+    },
+    [appLanguage, showError],
+  );
+
+  // Unified submit: automatically logs workout sets OR answers via Coach Chat!
+  const submitRecording = useCallback(async () => {
+    if (autoSubmittingRef.current || thinking) return;
+    autoSubmittingRef.current = true;
+    const myTurn = ++turnIdRef.current;
+    hasSpokenRef.current = false;
+    setThinking(true);
+    setErrorMsg(null);
+
+    try {
+      const uri = await stopRecording();
+      if (turnIdRef.current !== myTurn) return;
+      if (!uri) {
+        showError('No audio captured.');
+        return;
+      }
+
+      const stt = await sarvamAi.transcribeAudio(uri, appLanguage);
+      if (turnIdRef.current !== myTurn) return;
+      if (stt.provider === 'error') {
+        showError(stt.error ?? 'Network error while transcribing.');
+        return;
+      }
+      const heard = stt.transcript.trim();
+      if (!heard) {
+        showError('No speech detected.');
+        return;
+      }
+      setTranscript(heard);
+
+      // Smart unified routing: workout set vs coach chat
+      if (looksLikeWorkoutSet(heard)) {
+        const parsed = await sarvamAi.parseWorkout(heard);
+        if (turnIdRef.current !== myTurn) return;
+        if (parsed.sets.length > 0) {
+          for (const s of parsed.sets) {
+            const weight = s.weightKg ?? 0;
+            const match = exercises.find(
+              (ex) =>
+                ex.name.toLowerCase().includes(s.exercise.toLowerCase()) ||
+                s.exercise.toLowerCase().includes(ex.name.toLowerCase()),
+            );
+            if (match) {
+              addSet(match.id, weight, s.reps);
+            } else {
+              addExercise(s.exercise, 'Chest', { weightKg: weight, reps: s.reps });
+            }
+          }
+          const summary = `Logged ${parsed.sets
+            .map((s) => `${s.exercise} ${s.weightKg ?? 0} kg for ${s.reps} reps`)
+            .join(', ')}.`;
+          setReplyText(summary);
+          setThinking(false);
+          await playReply(summary, myTurn);
+          return;
+        }
+      }
+
+      const res = await sarvamAi.chatWithCoach(heard, coachSnapshot, appLanguage);
+      if (turnIdRef.current !== myTurn) return;
+      setReplyText(res.reply);
+      if (res.toolLabel.includes('unreachable')) {
+        showError(res.reply);
+        return;
+      }
+      setThinking(false);
+      await playReply(res.reply, myTurn);
+    } finally {
+      if (turnIdRef.current === myTurn) setThinking(false);
+      autoSubmittingRef.current = false;
+    }
+  }, [
+    addExercise,
+    addSet,
+    appLanguage,
+    coachSnapshot,
+    exercises,
+    playReply,
+    showError,
+    stopRecording,
+    thinking,
+  ]);
+
+  const startListening = useCallback(
+    async (deviceId?: string) => {
+      stopSpeakingNow();
+      setErrorMsg(null);
+      hasSpokenRef.current = false;
+      lastSpeechAtRef.current = 0;
+      autoSubmittingRef.current = false;
+      const ok = await startRecording(deviceId ?? selectedMicId);
+      if (ok) {
+        micGrantedOnceRef.current = true;
+      }
+      return ok;
+    },
+    [selectedMicId, startRecording, stopSpeakingNow],
+  );
+
+  // Auto-submit after the user speaks and pauses for 1.6s!
+  useEffect(() => {
+    if (!isRecording || thinking) return;
+    if (liveLevel >= SPEECH_THRESHOLD) {
+      hasSpokenRef.current = true;
+      lastSpeechAtRef.current = Date.now();
+    }
+  }, [isRecording, liveLevel, thinking]);
+
+  useEffect(() => {
+    if (!isRecording || thinking) return;
+    const id = setInterval(() => {
+      if (
+        hasSpokenRef.current &&
+        !autoSubmittingRef.current &&
+        Date.now() - lastSpeechAtRef.current >= SILENCE_SUBMIT_MS
+      ) {
+        void submitRecording();
+      }
+    }, 200);
+    return () => clearInterval(id);
+  }, [isRecording, thinking, submitRecording]);
+
+  // Voice barge-in on web: interrupt the bot automatically if user speaks over it!
+  useEffect(() => {
+    if (
+      !isSpeaking ||
+      Platform.OS !== 'web' ||
+      !micGrantedOnceRef.current ||
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices?.getUserMedia
+    ) {
+      return;
+    }
+
+    let active = true;
+    let stream: MediaStream | null = null;
+    let ctx: AudioContext | null = null;
+    let intervalId: ReturnType<typeof setInterval> | null = null;
+    let loudSince = 0;
+
+    (async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+            ...(selectedMicId ? { deviceId: { exact: selectedMicId } } : {}),
+          },
+        });
+        if (!active) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext })
+            .webkitAudioContext;
+        ctx = new AudioCtx();
+        const src = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        const gain = ctx.createGain();
+        gain.gain.value = 0;
+        src.connect(analyser);
+        analyser.connect(gain);
+        gain.connect(ctx.destination);
+        const buf = new Uint8Array(analyser.fftSize);
+
+        intervalId = setInterval(() => {
+          if (!active) return;
+          analyser.getByteTimeDomainData(buf);
+          let peak = 0;
+          for (let i = 0; i < buf.length; i++) {
+            const dev = Math.abs(buf[i] - 128);
+            if (dev > peak) peak = dev;
+          }
+          const energy = Math.min(100, Math.round((peak / 48) * 100));
+          if (energy >= BARGE_IN_THRESHOLD) {
+            if (!loudSince) loudSince = Date.now();
+            if (Date.now() - loudSince >= BARGE_IN_HOLD_MS) {
+              active = false;
+              void startListening(selectedMicId);
+            }
+          } else {
+            loudSince = 0;
+          }
+        }, 90);
+      } catch {
+        // Barge-in is best-effort; tap-to-interrupt always works.
+      }
+    })();
+
+    return () => {
+      active = false;
+      if (intervalId) clearInterval(intervalId);
+      if (stream) stream.getTracks().forEach((t) => t.stop());
+      if (ctx) ctx.close().catch(() => {});
+    };
+  }, [isSpeaking, selectedMicId, startListening]);
+
+  useEffect(() => {
+    return () => {
+      stopAudioPlayback();
+    };
+  }, []);
 
   const handleSelectMic = async (deviceId: string) => {
     setSelectedMicId(deviceId);
@@ -266,118 +488,36 @@ export default function VoiceCoachScreen() {
     setErrorMsg(null);
     if (isRecording && !thinking) {
       await cancelRecording();
-      const ok = await startRecording(deviceId);
-      if (!ok) {
-        showError('Microphone access denied or unavailable.');
-      }
-    }
-  };
-
-  const playReply = async (text: string) => {
-    setIsSpeaking(true);
-    const tts = await sarvamAi.speakText(text, appLanguage, () => {
-      setIsSpeaking(false);
-    });
-    if (tts.audioBase64) {
-      setCachedAudio({ text, lang: appLanguage, audioBase64: tts.audioBase64 });
-    }
-    if (!tts.spoke) {
-      setIsSpeaking(false);
-      if (tts.error) showError(tts.error);
+      const ok = await startListening(deviceId);
+      if (!ok) showError('Microphone access denied or unavailable.');
     }
   };
 
   const handleDeckPress = async () => {
-    // Tapping while speaking stops audio immediately.
+    unlockAudioPlayback();
+    // Interrupting while speaking stops bot and immediately listens to the user!
     if (isSpeaking) {
-      handleStopSpeaking();
+      await startListening(selectedMicId);
       return;
     }
     if (thinking) return;
 
-    unlockAudioPlayback();
-    setErrorMsg(null);
-
     if (isRecording) {
-      setThinking(true);
-      try {
-        const uri = await stopRecording();
-        if (!uri) {
-          showError('No audio captured.');
-          return;
-        }
-
-        if (mode === 'workout') {
-          const dict = await sarvamAi.dictateWorkout(uri, appLanguage);
-          if (dict.error) {
-            showError(dict.error);
-            return;
-          }
-          const heard = dict.text || dict.transcript;
-          if (!heard) {
-            showError('No speech detected.');
-            return;
-          }
-          setTranscript(heard);
-          if (dict.sets.length === 0) {
-            const msg = 'No workout set detected. Say exercise, weight, and reps.';
-            setReplyText(msg);
-            setThinking(false);
-            await playReply(msg);
-            return;
-          }
-          for (const s of dict.sets) {
-            const weight = s.weightKg ?? 0;
-            const match = exercises.find((ex) =>
-              ex.name.toLowerCase().includes(s.exercise.toLowerCase()),
-            );
-            if (match) addSet(match.id, weight, s.reps);
-            else addExercise(s.exercise, 'Chest');
-          }
-          const summary = `Logged ${dict.sets
-            .map((s) => `${s.exercise} ${s.weightKg ?? 0} kg for ${s.reps} reps`)
-            .join(', ')}.`;
-          setReplyText(summary);
-          setThinking(false);
-          await playReply(summary);
-          return;
-        }
-
-        const stt = await sarvamAi.transcribeAudio(uri, appLanguage);
-        if (stt.provider === 'error') {
-          showError(stt.error ?? 'Network error while transcribing.');
-          return;
-        }
-        if (!stt.transcript) {
-          showError('No speech detected.');
-          return;
-        }
-        setTranscript(stt.transcript);
-
-        const res = await sarvamAi.chatWithCoach(stt.transcript, coachSnapshot, appLanguage);
-        setReplyText(res.reply);
-        if (res.toolLabel.includes('unreachable')) {
-          showError(res.reply);
-          return;
-        }
-        setThinking(false);
-        await playReply(res.reply);
-      } finally {
-        setThinking(false);
-      }
+      await submitRecording();
     } else {
-      await startRecording(selectedMicId);
+      await startListening(selectedMicId);
     }
   };
 
   const handleReplay = async () => {
     if (thinking) return;
     if (isSpeaking) {
-      handleStopSpeaking();
+      stopSpeakingNow();
       return;
     }
     unlockAudioPlayback();
     setErrorMsg(null);
+    const myTurn = ++turnIdRef.current;
     if (
       cachedAudio &&
       cachedAudio.text === replyText &&
@@ -386,25 +526,26 @@ export default function VoiceCoachScreen() {
       setIsSpeaking(true);
       try {
         await playWavBase64(cachedAudio.audioBase64, () => {
-          setIsSpeaking(false);
+          if (turnIdRef.current === myTurn) setIsSpeaking(false);
         });
         return;
       } catch {
-        setIsSpeaking(false);
+        if (turnIdRef.current === myTurn) setIsSpeaking(false);
       }
     }
     setThinking(true);
     try {
-      await playReply(replyText);
-    } finally {
       setThinking(false);
+      await playReply(replyText, myTurn);
+    } finally {
+      if (turnIdRef.current === myTurn) setThinking(false);
     }
   };
 
   const handleRetry = () => {
     setErrorMsg(null);
     if (!isRecording && !thinking) {
-      void handleDeckPress();
+      void startListening(selectedMicId);
     }
   };
 
@@ -413,7 +554,7 @@ export default function VoiceCoachScreen() {
   return (
     <View style={[styles.screen, { backgroundColor: palette.background }]}>
       <View style={styles.inner}>
-        {/* 1. Language selector ("English ▾") + mic-settings icon */}
+        {/* 1. Pixelated language selector + pixelated mic-settings icon */}
         <View style={styles.topControls}>
           <Pressable
             onPress={() => setLangModalOpen(true)}
@@ -425,7 +566,7 @@ export default function VoiceCoachScreen() {
               pressed && styles.pressed,
             ]}>
             <Text style={[styles.langBtnText, { color: palette.textPrimary }]}>
-              {currentLang.label} ▾
+              {currentLang.short} · {currentLang.label.toUpperCase()} ▾
             </Text>
           </Pressable>
 
@@ -438,55 +579,11 @@ export default function VoiceCoachScreen() {
               { backgroundColor: palette.card, borderColor: palette.borderStrong },
               pressed && styles.pressed,
             ]}>
-            <AppIcon name="sliders" size={18} color={palette.textPrimary} />
+            <PixelIcon name="sliders" size={18} color={palette.textPrimary} />
           </Pressable>
         </View>
 
-        {/* 2. Mode switch: Coach Chat | Hands-Free Logger */}
-        <View
-          style={[
-            styles.modeWrap,
-            { backgroundColor: palette.card, borderColor: palette.borderStrong },
-          ]}>
-          <Pressable
-            onPress={() => {
-              if (!isRecording && !thinking) setMode('coach');
-            }}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: mode === 'coach' }}
-            style={[
-              styles.modeBtn,
-              mode === 'coach' && { backgroundColor: palette.accent },
-            ]}>
-            <Text
-              style={[
-                styles.modeBtnText,
-                { color: mode === 'coach' ? palette.onAccent : palette.textSecondary },
-              ]}>
-              Coach Chat
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => {
-              if (!isRecording && !thinking) setMode('workout');
-            }}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: mode === 'workout' }}
-            style={[
-              styles.modeBtn,
-              mode === 'workout' && { backgroundColor: palette.accent },
-            ]}>
-            <Text
-              style={[
-                styles.modeBtnText,
-                { color: mode === 'workout' ? palette.onAccent : palette.textSecondary },
-              ]}>
-              Hands-Free Logger
-            </Text>
-          </Pressable>
-        </View>
-
-        {/* 3. Retro 8-bit Voice Deck (~160px) with distinct user vs coach pixel waveforms */}
+        {/* 2. Unified Voice Deck (~176x168) — handles both Coach Q&A and workout sets */}
         <View style={styles.deckSection}>
           <ScalePressable
             onPress={() => void handleDeckPress()}
@@ -518,7 +615,7 @@ export default function VoiceCoachScreen() {
                     ? 'CPU OUT'
                     : phase === 'thinking'
                       ? 'WAIT'
-                      : 'DECK'}
+                      : 'AUTO DECK'}
               </Text>
               <View
                 style={[
@@ -549,7 +646,7 @@ export default function VoiceCoachScreen() {
               ) : phase === 'thinking' ? (
                 <PixelLoader size={8} label="Thinking" />
               ) : (
-                <AppIcon name="mic" size={34} color={palette.textPrimary} />
+                <PixelIcon name="mic" size={38} color={palette.textPrimary} />
               )}
             </View>
 
@@ -578,8 +675,12 @@ export default function VoiceCoachScreen() {
           {showSilenceHint ? (
             <Text style={[styles.hintLine, { color: palette.textSecondary }]}>
               {micMuted
-                ? 'Mic muted — tap sliders icon above'
-                : 'No sound — tap sliders icon to switch mic'}
+                ? 'Mic muted — tap source icon above'
+                : 'No sound — tap source icon to switch mic'}
+            </Text>
+          ) : phase === 'listening' ? (
+            <Text style={[styles.hintLine, { color: palette.textSecondary }]}>
+              Pause to send automatically
             </Text>
           ) : null}
         </View>
@@ -609,7 +710,7 @@ export default function VoiceCoachScreen() {
           </View>
         ) : null}
 
-        {/* 4. Retro RPG-style Reply dialog box (scrolls inside) */}
+        {/* 3. Retro RPG-style Reply dialog box (scrolls inside) */}
         <View
           style={[
             styles.replyCard,
@@ -633,9 +734,9 @@ export default function VoiceCoachScreen() {
                 },
                 pressed && styles.pressed,
               ]}>
-              <AppIcon
-                name="volume"
-                size={15}
+              <PixelIcon
+                name="speaker"
+                size={16}
                 color={isSpeaking ? palette.onAccent : palette.textPrimary}
               />
             </Pressable>
@@ -662,7 +763,7 @@ export default function VoiceCoachScreen() {
         </View>
       </View>
 
-      {/* Language Picker Modal */}
+      {/* Language Picker Modal (pixelated font) */}
       <Modal
         visible={langModalOpen}
         transparent
@@ -678,7 +779,7 @@ export default function VoiceCoachScreen() {
             ]}
             onPress={() => {}}>
             <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>
-              Language
+              LANGUAGE
             </Text>
             <ScrollView style={styles.modalScroll} showsVerticalScrollIndicator={false}>
               {SARVAM_LANGUAGES.map((l, idx) => {
@@ -702,7 +803,9 @@ export default function VoiceCoachScreen() {
                       {l.short} · {l.label}
                     </Text>
                     {active ? (
-                      <Text style={{ color: palette.accent, fontSize: 13 }}>✓</Text>
+                      <Text style={{ color: palette.accent, fontSize: 11, fontFamily: PixelFonts.pixel }}>
+                        *
+                      </Text>
                     ) : null}
                   </Pressable>
                 );
@@ -712,7 +815,7 @@ export default function VoiceCoachScreen() {
         </Pressable>
       </Modal>
 
-      {/* Microphone Device List Modal */}
+      {/* Microphone Source Device List Modal */}
       <Modal
         visible={micModalOpen}
         transparent
@@ -728,7 +831,7 @@ export default function VoiceCoachScreen() {
             ]}
             onPress={() => {}}>
             <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>
-              Microphone
+              MIC SOURCE
             </Text>
             {audioDevices.length === 0 ? (
               <Text style={[styles.modalEmpty, { color: palette.textSecondary }]}>
@@ -748,14 +851,16 @@ export default function VoiceCoachScreen() {
                     ]}>
                     <Text
                       style={[
-                        styles.modalRowText,
+                        styles.modalRowTextSans,
                         { color: active ? palette.accent : palette.textPrimary, flex: 1 },
                       ]}
                       numberOfLines={1}>
                       {d.label}
                     </Text>
                     {active ? (
-                      <Text style={{ color: palette.accent, fontSize: 13 }}>✓</Text>
+                      <Text style={{ color: palette.accent, fontSize: 11, fontFamily: PixelFonts.pixel }}>
+                        *
+                      </Text>
                     ) : null}
                   </Pressable>
                 );
@@ -780,7 +885,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Space.md,
     paddingTop: Space.sm + 4,
     paddingBottom: Space.md,
-    gap: 12,
+    gap: 14,
   },
   topControls: {
     flexDirection: 'row',
@@ -789,52 +894,34 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   langBtn: {
-    minHeight: 40,
+    minHeight: 42,
     paddingHorizontal: 14,
     borderRadius: 4,
     borderWidth: 2,
     justifyContent: 'center',
   },
   langBtnText: {
-    fontSize: 13,
-    fontFamily: PixelFonts.bodyBold,
+    fontSize: 9,
+    fontFamily: PixelFonts.pixel,
+    letterSpacing: 0.4,
   },
   micSettingsBtn: {
-    width: 40,
-    height: 40,
+    width: 42,
+    height: 42,
     borderRadius: 4,
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  modeWrap: {
-    flexDirection: 'row',
-    borderRadius: 4,
-    borderWidth: 2,
-    padding: 3,
-    gap: 4,
-  },
-  modeBtn: {
-    flex: 1,
-    minHeight: 34,
-    borderRadius: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 8,
-  },
-  modeBtnText: {
-    fontSize: 12,
-    fontFamily: PixelFonts.bodyBold,
   },
   deckSection: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 8,
-    gap: 10,
+    paddingVertical: 14,
+    gap: 12,
   },
   deckPad: {
-    width: 176,
-    height: 158,
+    width: 192,
+    height: 172,
     borderRadius: 4,
     borderWidth: 2,
     justifyContent: 'space-between',
@@ -878,10 +965,9 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 6,
   },
-  // User mirrored pixel wave
   pxWaveBox: {
     width: '100%',
-    height: 62,
+    height: 66,
     justifyContent: 'center',
     position: 'relative',
   },
@@ -902,49 +988,48 @@ const styles = StyleSheet.create({
   pxColMirror: {
     alignItems: 'center',
     justifyContent: 'center',
-    width: 8,
+    width: 9,
     gap: 4,
   },
   pxHalfUp: {
-    height: 26,
+    height: 28,
     flexDirection: 'column-reverse',
     alignItems: 'center',
     gap: 2,
   },
   pxHalfDown: {
-    height: 26,
+    height: 28,
     flexDirection: 'column',
     alignItems: 'center',
     gap: 2,
   },
   pxSq: {
-    width: 5,
-    height: 5,
+    width: 6,
+    height: 6,
   },
-  // Agent chiptune stepped equalizer wave
   chipWaveBox: {
     width: '100%',
-    height: 62,
+    height: 66,
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
     paddingBottom: 2,
   },
   chipCol: {
-    width: 9,
+    width: 10,
     alignItems: 'center',
     justifyContent: 'flex-end',
     gap: 2,
   },
   chipCap: {
-    width: 8,
+    width: 9,
     height: 4,
   },
   chipSpacer: {
     height: 2,
   },
   chipBrick: {
-    width: 8,
+    width: 9,
     height: 6,
   },
   statusLine: {
@@ -1055,8 +1140,8 @@ const styles = StyleSheet.create({
     gap: Space.xs,
   },
   modalTitle: {
-    fontSize: 16,
-    fontFamily: PixelFonts.displayBold,
+    fontSize: 10,
+    fontFamily: PixelFonts.pixel,
     marginBottom: 4,
   },
   modalScroll: {
@@ -1071,7 +1156,11 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   modalRowText: {
-    fontSize: 13.5,
+    fontSize: 9,
+    fontFamily: PixelFonts.pixel,
+  },
+  modalRowTextSans: {
+    fontSize: 13,
     fontFamily: PixelFonts.bodySemi,
   },
   modalEmpty: {
