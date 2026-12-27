@@ -13,7 +13,15 @@ import {
   WEEKLY_VOLUME_HISTORY,
   WorkoutExerciseItem,
 } from '@/data/mock-data';
-import { apiHooks, authApi, AuthPurpose, AuthTokens, AuthUser } from '@/services/api-hooks';
+import {
+  apiHooks,
+  authApi,
+  AuthPurpose,
+  AuthTokens,
+  AuthUser,
+  profileApi,
+  wellnessApi,
+} from '@/services/api-hooks';
 import { HealthSummary } from '@/services/permissions';
 import { CoachContextSnapshot, sarvamAi, SarvamLanguageCode } from '@/services/sarvam-ai';
 import { secureAuthStorage } from '@/services/secure-auth';
@@ -37,11 +45,30 @@ export type ProfileDetails = {
 };
 
 const DEFAULT_PROFILE_DETAILS: ProfileDetails = {
-  displayName: 'Mayank',
-  age: '23',
-  heightCm: '176',
-  weightKg: '72',
+  displayName: '',
+  age: '',
+  heightCm: '',
+  weightKg: '',
 };
+
+function ageFromDob(dob: string | null | undefined): string {
+  if (!dob || !/^\d{4}-\d{2}-\d{2}$/.test(dob)) return '';
+  const birthYear = Number(dob.slice(0, 4));
+  const birthMonth = Number(dob.slice(5, 7));
+  const birthDay = Number(dob.slice(8, 10));
+  const now = new Date();
+  let age = now.getFullYear() - birthYear;
+  const m = now.getMonth() + 1;
+  if (m < birthMonth || (m === birthMonth && now.getDate() < birthDay)) age -= 1;
+  return age >= 10 && age <= 120 ? String(age) : '';
+}
+
+function dobFromAge(ageStr: string): string | null {
+  const n = Number(ageStr);
+  if (!Number.isFinite(n) || n < 10 || n > 120) return null;
+  const birthYear = new Date().getFullYear() - Math.round(n);
+  return `${birthYear}-01-01`;
+}
 
 type JourneyContextValue = {
   // Auth
@@ -55,10 +82,13 @@ type JourneyContextValue = {
   clearAuthSession: () => void;
   logout: () => Promise<void>;
 
-  // Profile (local-only, never uploaded)
+  // Profile (synced with backend API)
   profilePhotoUri: string | null;
   saveProfilePhoto: (uri: string | null) => Promise<void>;
   profileDetails: ProfileDetails;
+  profileLoaded: boolean;
+  needsProfileSetup: boolean;
+  refreshUserFromApi: (accessToken?: string) => Promise<void>;
   saveProfileDetails: (details: ProfileDetails) => Promise<void>;
 
   // Permissions & Health
@@ -146,6 +176,8 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
   const [authTokens, setAuthTokens] = useState<AuthTokens | null>(null);
   const [profilePhotoUri, setProfilePhotoUri] = useState<string | null>(null);
   const [profileDetails, setProfileDetails] = useState<ProfileDetails>(DEFAULT_PROFILE_DETAILS);
+  const [profileLoaded, setProfileLoaded] = useState(false);
+  const [dateOfBirth, setDateOfBirth] = useState<string | null>(null);
 
   const [healthConnect, setHealthConnect] = useState(false);
   const [healthSummary, setHealthSummary] = useState<HealthSummary | null>(null);
@@ -181,14 +213,103 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>(INITIAL_CHAT_MESSAGES);
   const [chatLoading, setChatLoading] = useState(false);
 
+  const refreshUserFromApi = async (tokenOverride?: string) => {
+    const token = tokenOverride ?? authTokens?.accessToken;
+    if (!token) {
+      setProfileLoaded(true);
+      return;
+    }
+    try {
+      const [prof, bodyRes, actRes, hydRes, recRes] = await Promise.allSettled([
+        profileApi.getProfile(token),
+        wellnessApi.getBodyHistory(token, 1),
+        wellnessApi.getDailyActivity(token),
+        wellnessApi.getDailyHydration(token),
+        wellnessApi.getRecoveryHistory(token, 1),
+      ]);
+
+      let nextDetails: ProfileDetails = { ...DEFAULT_PROFILE_DETAILS };
+      let nextDisplayName = '';
+
+      if (prof.status === 'fulfilled' && prof.value) {
+        const u = prof.value.user;
+        const p = prof.value.profile;
+        nextDisplayName = u.displayName?.trim() ?? '';
+        const dob = p?.dateOfBirth ?? null;
+        setDateOfBirth(dob);
+        nextDetails = {
+          displayName: nextDisplayName,
+          age: ageFromDob(dob),
+          heightCm: p?.heightCm != null ? String(p.heightCm) : '',
+          weightKg: '',
+        };
+        setAuthUser((prev) =>
+          prev
+            ? {
+                ...prev,
+                displayName: u.displayName ?? prev.displayName,
+                avatarUrl: u.avatarUrl ?? prev.avatarUrl,
+              }
+            : u,
+        );
+      }
+
+      if (bodyRes.status === 'fulfilled' && bodyRes.value) {
+        const list = Array.isArray(bodyRes.value)
+          ? bodyRes.value
+          : bodyRes.value.items ?? [];
+        const latestWeight = list[0]?.weightKg;
+        if (latestWeight != null && Number.isFinite(Number(latestWeight))) {
+          nextDetails.weightKg = String(latestWeight);
+        }
+      }
+
+      setProfileDetails((prev) => {
+        const merged: ProfileDetails = {
+          displayName: nextDetails.displayName || prev.displayName,
+          age: nextDetails.age || prev.age,
+          heightCm: nextDetails.heightCm || prev.heightCm,
+          weightKg: nextDetails.weightKg || prev.weightKg,
+        };
+        offlineStorage.setItem('profileDetails', merged);
+        return merged;
+      });
+
+      if (actRes.status === 'fulfilled' && actRes.value?.steps != null) {
+        setSteps(Number(actRes.value.steps));
+      }
+      if (hydRes.status === 'fulfilled' && hydRes.value) {
+        const ml = Number(hydRes.value.totalMl ?? hydRes.value.amountMl ?? 0);
+        if (Number.isFinite(ml) && ml >= 0) {
+          setWaterL(Math.round((ml / 1000) * 100) / 100);
+        }
+      }
+      if (recRes.status === 'fulfilled' && recRes.value) {
+        const items = Array.isArray(recRes.value)
+          ? recRes.value
+          : recRes.value.items ?? [];
+        const latest = items[0];
+        if (latest?.sleepMinutes != null) {
+          setSleepHours(Math.round((Number(latest.sleepMinutes) / 60) * 10) / 10);
+        }
+        if (latest?.soreness != null) {
+          const s = Number(latest.soreness);
+          setSoreness(s >= 7 ? 'High' : s >= 4 ? 'Moderate' : 'Low');
+        }
+      }
+    } finally {
+      setProfileLoaded(true);
+    }
+  };
+
   // Restore saved session & offline logs in a single parallel batch on startup.
   useEffect(() => {
     let active = true;
     Promise.all([
       secureAuthStorage.loadSession(),
-      offlineStorage.getItem<number>('waterL', 2.4),
-      offlineStorage.getItem<number>('steps', 8420),
-      offlineStorage.getItem<number>('sleepHours', 7.3),
+      offlineStorage.getItem<number>('waterL', 0),
+      offlineStorage.getItem<number>('steps', 0),
+      offlineStorage.getItem<number>('sleepHours', 0),
       offlineStorage.getItem<LoggedMealItem[]>('loggedMeals', INITIAL_LOGGED_MEALS),
       offlineStorage.getItem<SarvamLanguageCode>('appLanguage', 'en-IN'),
       offlineStorage.getItem<string | null>('profilePhoto', null),
@@ -205,6 +326,7 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
         savedDetails,
       ]) => {
         if (!active) return;
+        let restoredToken: string | undefined;
         if (rawSession) {
           try {
             const parsed = JSON.parse(rawSession) as { user: AuthUser; tokens: AuthTokens };
@@ -212,6 +334,7 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
               setAuthUser(parsed.user);
               setAuthTokens(parsed.tokens);
               setEmail(parsed.user.email);
+              restoredToken = parsed.tokens.accessToken;
             }
           } catch {
             // Ignore corrupt session
@@ -225,6 +348,11 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
         setProfilePhotoUri(savedPhoto);
         if (savedDetails && typeof savedDetails.displayName === 'string') {
           setProfileDetails(savedDetails);
+        }
+        if (restoredToken) {
+          void refreshUserFromApi(restoredToken);
+        } else {
+          setProfileLoaded(true);
         }
       },
     );
@@ -386,12 +514,17 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
     setAuthUser(user);
     setAuthTokens(tokens);
     setEmail(user.email);
+    setProfileLoaded(false);
     secureAuthStorage.saveSession(JSON.stringify({ user, tokens }));
+    void refreshUserFromApi(tokens.accessToken);
   };
 
   const clearAuthSession = () => {
     setAuthUser(null);
     setAuthTokens(null);
+    setProfileDetails(DEFAULT_PROFILE_DETAILS);
+    setDateOfBirth(null);
+    setProfileLoaded(true);
     secureAuthStorage.clearSession();
   };
 
@@ -407,6 +540,14 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
       }
     }
   };
+
+  const needsProfileSetup = Boolean(
+    authUser &&
+      profileLoaded &&
+      (!(profileDetails.displayName.trim() || authUser.displayName?.trim()) ||
+        !profileDetails.age.trim() ||
+        !profileDetails.weightKg.trim()),
+  );
 
   const value: JourneyContextValue = {
     email,
@@ -429,12 +570,51 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
       setProfilePhotoUri(uri);
     },
     profileDetails,
+    profileLoaded,
+    needsProfileSetup,
+    refreshUserFromApi,
     saveProfileDetails: async (details) => {
-      await offlineStorage.setItemStrict('profileDetails', details);
-      setProfileDetails(details);
-      setAuthUser((prev) =>
-        prev ? { ...prev, displayName: details.displayName.trim() } : prev,
-      );
+      const cleanName = details.displayName.trim();
+      const nextHeight = details.heightCm.trim() ? Number(details.heightCm) : undefined;
+      const nextWeight = details.weightKg.trim() ? Number(details.weightKg) : undefined;
+      const nextDob =
+        details.age.trim() !== profileDetails.age.trim() || !dateOfBirth
+          ? dobFromAge(details.age.trim())
+          : dateOfBirth;
+
+      const token = authTokens?.accessToken;
+      if (token) {
+        await profileApi.updateProfile(token, {
+          ...(cleanName ? { displayName: cleanName } : {}),
+          ...(nextDob ? { dateOfBirth: nextDob } : {}),
+          ...(nextHeight !== undefined && Number.isFinite(nextHeight) && nextHeight > 0
+            ? { heightCm: nextHeight }
+            : {}),
+        });
+        if (nextWeight !== undefined && Number.isFinite(nextWeight) && nextWeight > 0) {
+          await wellnessApi.logBodyMetric(token, { weightKg: nextWeight });
+        }
+      }
+
+      if (nextDob) setDateOfBirth(nextDob);
+      const saved: ProfileDetails = {
+        displayName: cleanName,
+        age: details.age.trim(),
+        heightCm: details.heightCm.trim(),
+        weightKg: details.weightKg.trim(),
+      };
+      await offlineStorage.setItemStrict('profileDetails', saved);
+      setProfileDetails(saved);
+      setAuthUser((prev) => {
+        if (!prev) return prev;
+        const nextUser = { ...prev, displayName: cleanName || prev.displayName };
+        if (authTokens) {
+          secureAuthStorage.saveSession(
+            JSON.stringify({ user: nextUser, tokens: authTokens }),
+          );
+        }
+        return nextUser;
+      });
     },
     healthConnect,
     setHealthConnect: (v) => {
@@ -540,11 +720,21 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
     steps: effectiveSteps,
     addSteps: (delta) => {
       setHealthSummary(null);
-      setSteps((prev) => Math.max(0, prev + delta));
+      setSteps((prev) => {
+        const next = Math.max(0, prev + delta);
+        if (authTokens?.accessToken) {
+          void wellnessApi.syncActivity(authTokens.accessToken, next).catch(() => {});
+        }
+        return next;
+      });
     },
     setSteps: (v) => {
       setHealthSummary(null);
-      setSteps(Math.max(0, v));
+      const next = Math.max(0, v);
+      setSteps(next);
+      if (authTokens?.accessToken) {
+        void wellnessApi.syncActivity(authTokens.accessToken, next).catch(() => {});
+      }
     },
     foodDb,
     addCustomFood: (item) => {
@@ -577,16 +767,38 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
     },
     nutritionTotals,
     sleepHours,
-    setSleepHours: (h) => setSleepHours(Math.max(3, Math.min(12, Math.round(h * 10) / 10))),
+    setSleepHours: (h) => {
+      const next = Math.max(3, Math.min(12, Math.round(h * 10) / 10));
+      setSleepHours(next);
+      if (authTokens?.accessToken) {
+        void wellnessApi
+          .logRecovery(authTokens.accessToken, {
+            sleepMinutes: Math.round(next * 60),
+          })
+          .catch(() => {});
+      }
+    },
     soreness,
-    setSoreness,
+    setSoreness: (s) => {
+      setSoreness(s);
+      if (authTokens?.accessToken) {
+        const level = s === 'High' ? 8 : s === 'Moderate' ? 5 : 2;
+        void wellnessApi
+          .logRecovery(authTokens.accessToken, { soreness: level })
+          .catch(() => {});
+      }
+    },
     readinessScore,
     waterL,
     addWaterMl: (ml) => {
       setWaterL((prev) =>
         Math.max(0, Math.min(6, Math.round((prev + ml / 1000) * 100) / 100)),
       );
-      apiHooks.logWater(ml);
+      if (authTokens?.accessToken && ml > 0) {
+        void wellnessApi.logHydration(authTokens.accessToken, ml).catch(() => {});
+      } else {
+        apiHooks.logWater(ml);
+      }
     },
     resetWater: () => setWaterL(0),
     todayVolumeKg,

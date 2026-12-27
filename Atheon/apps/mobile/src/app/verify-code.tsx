@@ -116,7 +116,11 @@ export default function VerifyCodeScreen() {
         const { user, tokens } = await authApi.verifyOtp(email, purpose, code);
         setAuthSession(user, tokens);
         setOtpChallenge(null);
-        router.replace('/home' as never);
+        if (purpose === 'SIGNUP' || !user.displayName?.trim()) {
+          router.replace('/setup-profile' as never);
+        } else {
+          router.replace('/home' as never);
+        }
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to complete verification.');

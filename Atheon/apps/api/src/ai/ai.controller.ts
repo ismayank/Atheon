@@ -62,6 +62,7 @@ export class AiController {
       summary,
       thread?.messages.slice(-10),
       body.language,
+      body.context,
     );
     const messages = {
       create: [

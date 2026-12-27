@@ -146,7 +146,37 @@ export const authApi = {
   },
 };
 
+export type ProfileResponse = {
+  user: {
+    id: string;
+    email: string;
+    displayName: string | null;
+    avatarUrl: string | null;
+  };
+  profile: {
+    dateOfBirth: string | null;
+    gender: string | null;
+    heightCm: number | null;
+    activityLevel: string | null;
+  } | null;
+};
+
+export type BodyMetricEntry = {
+  id: string;
+  weightKg: number | null;
+  recordedAt: string;
+};
+
 export const profileApi = {
+  getProfile(accessToken: string) {
+    return apiRequest<ProfileResponse>('/profile', {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    });
+  },
+
   updateDisplayName(accessToken: string, displayName: string) {
     return apiRequest<unknown>('/profile', {
       method: 'PUT',
@@ -154,6 +184,110 @@ export const profileApi = {
         Authorization: `Bearer ${accessToken}`,
       },
       body: JSON.stringify({ displayName: displayName.trim() }),
+    });
+  },
+
+  updateProfile(
+    accessToken: string,
+    payload: {
+      displayName?: string;
+      dateOfBirth?: string | null;
+      heightCm?: number;
+      gender?: string;
+    },
+  ) {
+    return apiRequest<{
+      message: string;
+      user: { displayName: string | null; avatarUrl: string | null };
+      profile: {
+        dateOfBirth: string | null;
+        gender: string | null;
+        heightCm: number | null;
+        activityLevel: string | null;
+      };
+    }>('/profile', {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify(payload),
+    });
+  },
+};
+
+export const wellnessApi = {
+  getBodyHistory(accessToken: string, limit = 1) {
+    return apiRequest<{ items?: BodyMetricEntry[] } | BodyMetricEntry[]>(
+      `/body-metrics/history?limit=${limit}`,
+      {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${accessToken}` },
+      },
+    );
+  },
+
+  logBodyMetric(accessToken: string, payload: { weightKg: number }) {
+    return apiRequest<BodyMetricEntry>('/body-metrics', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ weightKg: payload.weightKg }),
+    });
+  },
+
+  getDailyActivity(accessToken: string) {
+    return apiRequest<{ steps?: number | null } | null>('/activity/daily', {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+  },
+
+  syncActivity(accessToken: string, steps: number) {
+    return apiRequest<unknown>('/activity/sync', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ source: 'manual', steps: Math.max(0, Math.round(steps)) }),
+    });
+  },
+
+  getDailyHydration(accessToken: string) {
+    return apiRequest<{ totalMl?: number; amountMl?: number } | null>(
+      '/hydration/daily',
+      {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${accessToken}` },
+      },
+    );
+  },
+
+  logHydration(accessToken: string, amountMl: number) {
+    return apiRequest<unknown>('/hydration', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({
+        source: 'manual',
+        amountMl: Math.max(1, Math.min(10000, Math.round(amountMl))),
+      }),
+    });
+  },
+
+  getRecoveryHistory(accessToken: string, limit = 1) {
+    return apiRequest<
+      | { items?: { sleepMinutes?: number | null; soreness?: number | null }[] }
+      | { sleepMinutes?: number | null; soreness?: number | null }[]
+    >(`/recovery/history?limit=${limit}`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+  },
+
+  logRecovery(
+    accessToken: string,
+    payload: { sleepMinutes?: number | null; soreness?: number | null },
+  ) {
+    return apiRequest<unknown>('/recovery/check-in', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ source: 'manual', ...payload }),
     });
   },
 };

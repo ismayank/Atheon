@@ -1,8 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
   IsBoolean,
   IsIn,
   IsNumber,
+  IsObject,
   IsString,
   IsUUID,
   Length,
@@ -11,6 +13,7 @@ import {
   MaxLength,
   Min,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 
 export const SARVAM_LANGUAGES = [
@@ -28,6 +31,61 @@ export const SARVAM_LANGUAGES = [
 ] as const;
 
 export type SarvamLanguageCode = (typeof SARVAM_LANGUAGES)[number];
+
+export class CoachContextDto {
+  @ValidateIf((_, v) => v !== undefined)
+  @IsString()
+  @MaxLength(60)
+  goalName?: string;
+
+  @ValidateIf((_, v) => v !== undefined)
+  @IsNumber()
+  kcalTarget?: number;
+
+  @ValidateIf((_, v) => v !== undefined)
+  @IsNumber()
+  kcalConsumed?: number;
+
+  @ValidateIf((_, v) => v !== undefined)
+  @IsNumber()
+  proteinTarget?: number;
+
+  @ValidateIf((_, v) => v !== undefined)
+  @IsNumber()
+  proteinConsumed?: number;
+
+  @ValidateIf((_, v) => v !== undefined)
+  @IsNumber()
+  steps?: number;
+
+  @ValidateIf((_, v) => v !== undefined)
+  @IsNumber()
+  stepGoal?: number;
+
+  @ValidateIf((_, v) => v !== undefined)
+  @IsNumber()
+  waterL?: number;
+
+  @ValidateIf((_, v) => v !== undefined)
+  @IsNumber()
+  waterGoalL?: number;
+
+  @ValidateIf((_, v) => v !== undefined)
+  @IsNumber()
+  sleepHours?: number;
+
+  @ValidateIf((_, v) => v !== undefined)
+  @IsNumber()
+  readiness?: number;
+
+  @ValidateIf((_, v) => v !== undefined)
+  @IsNumber()
+  totalVolumeKg?: number;
+
+  @ValidateIf((_, v) => v !== undefined)
+  @IsNumber()
+  sessionsCount?: number;
+}
 
 export class ChatDto {
   @ApiPropertyOptional({
@@ -51,6 +109,13 @@ export class ChatDto {
   @ValidateIf((_, v) => v !== undefined)
   @IsBoolean()
   includeSummary?: boolean;
+
+  @ApiPropertyOptional({ description: 'Optional current daily snapshot.' })
+  @ValidateIf((_, v) => v !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => CoachContextDto)
+  context?: CoachContextDto;
 
   @ApiPropertyOptional({ enum: SARVAM_LANGUAGES, default: 'en-IN' })
   @ValidateIf((_, v) => v !== undefined)
@@ -104,12 +169,39 @@ export class TranslateDto {
   model?: 'mayura:v1' | 'sarvam-translate:v1';
 }
 
+export class RecentTrainingDto {
+  @ValidateIf((_, v) => v !== undefined)
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  sessionsCount?: number;
+
+  @ValidateIf((_, v) => v !== undefined)
+  @IsNumber()
+  @Min(0)
+  @Max(500_000)
+  todayVolumeKg?: number;
+}
+
 export class TodaysCallDto {
-  @ApiProperty({ example: 7.3 })
+  @ApiPropertyOptional({ enum: ['Fresh', 'Okay', 'Sore', 'Pain'], default: 'Okay' })
+  @ValidateIf((_, v) => v !== undefined)
+  @IsIn(['Fresh', 'Okay', 'Sore', 'Pain'])
+  feeling?: 'Fresh' | 'Okay' | 'Sore' | 'Pain';
+
+  @ApiPropertyOptional({ example: 7.3, nullable: true })
+  @ValidateIf((_, v) => v !== undefined && v !== null)
   @IsNumber()
   @Min(0)
   @Max(24)
-  sleepHours!: number;
+  sleepHours?: number | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  @ValidateIf((_, v) => v !== undefined && v !== null)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => RecentTrainingDto)
+  recentTraining?: RecentTrainingDto | null;
 
   @ApiProperty({ example: 8420 })
   @IsNumber()
@@ -154,6 +246,11 @@ export class TodaysCallDto {
   @ValidateIf((_, v) => v !== undefined)
   @IsIn(['Low', 'Moderate', 'High'])
   soreness?: 'Low' | 'Moderate' | 'High';
+
+  @ApiPropertyOptional()
+  @ValidateIf((_, v) => v !== undefined)
+  @IsBoolean()
+  isSampleData?: boolean;
 
   @ApiPropertyOptional({ enum: SARVAM_LANGUAGES, default: 'en-IN' })
   @ValidateIf((_, v) => v !== undefined)

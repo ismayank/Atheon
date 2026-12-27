@@ -130,7 +130,7 @@ export default function SignInScreen() {
     try {
       const { user, tokens } = await authApi.google(idToken);
       setAuthSession(user, tokens);
-      router.replace('/home' as never);
+      router.replace((user.displayName?.trim() ? '/home' : '/setup-profile') as never);
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         setPurpose('LOGIN');
@@ -186,7 +186,7 @@ export default function SignInScreen() {
                   if (errorMsg) setErrorMsg('');
                 }}
                 placeholder="Email address"
-                placeholderTextColor="#64748B"
+                placeholderTextColor="rgba(17, 24, 39, 0.18)"
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoCorrect={false}

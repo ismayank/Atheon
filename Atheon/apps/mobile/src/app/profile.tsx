@@ -520,7 +520,11 @@ export default function ProfileScreen() {
               value={displayName}
               onChangeText={(v) => updateDraft({ displayName: v })}
               placeholder="Your name"
-              placeholderTextColor={palette.textSecondary}
+              placeholderTextColor={
+                mode === 'day'
+                  ? 'rgba(17, 24, 39, 0.18)'
+                  : 'rgba(255, 255, 255, 0.18)'
+              }
               maxLength={40}
               accessibilityLabel="Display name"
             />
@@ -545,7 +549,11 @@ export default function ProfileScreen() {
               value={age}
               onChangeText={(v) => updateDraft({ age: v.replace(/[^0-9]/g, '') })}
               placeholder="23"
-              placeholderTextColor={palette.textSecondary}
+              placeholderTextColor={
+                mode === 'day'
+                  ? 'rgba(17, 24, 39, 0.18)'
+                  : 'rgba(255, 255, 255, 0.18)'
+              }
               keyboardType="number-pad"
               maxLength={3}
               accessibilityLabel="Age in years"
@@ -571,7 +579,11 @@ export default function ProfileScreen() {
               value={heightCm}
               onChangeText={(v) => updateDraft({ heightCm: v.replace(/[^0-9]/g, '') })}
               placeholder="176"
-              placeholderTextColor={palette.textSecondary}
+              placeholderTextColor={
+                mode === 'day'
+                  ? 'rgba(17, 24, 39, 0.18)'
+                  : 'rgba(255, 255, 255, 0.18)'
+              }
               keyboardType="number-pad"
               maxLength={3}
               accessibilityLabel="Height in centimetres"
@@ -597,7 +609,11 @@ export default function ProfileScreen() {
               value={weightKg}
               onChangeText={(v) => updateDraft({ weightKg: v.replace(/[^0-9.]/g, '') })}
               placeholder="72"
-              placeholderTextColor={palette.textSecondary}
+              placeholderTextColor={
+                mode === 'day'
+                  ? 'rgba(17, 24, 39, 0.18)'
+                  : 'rgba(255, 255, 255, 0.18)'
+              }
               keyboardType="decimal-pad"
               maxLength={5}
               accessibilityLabel="Weight in kilograms"

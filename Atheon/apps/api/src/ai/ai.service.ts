@@ -8,7 +8,11 @@ import { ConfigService } from '@nestjs/config';
 import { SarvamAIClient } from 'sarvamai';
 
 import type { ReportsService } from '../reports/reports.service.js';
-import type { SarvamLanguageCode, TodaysCallDto } from './ai.dto.js';
+import type {
+  CoachContextDto,
+  SarvamLanguageCode,
+  TodaysCallDto,
+} from './ai.dto.js';
 
 const LANGUAGE_NAMES: Record<SarvamLanguageCode, string> = {
   'en-IN': 'English',
@@ -73,13 +77,16 @@ export class AiService {
     summary?: Awaited<ReturnType<ReportsService['weekly']>>,
     history: { role: string; content: string }[] = [],
     language: SarvamLanguageCode = 'en-IN',
+    context?: CoachContextDto,
   ) {
     const client = this.requireClient();
     const langName = LANGUAGE_NAMES[language] ?? 'English';
 
     const statsLine = summary
       ? `Verified seven-day summary: ${JSON.stringify(summary)}`
-      : 'No personal records were shared. Do not assume personal metrics.';
+      : context
+        ? `User's current daily snapshot (may include sample/local entries): ${JSON.stringify(context)}`
+        : 'No personal records were shared. Do not assume personal metrics.';
 
     const response = await providerResult(
       client.chat.completions({
@@ -174,20 +181,61 @@ export class AiService {
   }
 
   async todaysCall(input: TodaysCallDto) {
-    const client = this.requireClient();
     const language = input.language ?? 'en-IN';
     const langName = LANGUAGE_NAMES[language] ?? 'English';
+    const feeling = input.feeling ?? 'Okay';
+    const isSampleData = Boolean(input.isSampleData);
 
     const state = {
-      sleep_hours: input.sleepHours,
+      feeling,
+      sleep_hours:
+        typeof input.sleepHours === 'number' && Number.isFinite(input.sleepHours)
+          ? input.sleepHours
+          : null,
+      recent_training: input.recentTraining
+        ? {
+            sessions_last_7d: Math.round(input.recentTraining.sessionsCount ?? 0),
+            today_volume_kg: Math.round(input.recentTraining.todayVolumeKg ?? 0),
+          }
+        : null,
       steps_today: Math.round(input.steps),
       step_goal: Math.round(input.stepGoal ?? 10000),
       water_liters: input.waterL,
       water_goal_liters: input.waterGoalL ?? 3,
       protein_grams: Math.round(input.proteinConsumed),
       protein_goal_grams: Math.round(input.proteinTarget ?? 150),
-      soreness_level: input.soreness ?? 'Low',
     };
+
+    // Safety rule enforced in code: Pain ALWAYS returns Rest.
+    if (feeling === 'Pain') {
+      const reason =
+        'You reported pain, so rest today and avoid loading the affected area until it settles.';
+      const actions = {
+        train:
+          'Skip heavy training today. Rest the painful area and see a doctor or physiotherapist if pain persists or worsens.',
+        eat: 'Keep hitting your protein target to support tissue recovery.',
+        drink: 'Stay hydrated throughout the day with water or electrolytes.',
+      };
+      return {
+        decision: 'Rest',
+        confidence: 1,
+        probabilities: { 'Go hard': 0, 'Keep it light': 0, Rest: 1 },
+        energyLevel: 1,
+        reason,
+        actions,
+        explanation: reason,
+        inputs: state,
+        painOverride: true,
+        isSampleData,
+        model: 'safety-override',
+        explainerModel: 'safety-rule',
+        language,
+        generatedAt: new Date().toISOString(),
+        provider: 'sarvam-backend' as const,
+      };
+    }
+
+    const client = this.requireClient();
 
     const prismRes = await providerResult(
       client.decisions.create({
@@ -197,12 +245,13 @@ export class AiService {
           call: {
             type: 'choice',
             instructions:
-              'Based on the athlete recovery and daily habit metrics, what should their training call be today?',
+              'Based on the athlete feeling, sleep, recent training, steps, hydration, and protein, what should their training call be today?',
             criteria: {
-              Push: 'Strong sleep (7h+), low soreness, solid hydration and protein intake. Ready to push intensity or progressive overload.',
-              Maintain:
-                'Moderate recovery, slightly short sleep/water/protein, or moderate soreness. Keep planned volume steady without chasing PRs.',
-              Rest: 'Poor sleep (<6h), high soreness, or very low hydration and nutrition fuel. Prioritize recovery, walking, and sleep.',
+              'Go hard':
+                'Feels Fresh or Okay with good sleep (7h+), solid hydration and protein intake. Ready to push intensity or progressive overload.',
+              'Keep it light':
+                'Moderate recovery, slightly short sleep/water/protein, or feeling Sore. Reduce intensity and focus on technique or light movement.',
+              Rest: 'Poor sleep (<6h), high fatigue, or very low fuel/hydration. Prioritize recovery, gentle walking, and sleep.',
             },
           },
           readiness: {
@@ -221,7 +270,7 @@ export class AiService {
       | { top_option?: string }
       | undefined;
 
-    const decision = callAnswer?.top_option ?? 'Maintain';
+    const decision = callAnswer?.top_option ?? 'Keep it light';
     const confidence = Number(callAnswer?.confidence ?? 0);
     const probabilities = callAnswer?.probabilities ?? {};
     const energyLevel = Number(readinessAnswer?.top_option ?? 2) + 1;
@@ -232,7 +281,10 @@ export class AiService {
         messages: [
           {
             role: 'system',
-            content: `You are Atheon Coach. Write a crisp 1–2 sentence explanation in ${langName} (${language}) for why today's training call is "${decision}". Reference the athlete's actual numbers below. No medical diagnoses.`,
+            content:
+              `You are Atheon Coach. Write directly to the athlete in ${langName} (${language}) using "you". ` +
+              `Return ONLY strict JSON with no markdown: {"reason":"one short sentence","actions":{"train":"one short tip","eat":"one short tip","drink":"one short tip"}}. ` +
+              `Explain why today's call is "${decision}". Only reference values present in the JSON below; never invent missing numbers or give medical diagnoses.`,
           },
           {
             role: 'user',
@@ -244,24 +296,62 @@ export class AiService {
             }),
           },
         ],
-        max_tokens: 140,
-        temperature: 0.4,
+        max_tokens: 220,
+        temperature: 0.3,
       }),
     );
 
-    const explanation =
-      explainRes.choices?.[0]?.message?.content?.trim() ||
-      `Today's call is ${decision} based on your sleep, hydration, steps, and protein.`;
+    const raw = explainRes.choices?.[0]?.message?.content?.trim() ?? '';
+    let reason = `Today's call is ${decision} based on your feeling and daily metrics.`;
+    let actions = {
+      train:
+        decision === 'Go hard'
+          ? 'Follow your planned workout and push quality working sets.'
+          : decision === 'Rest'
+            ? 'Take a full rest day with light stretching or an easy walk.'
+            : 'Keep intensity moderate and focus on clean form.',
+      eat: 'Aim for a balanced protein-rich meal around your target.',
+      drink: 'Keep sipping water toward your daily hydration goal.',
+    };
+    const jsonMatch = raw.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      try {
+        const parsed = JSON.parse(jsonMatch[0]) as {
+          reason?: string;
+          actions?: { train?: string; eat?: string; drink?: string };
+        };
+        if (typeof parsed.reason === 'string' && parsed.reason.trim()) {
+          reason = parsed.reason.trim();
+        }
+        if (parsed.actions) {
+          actions = {
+            train: parsed.actions.train?.trim() || actions.train,
+            eat: parsed.actions.eat?.trim() || actions.eat,
+            drink: parsed.actions.drink?.trim() || actions.drink,
+          };
+        }
+      } catch {
+        // Keep safe defaults
+      }
+    } else if (raw) {
+      reason = raw;
+    }
 
     return {
       decision,
       confidence,
       probabilities,
       energyLevel,
-      explanation,
+      reason,
+      actions,
+      explanation: reason,
+      inputs: state,
+      painOverride: false,
+      isSampleData,
       model: 'sarvam-prism',
       explainerModel: 'sarvam-105b-conversations',
       language,
+      generatedAt: new Date().toISOString(),
       provider: 'sarvam-backend' as const,
     };
   }

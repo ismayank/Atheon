@@ -159,7 +159,16 @@ function PersistentAppChrome() {
   const router = useRouter();
   const pathname = usePathname() || '/';
   const { palette, mode, toggleMode, hapticsEnabled, reduceMotion } = useTheme();
-  const { authUser, logout, addWaterMl, profilePhotoUri, appLanguage, setAppLanguage } = useJourney();
+  const {
+    authUser,
+    logout,
+    addWaterMl,
+    profilePhotoUri,
+    profileLoaded,
+    needsProfileSetup,
+    appLanguage,
+    setAppLanguage,
+  } = useJourney();
   const { streakDays, restDayActive, awardXP, completeQuest, toastMsg, clearToast } =
     useRewards();
   const { t, font, isIndic } = useT();
@@ -194,8 +203,17 @@ function PersistentAppChrome() {
   const [langOpen, setLangOpen] = useState(false);
 
   const isAuthScreen =
-    pathname === '/' || pathname === '/index' || pathname === '/verify-code';
+    pathname === '/' ||
+    pathname === '/index' ||
+    pathname === '/verify-code' ||
+    pathname === '/setup-profile';
   const hideFab = isAuthScreen || pathname === '/voicecoach' || pathname === '/coach';
+
+  useEffect(() => {
+    if (!isAuthScreen && authUser && profileLoaded && needsProfileSetup) {
+      router.replace('/setup-profile' as never);
+    }
+  }, [isAuthScreen, authUser, profileLoaded, needsProfileSetup, router]);
   const activeTab = activeTabForPath(pathname);
   const tiles = SUB_TILES[activeTab];
   const scrollTiles = tiles.length > 4;
@@ -284,7 +302,9 @@ function PersistentAppChrome() {
                     />
                   ) : (
                     <Text style={[styles.avatarText, { color: '#111827' }]}>
-                      {(authUser?.displayName ?? 'M').charAt(0).toUpperCase()}
+                      {(authUser?.displayName?.trim() || authUser?.email?.trim() || 'A')
+                        .charAt(0)
+                        .toUpperCase()}
                     </Text>
                   )}
                 </Pressable>

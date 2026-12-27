@@ -18,7 +18,7 @@ type ThemeContextValue = {
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function PixelThemeProvider({ children }: { children: React.ReactNode }) {
-  const [mode, setModeState] = useState<ThemeMode>('night');
+  const [mode, setModeState] = useState<ThemeMode>('day');
   const [hapticsEnabled, setHapticsState] = useState(true);
   const [soundEnabled, setSoundState] = useState(false); // off by default
   const [reduceMotion, setReduceMotion] = useState(false);
