@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { JourneyShell } from '@/components/journey-shell';
+import { PixelLoader } from '@/components/motion-ui';
 import { PipMascot } from '@/components/pip-mascot';
 import {
   CoinBadge,
@@ -41,32 +42,67 @@ export default function QuestHomeScreen() {
     restDayActive,
     completeQuest,
     toggleRestDay,
+    showToast,
   } = useRewards();
 
   const [callResult, setCallResult] = useState<TodaysCallResult | null>(null);
   const [callLoading, setCallLoading] = useState(false);
   const [callError, setCallError] = useState<string | null>(null);
   const [callSpeaking, setCallSpeaking] = useState(false);
+  const inFlightRef = useRef(false);
+  const lastCallAtRef = useRef(0);
+  const lastSignatureRef = useRef('');
 
-  const handleGetTodaysCall = async () => {
+  const callSignature = JSON.stringify({
+    sleepHours,
+    steps,
+    stepGoal: targets.stepGoal,
+    waterL,
+    waterGoalL: targets.waterGoalL,
+    p: nutritionTotals.p,
+    pTarget: targets.p,
+    soreness,
+    appLanguage,
+  });
+
+  const handleGetTodaysCall = async (fromPull = false) => {
+    if (inFlightRef.current) return;
+    const now = Date.now();
+    const cooldownMs = fromPull ? 30_000 : 5_000;
+    const unchanged =
+      callResult !== null && lastSignatureRef.current === callSignature;
+    if (unchanged && now - lastCallAtRef.current < cooldownMs) {
+      if (fromPull) {
+        showToast("Today's Call is already up to date");
+      }
+      return;
+    }
+
+    inFlightRef.current = true;
     setCallLoading(true);
     setCallError(null);
-    const res = await sarvamAi.getTodaysCall({
-      sleepHours,
-      steps,
-      stepGoal: targets.stepGoal,
-      waterL,
-      waterGoalL: targets.waterGoalL,
-      proteinConsumed: nutritionTotals.p,
-      proteinTarget: targets.p,
-      soreness,
-      language: appLanguage,
-    });
-    setCallLoading(false);
-    if (res.result) {
-      setCallResult(res.result);
-    } else if (res.error) {
-      setCallError(res.error);
+    try {
+      const res = await sarvamAi.getTodaysCall({
+        sleepHours,
+        steps,
+        stepGoal: targets.stepGoal,
+        waterL,
+        waterGoalL: targets.waterGoalL,
+        proteinConsumed: nutritionTotals.p,
+        proteinTarget: targets.p,
+        soreness,
+        language: appLanguage,
+      });
+      if (res.result) {
+        setCallResult(res.result);
+        lastCallAtRef.current = Date.now();
+        lastSignatureRef.current = callSignature;
+      } else if (res.error) {
+        setCallError(res.error);
+      }
+    } finally {
+      inFlightRef.current = false;
+      setCallLoading(false);
     }
   };
 
@@ -89,7 +125,16 @@ export default function QuestHomeScreen() {
         : 'idle';
 
   return (
-    <JourneyShell stepNumber="00">
+    <JourneyShell
+      stepNumber="00"
+      refreshControl={
+        <RefreshControl
+          refreshing={callLoading}
+          onRefresh={() => void handleGetTodaysCall(true)}
+          tintColor={palette.accent}
+          colors={[palette.accent]}
+        />
+      }>
       {/* Level, Coins & Pip hero card */}
       <View
         style={[
@@ -136,7 +181,7 @@ export default function QuestHomeScreen() {
 
         {callLoading ? (
           <View style={styles.callLoadingRow}>
-            <ActivityIndicator size="small" color={palette.text} />
+            <PixelLoader label="Asking Sarvam Prism" />
             <Text style={[styles.callMeta, { color: palette.subtle }]}>
               Asking Sarvam Prism...
             </Text>
@@ -169,7 +214,7 @@ export default function QuestHomeScreen() {
             </Text>
             <View style={styles.callActions}>
               <Pressable
-                onPress={handleGetTodaysCall}
+                onPress={() => void handleGetTodaysCall(false)}
                 style={[styles.callActionBtn, { borderColor: palette.border }]}>
                 <Text style={[styles.callActionText, { color: palette.text }]}>Refresh</Text>
               </Pressable>
@@ -187,7 +232,7 @@ export default function QuestHomeScreen() {
             <Text style={[styles.callMeta, { color: palette.subtle }]}>
               Get a calibrated Push / Maintain / Rest decision from sleep ({sleepHours}h), steps ({steps.toLocaleString('en-IN')}), water ({waterL.toFixed(1)}L), and protein ({nutritionTotals.p}g).
             </Text>
-            <GameButton label="Get Today's Call" tone="grass" onPress={handleGetTodaysCall} />
+            <GameButton label="Get Today's Call" tone="grass" onPress={() => void handleGetTodaysCall(false)} />
           </View>
         )}
 

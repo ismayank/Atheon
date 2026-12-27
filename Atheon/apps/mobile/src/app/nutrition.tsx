@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { JourneyShell } from '@/components/journey-shell';
+import { SwipeableMealRow, UndoBanner } from '@/components/motion-ui';
 import {
   JourneyButton,
   MacroRow,
@@ -16,17 +17,46 @@ import {
 import { JourneyFonts } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
 import { useTheme } from '@/context/theme-context';
+import { LoggedMealItem } from '@/data/mock-data';
 import { sarvamAi } from '@/services/sarvam-ai';
 
 export default function DailyNutritionScreen() {
   const router = useRouter();
   const { palette } = useTheme();
-  const { targets, loggedMeals, removeMealItem, nutritionTotals, coachSnapshot, appLanguage } =
-    useJourney();
+  const {
+    targets,
+    loggedMeals,
+    removeMealItem,
+    restoreMealItem,
+    nutritionTotals,
+    coachSnapshot,
+    appLanguage,
+  } = useJourney();
   const left = Math.max(0, targets.kcal - nutritionTotals.kcal);
   const suggestion = sarvamAi.generateDietPlan(coachSnapshot);
   const [pdfStatus, setPdfStatus] = useState<string | null>(null);
   const [pdfPreview, setPdfPreview] = useState<string>('');
+  const [deletedMeal, setDeletedMeal] = useState<{
+    item: LoggedMealItem;
+    index: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!deletedMeal) return;
+    const t = setTimeout(() => setDeletedMeal(null), 5000);
+    return () => clearTimeout(t);
+  }, [deletedMeal]);
+
+  const handleDeleteMeal = (item: LoggedMealItem, index: number) => {
+    setDeletedMeal({ item, index });
+    removeMealItem(item.id);
+  };
+
+  const handleUndoDelete = () => {
+    if (!deletedMeal) return;
+    restoreMealItem(deletedMeal.item, deletedMeal.index);
+    setDeletedMeal(null);
+  };
 
   const handleUploadPlanPdf = () => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') {
@@ -86,31 +116,41 @@ export default function DailyNutritionScreen() {
         />
       </ScreenCard>
 
+      {deletedMeal ? (
+        <UndoBanner
+          label={`Removed ${deletedMeal.item.name}`}
+          onUndo={handleUndoDelete}
+          onDismiss={() => setDeletedMeal(null)}
+        />
+      ) : null}
+
       <ScreenCard style={{ gap: 2 }}>
-        <ScreenLabel>Logged meals (tap × to remove)</ScreenLabel>
+        <ScreenLabel>Logged meals (swipe left or tap × to remove)</ScreenLabel>
         {loggedMeals.length === 0 ? (
           <Text style={[styles.empty, { color: palette.textSecondary }]}>No meals logged yet today.</Text>
         ) : (
           loggedMeals.map((m, idx) => (
-            <View
+            <SwipeableMealRow
               key={m.id}
-              style={[
-                styles.mealRow,
-                idx > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.border },
-              ]}>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.mealName, { color: palette.textPrimary }]}>{m.name}</Text>
-                <Text style={[styles.mealMeta, { color: palette.textSecondary }]}>
-                  {m.category} · P {m.p}g · C {m.c}g · F {m.f}g
-                </Text>
+              borderTop={idx > 0}
+              onDelete={() => handleDeleteMeal(m, idx)}>
+              <View style={styles.mealRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.mealName, { color: palette.textPrimary }]}>{m.name}</Text>
+                  <Text style={[styles.mealMeta, { color: palette.textSecondary }]}>
+                    {m.category} · P {m.p}g · C {m.c}g · F {m.f}g
+                  </Text>
+                </View>
+                <Text style={[styles.mealKcal, { color: palette.textPrimary }]}>{m.kcal}</Text>
+                <Pressable
+                  onPress={() => handleDeleteMeal(m, idx)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove ${m.name}`}
+                  style={[styles.delBtn, { backgroundColor: palette.cardSoft }]}>
+                  <Text style={[styles.delText, { color: palette.textPrimary }]}>×</Text>
+                </Pressable>
               </View>
-              <Text style={[styles.mealKcal, { color: palette.textPrimary }]}>{m.kcal}</Text>
-              <Pressable
-                onPress={() => removeMealItem(m.id)}
-                style={[styles.delBtn, { backgroundColor: palette.cardSoft }]}>
-                <Text style={[styles.delText, { color: palette.textPrimary }]}>×</Text>
-              </Pressable>
-            </View>
+            </SwipeableMealRow>
           ))
         )}
         <View style={[styles.totalRow, { borderTopColor: palette.borderStrong }]}>

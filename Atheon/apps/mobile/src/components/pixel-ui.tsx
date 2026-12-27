@@ -1,18 +1,27 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  Animated,
-  Platform,
+  Animated as RNAnimated,
   Pressable,
   StyleSheet,
   Text,
   View,
   ViewStyle,
 } from 'react-native';
+import Reanimated, {
+  Easing,
+  useAnimatedProps,
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
 import Svg, { Circle } from 'react-native-svg';
-import * as Haptics from 'expo-haptics';
 
+import { triggerHaptic } from '@/components/motion-ui';
 import { PixelFonts, Radii, Space } from '@/constants/journey-theme';
 import { useTheme } from '@/context/theme-context';
+
+const AnimatedCircle = Reanimated.createAnimatedComponent(Circle);
 
 export type ButtonTone = 'grass' | 'berry' | 'coin' | 'sky' | 'dusk' | 'neutral';
 
@@ -31,47 +40,71 @@ export function GameButton({
   accessibilityLabel?: string;
   style?: ViewStyle;
 }) {
-  const { palette, hapticsEnabled } = useTheme();
+  const { palette, hapticsEnabled, reduceMotion } = useTheme();
   const [pressed, setPressed] = useState(false);
+  const scale = useSharedValue(1);
 
   const isPrimary = tone === 'grass' || tone === 'berry';
   const bg = isPrimary ? palette.accent : palette.cardSoft;
   const textColor = isPrimary ? palette.onAccent : palette.textPrimary;
 
+  const animStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
+
   const handlePress = () => {
     if (disabled) return;
-    if (hapticsEnabled && Platform.OS !== 'web') {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    }
+    triggerHaptic('light', hapticsEnabled);
     onPress();
   };
 
   return (
-    <Pressable
-      onPress={handlePress}
-      onPressIn={() => setPressed(true)}
-      onPressOut={() => setPressed(false)}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? label}
-      style={[
-        styles.btnOuter,
-        { backgroundColor: bg },
-        disabled && styles.disabled,
-        style,
-      ]}>
-      <View
+    <Reanimated.View style={[{ width: '100%' }, animStyle, style]}>
+      <Pressable
+        onPress={handlePress}
+        onPressIn={() => {
+          setPressed(true);
+          if (!reduceMotion && !disabled) {
+            scale.set(
+              withTiming(0.96, {
+                duration: 90,
+                easing: Easing.out(Easing.quad),
+              }),
+            );
+          }
+        }}
+        onPressOut={() => {
+          setPressed(false);
+          if (!reduceMotion) {
+            scale.set(
+              withTiming(1, {
+                duration: 140,
+                easing: Easing.out(Easing.cubic),
+              }),
+            );
+          }
+        }}
+        disabled={disabled}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel ?? label}
         style={[
-          styles.btnFace,
-          {
-            backgroundColor: bg,
-            borderColor: isPrimary ? palette.accent : palette.border,
-            opacity: pressed ? 0.85 : 1,
-          },
+          styles.btnOuter,
+          { backgroundColor: bg },
+          disabled && styles.disabled,
         ]}>
-        <Text style={[styles.btnText, { color: textColor }]}>{label}</Text>
-      </View>
-    </Pressable>
+        <View
+          style={[
+            styles.btnFace,
+            {
+              backgroundColor: bg,
+              borderColor: isPrimary ? palette.accent : palette.border,
+              opacity: pressed ? 0.88 : 1,
+            },
+          ]}>
+          <Text style={[styles.btnText, { color: textColor }]}>{label}</Text>
+        </View>
+      </Pressable>
+    </Reanimated.View>
   );
 }
 
@@ -88,51 +121,103 @@ export function QuestCard({
   done: boolean;
   onPress: () => void;
 }) {
-  const { palette, hapticsEnabled } = useTheme();
+  const { palette, hapticsEnabled, reduceMotion } = useTheme();
+  const prevDoneRef = useRef(done);
+  const cardScale = useSharedValue(1);
+  const checkScale = useSharedValue(1);
+  const floatY = useSharedValue(0);
+  const floatOpacity = useSharedValue(0);
+
+  useEffect(() => {
+    const justCompleted = !prevDoneRef.current && done;
+    prevDoneRef.current = done;
+    if (!justCompleted) return;
+
+    triggerHaptic('success', hapticsEnabled);
+    if (reduceMotion) return;
+
+    cardScale.value = withSequence(
+      withTiming(1.03, { duration: 110, easing: Easing.out(Easing.quad) }),
+      withTiming(1, { duration: 180, easing: Easing.out(Easing.cubic) }),
+    );
+    checkScale.value = withSequence(
+      withTiming(1.26, { duration: 120, easing: Easing.out(Easing.quad) }),
+      withTiming(1, { duration: 180, easing: Easing.out(Easing.cubic) }),
+    );
+    floatY.value = 0;
+    floatOpacity.value = 1;
+    floatY.value = withTiming(-28, {
+      duration: 720,
+      easing: Easing.out(Easing.cubic),
+    });
+    floatOpacity.value = withTiming(0, {
+      duration: 720,
+      easing: Easing.in(Easing.quad),
+    });
+  }, [done, hapticsEnabled, reduceMotion, cardScale, checkScale, floatY, floatOpacity]);
+
+  const cardAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: cardScale.value }],
+  }));
+  const checkAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: checkScale.value }],
+  }));
+  const floatAnimStyle = useAnimatedStyle(() => ({
+    opacity: floatOpacity.value,
+    transform: [{ translateY: floatY.value }],
+  }));
+
   return (
-    <Pressable
-      onPress={() => {
-        if (hapticsEnabled && Platform.OS !== 'web') {
-          Haptics.selectionAsync().catch(() => {});
-        }
-        onPress();
-      }}
-      accessibilityRole="button"
-      accessibilityLabel={`${title}, ${done ? 'completed' : 'tap to complete'}, plus ${xp} XP`}
-      style={({ pressed }) => [
-        styles.questCard,
-        {
-          backgroundColor: done ? palette.grassSoft : palette.card,
-          borderColor: done ? palette.grass : palette.border,
-        },
-        pressed && styles.pressed,
-      ]}>
-      <View
-        style={[
-          styles.questCheck,
+    <Reanimated.View style={[{ position: 'relative' }, cardAnimStyle]}>
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={`${title}, ${done ? 'completed' : 'tap to complete'}, plus ${xp} XP`}
+        style={({ pressed }) => [
+          styles.questCard,
           {
-            borderColor: done ? palette.grass : palette.borderStrong,
-            backgroundColor: done ? palette.grass : 'transparent',
+            backgroundColor: done ? palette.grassSoft : palette.card,
+            borderColor: done ? palette.grass : palette.border,
           },
+          pressed && styles.pressed,
         ]}>
-        {done ? (
-          <Text style={[styles.questCheckMark, { color: palette.onAccent }]}>✓</Text>
-        ) : null}
-      </View>
-      <View style={styles.questBody}>
-        <Text
+        <Reanimated.View
           style={[
-            styles.questTitle,
-            { color: palette.text },
-            done && styles.questTitleDone,
+            styles.questCheck,
+            {
+              borderColor: done ? palette.grass : palette.borderStrong,
+              backgroundColor: done ? palette.grass : 'transparent',
+            },
+            checkAnimStyle,
           ]}>
-          {title}
-        </Text>
-        <Text style={[styles.questReward, { color: palette.coin }]}>
-          +{xp} XP · +{coins} COINS
-        </Text>
-      </View>
-    </Pressable>
+          {done ? (
+            <Text style={[styles.questCheckMark, { color: palette.onAccent }]}>✓</Text>
+          ) : null}
+        </Reanimated.View>
+        <View style={styles.questBody}>
+          <Text
+            style={[
+              styles.questTitle,
+              { color: palette.text },
+              done && styles.questTitleDone,
+            ]}>
+            {title}
+          </Text>
+          <Text style={[styles.questReward, { color: palette.coin }]}>
+            +{xp} XP · +{coins} COINS
+          </Text>
+        </View>
+      </Pressable>
+      <Reanimated.Text
+        pointerEvents="none"
+        style={[
+          styles.xpFloat,
+          { color: palette.accent },
+          floatAnimStyle,
+        ]}>
+        +{xp} XP
+      </Reanimated.Text>
+    </Reanimated.View>
   );
 }
 
@@ -145,8 +230,25 @@ export function XPBar({
   current: number;
   max: number;
 }) {
-  const { palette } = useTheme();
+  const { palette, reduceMotion } = useTheme();
   const pct = Math.max(0, Math.min(100, (current / Math.max(1, max)) * 100));
+  const fillPct = useSharedValue(reduceMotion ? pct : 0);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      fillPct.value = pct;
+      return;
+    }
+    fillPct.value = withTiming(pct, {
+      duration: 500,
+      easing: Easing.out(Easing.cubic),
+    });
+  }, [pct, reduceMotion, fillPct]);
+
+  const fillStyle = useAnimatedStyle(() => ({
+    width: `${fillPct.value}%`,
+  }));
+
   return (
     <View
       style={styles.xpWrap}
@@ -162,10 +264,11 @@ export function XPBar({
           styles.xpTrack,
           { backgroundColor: palette.cardSoft, borderColor: palette.border },
         ]}>
-        <View
+        <Reanimated.View
           style={[
             styles.xpFill,
-            { width: `${pct}%`, backgroundColor: palette.accent },
+            { backgroundColor: palette.accent },
+            fillStyle,
           ]}
         />
       </View>
@@ -199,13 +302,52 @@ export function ReadinessRing({
   size?: number;
   color?: string;
 }) {
-  const { palette } = useTheme();
-  const clamped = Math.max(0, Math.min(100, score));
+  const { palette, reduceMotion } = useTheme();
+  const clamped = Math.max(0, Math.min(100, Math.round(score)));
   const stroke = 12;
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
-  const dashOffset = circumference * (1 - clamped / 100);
   const ringColor = color ?? palette.accent;
+
+  const progress = useSharedValue(reduceMotion ? clamped / 100 : 0);
+  const [displayScore, setDisplayScore] = useState(reduceMotion ? clamped : 0);
+  const lastTargetRef = useRef(reduceMotion ? clamped : 0);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      progress.value = clamped / 100;
+      lastTargetRef.current = clamped;
+      const t = setTimeout(() => setDisplayScore(clamped), 0);
+      return () => clearTimeout(t);
+    }
+
+    const from = lastTargetRef.current;
+    lastTargetRef.current = clamped;
+    const duration = 800;
+
+    progress.value = withTiming(clamped / 100, {
+      duration,
+      easing: Easing.out(Easing.cubic),
+    });
+
+    const startTime = Date.now();
+    let rafId = 0;
+    const tick = () => {
+      const elapsed = Date.now() - startTime;
+      const t = Math.min(1, elapsed / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      setDisplayScore(Math.round(from + (clamped - from) * eased));
+      if (t < 1) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [clamped, reduceMotion, progress]);
+
+  const animatedCircleProps = useAnimatedProps(() => ({
+    strokeDashoffset: circumference * (1 - progress.value),
+  }));
 
   return (
     <View
@@ -220,21 +362,23 @@ export function ReadinessRing({
           strokeWidth={stroke}
           fill="none"
         />
-        <Circle
+        <AnimatedCircle
           cx={size / 2}
           cy={size / 2}
           r={radius}
           stroke={ringColor}
           strokeWidth={stroke}
           strokeDasharray={`${circumference} ${circumference}`}
-          strokeDashoffset={dashOffset}
+          animatedProps={animatedCircleProps}
           strokeLinecap="round"
           transform={`rotate(-90 ${size / 2} ${size / 2})`}
           fill="none"
         />
       </Svg>
       <View style={styles.ringCenter}>
-        <Text style={[styles.ringNum, { color: palette.textPrimary }]}>{clamped}%</Text>
+        <Text style={[styles.ringNum, { color: palette.textPrimary }]}>
+          {displayScore}%
+        </Text>
         <Text style={[styles.pixelTag, { color: palette.textSecondary }]}>{label}</Text>
       </View>
     </View>
@@ -331,22 +475,26 @@ export function ErrorState({
 }
 
 export function Skeleton({ height = 20, width = '100%' }: { height?: number; width?: number | `${number}%` }) {
-  const { palette } = useTheme();
-  const [opacity] = useState(() => new Animated.Value(0.45));
+  const { palette, reduceMotion } = useTheme();
+  const [opacity] = useState(() => new RNAnimated.Value(reduceMotion ? 0.65 : 0.45));
 
   useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(opacity, { toValue: 0.9, duration: 600, useNativeDriver: true }),
-        Animated.timing(opacity, { toValue: 0.45, duration: 600, useNativeDriver: true }),
+    if (reduceMotion) {
+      opacity.setValue(0.65);
+      return;
+    }
+    const loop = RNAnimated.loop(
+      RNAnimated.sequence([
+        RNAnimated.timing(opacity, { toValue: 0.9, duration: 600, useNativeDriver: true }),
+        RNAnimated.timing(opacity, { toValue: 0.45, duration: 600, useNativeDriver: true }),
       ]),
     );
     loop.start();
     return () => loop.stop();
-  }, [opacity]);
+  }, [opacity, reduceMotion]);
 
   return (
-    <Animated.View
+    <RNAnimated.View
       style={[
         styles.skeleton,
         { height, width, backgroundColor: palette.cardSoft, opacity },
@@ -441,6 +589,13 @@ const styles = StyleSheet.create({
   },
   questReward: {
     fontSize: 8.5,
+    fontFamily: PixelFonts.pixel,
+  },
+  xpFloat: {
+    position: 'absolute',
+    right: 16,
+    top: 12,
+    fontSize: 10,
     fontFamily: PixelFonts.pixel,
   },
   xpWrap: {

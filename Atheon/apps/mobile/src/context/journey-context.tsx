@@ -82,6 +82,7 @@ type JourneyContextValue = {
   addMealItem: (item: Omit<LoggedMealItem, 'id'>) => void;
   addVoiceMeals: (items: LoggedMealItem[]) => void;
   removeMealItem: (id: string) => void;
+  restoreMealItem: (item: LoggedMealItem, index?: number) => void;
   nutritionTotals: { kcal: number; p: number; c: number; f: number };
 
   // Sleep & Recovery
@@ -492,6 +493,15 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
     },
     removeMealItem: (id) => {
       setLoggedMeals((prev) => prev.filter((m) => m.id !== id));
+    },
+    restoreMealItem: (item, index) => {
+      setLoggedMeals((prev) => {
+        if (prev.some((m) => m.id === item.id)) return prev;
+        if (typeof index === 'number' && index >= 0 && index <= prev.length) {
+          return [...prev.slice(0, index), item, ...prev.slice(index)];
+        }
+        return [...prev, item];
+      });
     },
     nutritionTotals,
     sleepHours,

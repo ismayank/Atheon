@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,6 +10,7 @@ import {
 import { useRouter } from 'expo-router';
 
 import { JourneyShell } from '@/components/journey-shell';
+import { PixelLoader } from '@/components/motion-ui';
 import { ScreenChip, ScreenTopRow } from '@/components/journey-ui';
 import { JourneyFonts, JourneyRadii } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
@@ -158,7 +158,7 @@ export default function AICoachChatScreen() {
         })}
         {chatLoading ? (
           <View style={styles.loadingRow}>
-            <ActivityIndicator size="small" color={palette.textPrimary} />
+            <PixelLoader label="Coach is thinking" />
             <Text style={[styles.loadingText, { color: palette.textSecondary }]}>Reading live app data...</Text>
           </View>
         ) : null}

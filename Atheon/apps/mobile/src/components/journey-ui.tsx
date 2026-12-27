@@ -1,5 +1,12 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withTiming,
+} from 'react-native-reanimated';
 
 import { GameButton } from '@/components/pixel-ui';
 import { PixelFonts, Radii, Space } from '@/constants/journey-theme';
@@ -66,11 +73,36 @@ export function ScoreBadge({
   sub?: string;
   color?: string;
 }) {
-  const { palette } = useTheme();
+  const { palette, reduceMotion } = useTheme();
+  const clamped = Math.max(0, Math.min(100, Math.round(score)));
   const ring = color ?? palette.accent;
+  const [displayScore, setDisplayScore] = useState(reduceMotion ? clamped : 0);
+  const lastRef = useRef(reduceMotion ? clamped : 0);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      lastRef.current = clamped;
+      const t = setTimeout(() => setDisplayScore(clamped), 0);
+      return () => clearTimeout(t);
+    }
+    const from = lastRef.current;
+    lastRef.current = clamped;
+    const duration = 800;
+    const start = Date.now();
+    let rafId = 0;
+    const tick = () => {
+      const t = Math.min(1, (Date.now() - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      setDisplayScore(Math.round(from + (clamped - from) * eased));
+      if (t < 1) rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [clamped, reduceMotion]);
+
   return (
     <View style={[styles.scoreRing, { borderColor: ring, backgroundColor: palette.card }]}>
-      <Text style={[styles.scoreValue, { color: palette.textPrimary }]}>{score}%</Text>
+      <Text style={[styles.scoreValue, { color: palette.textPrimary }]}>{displayScore}%</Text>
       <Text style={[styles.scoreLabel, { color: palette.textSecondary }]}>{label}</Text>
       {sub ? <Text style={[styles.scoreSub, { color: palette.textSecondary }]}>{sub}</Text> : null}
     </View>
@@ -87,8 +119,25 @@ export function ProgressBar({
   large?: boolean;
   dark?: boolean;
 }) {
-  const { palette } = useTheme();
+  const { palette, reduceMotion } = useTheme();
   const clamped = Math.max(0, Math.min(100, pct));
+  const fillPct = useSharedValue(reduceMotion ? clamped : 0);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      fillPct.value = clamped;
+      return;
+    }
+    fillPct.value = withTiming(clamped, {
+      duration: 500,
+      easing: Easing.out(Easing.cubic),
+    });
+  }, [clamped, reduceMotion, fillPct]);
+
+  const fillStyle = useAnimatedStyle(() => ({
+    width: `${fillPct.value}%`,
+  }));
+
   return (
     <View
       style={[
@@ -96,10 +145,11 @@ export function ProgressBar({
         large && styles.barLarge,
         { backgroundColor: palette.cardSoft, borderColor: palette.border },
       ]}>
-      <View
+      <Animated.View
         style={[
           styles.barFill,
-          { width: `${clamped}%`, backgroundColor: color ?? palette.accent },
+          { backgroundColor: color ?? palette.accent },
+          fillStyle,
         ]}
       />
     </View>
@@ -284,6 +334,55 @@ export function StepperControl({
   );
 }
 
+function AnimatedChartBar({
+  pct,
+  hi,
+  accent,
+  neutral,
+  index,
+  reduceMotion,
+}: {
+  pct: number;
+  hi?: boolean;
+  accent: string;
+  neutral: string;
+  index: number;
+  reduceMotion: boolean;
+}) {
+  const clamped = Math.max(8, Math.min(100, pct));
+  const barHeight = useSharedValue(reduceMotion ? clamped : 0);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      barHeight.value = clamped;
+      return;
+    }
+    barHeight.value = withDelay(
+      index * 40,
+      withTiming(clamped, {
+        duration: 500,
+        easing: Easing.out(Easing.cubic),
+      }),
+    );
+  }, [clamped, index, reduceMotion, barHeight]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    height: `${barHeight.value}%`,
+  }));
+
+  return (
+    <Animated.View
+      style={[
+        styles.vbarFill,
+        {
+          backgroundColor: hi ? accent : neutral,
+        },
+        animStyle,
+      ]}
+    />
+  );
+}
+
 export function VerticalBars({
   bars,
   height = 88,
@@ -293,21 +392,20 @@ export function VerticalBars({
   height?: number;
   activeColor?: string;
 }) {
-  const { palette } = useTheme();
+  const { palette, reduceMotion } = useTheme();
   const accent = activeColor ?? palette.accent;
   return (
     <View style={[styles.vbars, { height }]}>
       {bars.map((b, i) => (
         <View key={`${b.label}-${i}`} style={styles.vbarCol}>
           <View style={styles.vbarTrack}>
-            <View
-              style={[
-                styles.vbarFill,
-                {
-                  height: `${Math.max(8, Math.min(100, b.pct))}%`,
-                  backgroundColor: b.hi ? accent : palette.border,
-                },
-              ]}
+            <AnimatedChartBar
+              pct={b.pct}
+              hi={b.hi}
+              accent={accent}
+              neutral={palette.border}
+              index={i}
+              reduceMotion={reduceMotion}
             />
           </View>
           <Text style={[styles.vbarLabel, { color: b.hi ? accent : palette.textSecondary }]}>

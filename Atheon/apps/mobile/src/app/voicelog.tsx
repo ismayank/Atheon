@@ -3,6 +3,7 @@ import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-na
 import { useRouter } from 'expo-router';
 
 import { JourneyShell } from '@/components/journey-shell';
+import { PixelLoader, ScalePressable } from '@/components/motion-ui';
 import {
   JourneyButton,
   ScreenCard,
@@ -323,30 +324,37 @@ export default function VoiceFoodLogScreen() {
         <PixelWaveform levels={levels} active={isRecording} />
 
         <View style={styles.micControls}>
-          <Pressable
+          <ScalePressable
             onPress={handleToggleMic}
             disabled={processing}
-            style={({ pressed }) => [
+            containerStyle={{ flex: 1 }}
+            accessibilityLabel={
+              processing
+                ? 'Transcribing'
+                : isRecording
+                  ? 'Stop and transcribe'
+                  : 'Start listening'
+            }
+            style={[
               styles.micBtn,
               {
                 backgroundColor: isRecording ? palette.cardSoft : palette.accent,
-                borderColor: isRecording ? palette.accent : palette.accent,
-                opacity: processing ? 0.6 : 1,
+                borderColor: palette.accent,
+                opacity: processing ? 0.7 : 1,
               },
-              pressed && styles.pressed,
             ]}>
-            <Text
-              style={[
-                styles.micBtnText,
-                { color: isRecording ? palette.textPrimary : palette.onAccent },
-              ]}>
-              {processing
-                ? 'Transcribing...'
-                : isRecording
-                  ? 'Stop & Transcribe'
-                  : 'Start Listening'}
-            </Text>
-          </Pressable>
+            {processing ? (
+              <PixelLoader color={isRecording ? palette.accent : palette.onAccent} size={5} label="Processing audio" />
+            ) : (
+              <Text
+                style={[
+                  styles.micBtnText,
+                  { color: isRecording ? palette.textPrimary : palette.onAccent },
+                ]}>
+                {isRecording ? 'Stop & Transcribe' : 'Start Listening'}
+              </Text>
+            )}
+          </ScalePressable>
           <ScreenChip
             label={lang === 'en-IN' ? 'English' : 'Hindi'}
             active

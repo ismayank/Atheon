@@ -1,5 +1,5 @@
 import React from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { RefreshControlProps, ScrollView, StyleSheet } from 'react-native';
 
 import { Space } from '@/constants/journey-theme';
 import { useTheme } from '@/context/theme-context';
@@ -11,11 +11,13 @@ import { useTheme } from '@/context/theme-context';
  */
 export function JourneyShell({
   stepNumber,
+  refreshControl,
   children,
 }: {
   stepNumber: string;
   backgroundColor?: string;
   dark?: boolean;
+  refreshControl?: React.ReactElement<RefreshControlProps>;
   children: React.ReactNode;
 }) {
   const { palette } = useTheme();
@@ -28,6 +30,7 @@ export function JourneyShell({
         styles.content,
         { paddingTop: isAuth ? 28 : Space.md },
       ]}
+      refreshControl={refreshControl}
       showsVerticalScrollIndicator={false}
       keyboardShouldPersistTaps="handled">
       {children}

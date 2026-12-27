@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { JourneyShell } from '@/components/journey-shell';
+import { PixelLoader, ScalePressable } from '@/components/motion-ui';
 import {
   JourneyButton,
   ScreenCard,
@@ -218,17 +219,17 @@ export default function VoiceCoachScreen() {
       </ScrollView>
 
       <View style={styles.orbWrap}>
-        <Pressable
+        <ScalePressable
           onPress={handleOrbPress}
           disabled={processing}
-          style={({ pressed }) => [
+          accessibilityLabel={isRecording ? 'Stop voice coach' : 'Start voice coach'}
+          style={[
             styles.orbOuter,
             {
               borderColor: isRecording ? palette.accent : palette.border,
               backgroundColor: palette.card,
             },
-            processing && { opacity: 0.65 },
-            pressed && styles.pressed,
+            processing ? { opacity: 0.75 } : {},
           ]}>
           <View
             style={[
@@ -238,13 +239,17 @@ export default function VoiceCoachScreen() {
                 borderColor: isRecording ? palette.accent : palette.borderStrong,
               },
             ]}>
-            <Waveform
-              heights={levels}
-              color={isRecording ? palette.accent : palette.textSecondary}
-              height={46}
-            />
+            {processing ? (
+              <PixelLoader size={7} label="Coach processing" />
+            ) : (
+              <Waveform
+                heights={levels}
+                color={isRecording ? palette.accent : palette.textSecondary}
+                height={46}
+              />
+            )}
           </View>
-        </Pressable>
+        </ScalePressable>
       </View>
 
       {error ? <Text style={[styles.errorText, { color: palette.textPrimary }]}>{error}</Text> : null}
@@ -383,8 +388,5 @@ const styles = StyleSheet.create({
   spacer: {
     flex: 1,
     minHeight: 12,
-  },
-  pressed: {
-    opacity: 0.82,
   },
 });

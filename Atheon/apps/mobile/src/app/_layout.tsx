@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Modal,
@@ -12,6 +12,13 @@ import {
   View,
 } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, usePathname, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -29,6 +36,7 @@ import {
 
 import { AppIcon, AppIconName } from '@/components/app-icon';
 import { BrandMark } from '@/components/brand-mark';
+import { triggerHaptic } from '@/components/motion-ui';
 import { Toast } from '@/components/pixel-ui';
 import { PixelFonts, Radii, Space } from '@/constants/journey-theme';
 import { JourneyProvider, useJourney } from '@/context/journey-context';
@@ -100,10 +108,34 @@ const SEARCH_ITEMS = [
 function PersistentAppChrome() {
   const router = useRouter();
   const pathname = usePathname() || '/';
-  const { palette, mode, toggleMode } = useTheme();
+  const { palette, mode, toggleMode, hapticsEnabled, reduceMotion } = useTheme();
   const { authUser, logout, addWaterMl } = useJourney();
   const { streakDays, restDayActive, awardXP, completeQuest, toastMsg, clearToast } =
     useRewards();
+
+  const prevStreakRef = useRef(streakDays);
+  const streakScale = useSharedValue(1);
+  const fabScale = useSharedValue(1);
+
+  useEffect(() => {
+    const increased = streakDays > prevStreakRef.current;
+    prevStreakRef.current = streakDays;
+    if (!increased) return;
+    triggerHaptic('success', hapticsEnabled);
+    if (!reduceMotion) {
+      streakScale.value = withSequence(
+        withTiming(1.18, { duration: 120, easing: Easing.out(Easing.quad) }),
+        withTiming(1, { duration: 180, easing: Easing.out(Easing.cubic) }),
+      );
+    }
+  }, [streakDays, hapticsEnabled, reduceMotion, streakScale]);
+
+  const streakAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: streakScale.value }],
+  }));
+  const fabAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: fabScale.value }],
+  }));
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -155,9 +187,14 @@ function PersistentAppChrome() {
                 <Text style={[styles.greeting, { color: palette.text }]}>
                   {authUser?.displayName ? `Hi, ${authUser.displayName}` : 'ATEHON'}
                 </Text>
-                <Text style={[styles.streakText, { color: palette.coin }]}>
+                <Animated.Text
+                  style={[
+                    styles.streakText,
+                    { color: palette.coin },
+                    streakAnimStyle,
+                  ]}>
                   {restDayActive ? 'REST DAY SAFE' : `${streakDays}D STREAK`}
-                </Text>
+                </Animated.Text>
               </View>
             </View>
 
@@ -275,17 +312,31 @@ function PersistentAppChrome() {
       {/* Solid, persistent FAB + 5-Tab Bar */}
       {!isAuthScreen ? (
         <>
-          <Pressable
-            onPress={() => setQuickAddOpen(true)}
-            accessibilityRole="button"
-            accessibilityLabel="Quick add log"
-            style={({ pressed }) => [
-              styles.fab,
-              { backgroundColor: palette.accent, borderColor: palette.accent },
-              pressed && styles.pressed,
-            ]}>
-            <Text style={[styles.fabText, { color: palette.onAccent }]}>+</Text>
-          </Pressable>
+          <Animated.View style={[styles.fab, fabAnimStyle]}>
+            <Pressable
+              onPress={() => {
+                triggerHaptic('light', hapticsEnabled);
+                setQuickAddOpen(true);
+              }}
+              onPressIn={() => {
+                if (!reduceMotion) {
+                  fabScale.set(withTiming(0.96, { duration: 90 }));
+                }
+              }}
+              onPressOut={() => {
+                if (!reduceMotion) {
+                  fabScale.set(withTiming(1, { duration: 140 }));
+                }
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Quick add log"
+              style={[
+                styles.fabInner,
+                { backgroundColor: palette.accent, borderColor: palette.accent },
+              ]}>
+              <Text style={[styles.fabText, { color: palette.onAccent }]}>+</Text>
+            </Pressable>
+          </Animated.View>
 
           <View
             style={[
@@ -642,11 +693,15 @@ const styles = StyleSheet.create({
     bottom: 84,
     width: 52,
     height: 52,
+    zIndex: 20,
+  },
+  fabInner: {
+    width: 52,
+    height: 52,
     borderRadius: 26,
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 20,
   },
   fabText: {
     fontSize: 28,
