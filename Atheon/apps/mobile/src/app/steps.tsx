@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { JourneyShell } from '@/components/journey-shell';
+import { PixelIcon } from '@/components/pixel-icon';
 import {
   JourneyButton,
   KeyValueRow,
@@ -44,7 +45,11 @@ export default function StepTrackingScreen() {
 
   return (
     <JourneyShell stepNumber="07">
-      <ScreenTopRow left="Today" right={sourceLabel} />
+      <ScreenTopRow
+        left="Today"
+        right={sourceLabel}
+        icon={<PixelIcon name="steps" size={13} color={palette.textSecondary} />}
+      />
       <StatHero value={steps.toLocaleString('en-IN')} unit="steps" color={palette.textPrimary} />
       <ProgressBar pct={pct} large color={palette.accent} />
       <ScreenSub>

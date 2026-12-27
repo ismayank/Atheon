@@ -18,6 +18,7 @@ import Reanimated, {
 import Svg, { Circle } from 'react-native-svg';
 
 import { triggerHaptic } from '@/components/motion-ui';
+import { PixelIcon, PixelIconName } from '@/components/pixel-icon';
 import { PixelFonts, Radii, Space } from '@/constants/journey-theme';
 import { useTheme } from '@/context/theme-context';
 
@@ -113,12 +114,14 @@ export function QuestCard({
   xp,
   coins,
   done,
+  iconName,
   onPress,
 }: {
   title: string;
   xp: number;
   coins: number;
   done: boolean;
+  iconName?: PixelIconName;
   onPress: () => void;
 }) {
   const { palette, hapticsEnabled, reduceMotion } = useTheme();
@@ -195,17 +198,29 @@ export function QuestCard({
           ) : null}
         </Reanimated.View>
         <View style={styles.questBody}>
-          <Text
-            style={[
-              styles.questTitle,
-              { color: palette.text },
-              done && styles.questTitleDone,
-            ]}>
-            {title}
-          </Text>
-          <Text style={[styles.questReward, { color: palette.coin }]}>
-            +{xp} XP · +{coins} COINS
-          </Text>
+          <View style={styles.inlineRow}>
+            {iconName ? (
+              <PixelIcon
+                name={done ? 'completed' : iconName}
+                size={14}
+                color={done ? palette.textSecondary : palette.textPrimary}
+              />
+            ) : null}
+            <Text
+              style={[
+                styles.questTitle,
+                { color: palette.text, flexShrink: 1 },
+                done && styles.questTitleDone,
+              ]}>
+              {title}
+            </Text>
+          </View>
+          <View style={styles.inlineRow}>
+            <PixelIcon name="xp" size={11} color={palette.textSecondary} />
+            <Text style={[styles.questReward, { color: palette.coin }]}>
+              +{xp} XP · +{coins} COINS
+            </Text>
+          </View>
         </View>
       </Pressable>
       <Reanimated.Text
@@ -254,7 +269,10 @@ export function XPBar({
       style={styles.xpWrap}
       accessibilityLabel={`Level ${level}, ${current} of ${max} XP`}>
       <View style={styles.xpRow}>
-        <Text style={[styles.pixelTag, { color: palette.grass }]}>LV {level}</Text>
+        <View style={styles.inlineRow}>
+          <PixelIcon name="xp" size={12} color={palette.textPrimary} />
+          <Text style={[styles.pixelTag, { color: palette.grass }]}>LV {level}</Text>
+        </View>
         <Text style={[styles.pixelTag, { color: palette.muted }]}>
           {current}/{max} XP
         </Text>
@@ -379,7 +397,15 @@ export function ReadinessRing({
         <Text style={[styles.ringNum, { color: palette.textPrimary }]}>
           {displayScore}%
         </Text>
-        <Text style={[styles.pixelTag, { color: palette.textSecondary }]}>{label}</Text>
+        <View style={styles.inlineRow}>
+          <PixelIcon
+            name="readiness"
+            size={14}
+            fill={clamped / 100}
+            color={palette.textSecondary}
+          />
+          <Text style={[styles.pixelTag, { color: palette.textSecondary }]}>{label}</Text>
+        </View>
       </View>
     </View>
   );
@@ -390,12 +416,14 @@ export function StatTile({
   value,
   sub,
   color,
+  icon,
   onPress,
 }: {
   label: string;
   value: string;
   sub?: string;
   color?: string;
+  icon?: React.ReactNode;
   onPress?: () => void;
 }) {
   const { palette } = useTheme();
@@ -406,7 +434,10 @@ export function StatTile({
         styles.statTile,
         { backgroundColor: palette.card, borderColor: palette.border },
       ]}>
-      <Text style={[styles.pixelTag, { color: accent }]}>{label}</Text>
+      <View style={styles.inlineRow}>
+        {icon}
+        <Text style={[styles.pixelTag, { color: accent }]}>{label}</Text>
+      </View>
       <Text style={[styles.statTileVal, { color: palette.text }]}>{value}</Text>
       {sub ? <Text style={[styles.statTileSub, { color: palette.muted }]}>{sub}</Text> : null}
     </View>
@@ -590,6 +621,11 @@ const styles = StyleSheet.create({
   questReward: {
     fontSize: 8.5,
     fontFamily: PixelFonts.pixel,
+  },
+  inlineRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
   },
   xpFloat: {
     position: 'absolute',

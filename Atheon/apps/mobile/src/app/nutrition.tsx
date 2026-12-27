@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 
 import { JourneyShell } from '@/components/journey-shell';
 import { SwipeableMealRow, UndoBanner } from '@/components/motion-ui';
+import { PixelIcon } from '@/components/pixel-icon';
 import {
   JourneyButton,
   MacroRow,
@@ -87,7 +88,11 @@ export default function DailyNutritionScreen() {
 
   return (
     <JourneyShell stepNumber="11">
-      <ScreenTopRow left="Today" right="Live macros" />
+      <ScreenTopRow
+        left="Today"
+        right="Live macros"
+        icon={<PixelIcon name="calories" size={13} color={palette.textSecondary} />}
+      />
       <StatHero
         value={nutritionTotals.kcal.toLocaleString('en-IN')}
         unit={`of ${targets.kcal.toLocaleString('en-IN')} kcal`}

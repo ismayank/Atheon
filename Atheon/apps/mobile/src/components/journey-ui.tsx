@@ -8,17 +8,30 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import { PixelIcon } from '@/components/pixel-icon';
 import { GameButton } from '@/components/pixel-ui';
 import { PixelFonts, Radii, Space } from '@/constants/journey-theme';
 import { useTheme } from '@/context/theme-context';
 
 export { GameButton, QuestCard, XPBar, CoinBadge, ReadinessRing, StatTile, EmptyState, ErrorState, Skeleton, Toast } from '@/components/pixel-ui';
 
-export function ScreenTopRow({ left, right }: { left: string; right: string; dark?: boolean }) {
+export function ScreenTopRow({
+  left,
+  right,
+  icon,
+}: {
+  left: string;
+  right: string;
+  icon?: React.ReactNode;
+  dark?: boolean;
+}) {
   const { palette } = useTheme();
   return (
     <View style={styles.topRow}>
-      <Text style={[styles.topText, { color: palette.subtle }]}>{left}</Text>
+      <View style={styles.topLeft}>
+        {icon}
+        <Text style={[styles.topText, { color: palette.subtle }]}>{left}</Text>
+      </View>
       <Text style={[styles.topText, { color: palette.subtle }]}>{right}</Text>
     </View>
   );
@@ -103,7 +116,10 @@ export function ScoreBadge({
   return (
     <View style={[styles.scoreRing, { borderColor: ring, backgroundColor: palette.card }]}>
       <Text style={[styles.scoreValue, { color: palette.textPrimary }]}>{displayScore}%</Text>
-      <Text style={[styles.scoreLabel, { color: palette.textSecondary }]}>{label}</Text>
+      <View style={styles.topLeft}>
+        <PixelIcon name="readiness" size={14} fill={clamped / 100} color={palette.textSecondary} />
+        <Text style={[styles.scoreLabel, { color: palette.textSecondary }]}>{label}</Text>
+      </View>
       {sub ? <Text style={[styles.scoreSub, { color: palette.textSecondary }]}>{sub}</Text> : null}
     </View>
   );
@@ -451,6 +467,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+  },
+  topLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   topText: {
     fontSize: 8.5,

@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { JourneyShell } from '@/components/journey-shell';
+import { PixelIcon } from '@/components/pixel-icon';
 import {
   JourneyButton,
   KeyValueRow,
@@ -29,7 +30,11 @@ export default function SleepRecoveryScreen() {
 
   return (
     <JourneyShell stepNumber="12">
-      <ScreenTopRow left="Recovery" right="WHOOP readiness" />
+      <ScreenTopRow
+        left="Recovery"
+        right="WHOOP readiness"
+        icon={<PixelIcon name="sleep" size={13} color={palette.textSecondary} />}
+      />
 
       <ScoreBadge
         score={readinessScore}

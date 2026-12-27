@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 
 import { JourneyShell } from '@/components/journey-shell';
 import { PixelLoader } from '@/components/motion-ui';
+import { PixelIcon } from '@/components/pixel-icon';
 import { PipMascot } from '@/components/pip-mascot';
 import {
   CoinBadge,
@@ -249,12 +250,14 @@ export default function QuestHomeScreen() {
             label="KCAL LEFT"
             value={kcalLeft.toLocaleString('en-IN')}
             color={palette.coin}
+            icon={<PixelIcon name="calories" size={14} color={palette.textSecondary} />}
             onPress={() => router.push('/nutrition')}
           />
           <StatTile
             label="STEPS"
             value={steps.toLocaleString('en-IN')}
             color={palette.sky}
+            icon={<PixelIcon name="steps" size={14} color={palette.textSecondary} />}
             onPress={() => router.push('/steps')}
           />
         </View>
@@ -266,6 +269,14 @@ export default function QuestHomeScreen() {
           value={`${waterL.toFixed(1)} L`}
           sub={`of ${targets.waterGoalL.toFixed(1)} L`}
           color={palette.sky}
+          icon={
+            <PixelIcon
+              name="water"
+              size={14}
+              fill={waterL / Math.max(0.5, targets.waterGoalL)}
+              color={palette.textSecondary}
+            />
+          }
           onPress={() => router.push('/hydration')}
         />
         <StatTile
@@ -273,6 +284,7 @@ export default function QuestHomeScreen() {
           value={`${nutritionTotals.p} g`}
           sub={`of ${targets.p} g`}
           color={palette.grass}
+          icon={<PixelIcon name="protein" size={14} color={palette.textSecondary} />}
           onPress={() => router.push('/nutrition')}
         />
       </View>
@@ -287,6 +299,15 @@ export default function QuestHomeScreen() {
             xp={q.xp}
             coins={q.coins}
             done={q.done}
+            iconName={
+              q.kind === 'log_meal'
+                ? 'protein'
+                : q.kind === 'log_water'
+                  ? 'water'
+                  : q.kind === 'log_session'
+                    ? 'workout'
+                    : 'sleep'
+            }
             onPress={() => completeQuest(q.kind)}
           />
         ))}

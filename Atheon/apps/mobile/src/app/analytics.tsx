@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { JourneyShell } from '@/components/journey-shell';
+import { PixelIcon } from '@/components/pixel-icon';
 import {
   JourneyButton,
   KeyValueRow,
@@ -97,7 +98,11 @@ export default function WeeklyAnalyticsScreen() {
 
   return (
     <JourneyShell stepNumber="08">
-      <ScreenTopRow left="This week" right="Live strain" />
+      <ScreenTopRow
+        left="This week"
+        right="Live strain"
+        icon={<PixelIcon name="completed" size={13} color={palette.textSecondary} />}
+      />
       <StatHero
         value={totalWeeklyVolumeKg.toLocaleString('en-IN')}
         unit="kg lifted"

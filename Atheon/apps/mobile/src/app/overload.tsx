@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { JourneyShell } from '@/components/journey-shell';
+import { PixelIcon } from '@/components/pixel-icon';
 import {
   JourneyButton,
   ScreenCard,
@@ -38,7 +39,11 @@ export default function ProgressiveOverloadScreen() {
 
   return (
     <JourneyShell stepNumber="06">
-      <ScreenTopRow left="Progressive overload" right="Bench Press" />
+      <ScreenTopRow
+        left="Progressive overload"
+        right="Bench Press"
+        icon={<PixelIcon name="workout" size={13} color={palette.textSecondary} />}
+      />
       <ScreenTitle>
         {repDelta > 0 ? `+${repDelta} reps at ${bestToday.weightKg} kg` : 'Steady progression'}
       </ScreenTitle>

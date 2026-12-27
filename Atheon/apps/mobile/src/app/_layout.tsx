@@ -37,6 +37,7 @@ import {
 import { AppIcon, AppIconName } from '@/components/app-icon';
 import { BrandMark } from '@/components/brand-mark';
 import { triggerHaptic } from '@/components/motion-ui';
+import { PixelIcon } from '@/components/pixel-icon';
 import { Toast } from '@/components/pixel-ui';
 import { PixelFonts, Radii, Space } from '@/constants/journey-theme';
 import { JourneyProvider, useJourney } from '@/context/journey-context';
@@ -187,14 +188,21 @@ function PersistentAppChrome() {
                 <Text style={[styles.greeting, { color: palette.text }]}>
                   {authUser?.displayName ? `Hi, ${authUser.displayName}` : 'ATEHON'}
                 </Text>
-                <Animated.Text
-                  style={[
-                    styles.streakText,
-                    { color: palette.coin },
-                    streakAnimStyle,
-                  ]}>
-                  {restDayActive ? 'REST DAY SAFE' : `${streakDays}D STREAK`}
-                </Animated.Text>
+                <View style={styles.streakRow}>
+                  <PixelIcon
+                    name={restDayActive ? 'sleep' : 'streak'}
+                    size={11}
+                    color={palette.textSecondary}
+                  />
+                  <Animated.Text
+                    style={[
+                      styles.streakText,
+                      { color: palette.textSecondary },
+                      streakAnimStyle,
+                    ]}>
+                    {restDayActive ? 'REST DAY SAFE' : `${streakDays}D STREAK`}
+                  </Animated.Text>
+                </View>
               </View>
             </View>
 
@@ -631,10 +639,15 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontFamily: PixelFonts.displayBold,
   },
+  streakRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 2,
+  },
   streakText: {
     fontSize: 8,
     fontFamily: PixelFonts.pixel,
-    marginTop: 2,
   },
   headerRight: {
     flexDirection: 'row',

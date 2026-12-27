@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { AppIcon } from '@/components/app-icon';
 import { JourneyShell } from '@/components/journey-shell';
+import { PixelIcon } from '@/components/pixel-icon';
 import {
   JourneyButton,
   ScreenCard,
@@ -52,7 +53,11 @@ export default function IndianFoodSearchScreen() {
 
   return (
     <JourneyShell stepNumber="10">
-      <ScreenTopRow left="Indian food DB" right={category} />
+      <ScreenTopRow
+        left="Indian food DB"
+        right={category}
+        icon={<PixelIcon name="protein" size={13} color={palette.textSecondary} />}
+      />
 
       <View style={[styles.field, { borderColor: palette.border, backgroundColor: palette.card }]}>
         <AppIcon name="search" size={16} color={palette.textSecondary} />

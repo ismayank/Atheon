@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { JourneyShell } from '@/components/journey-shell';
+import { PixelIcon } from '@/components/pixel-icon';
 import {
   JourneyButton,
   ProgressBar,
@@ -25,7 +26,18 @@ export default function HydrationScreen() {
 
   return (
     <JourneyShell stepNumber="13">
-      <ScreenTopRow left="Hydration" right={`${pct}% OF GOAL`} />
+      <ScreenTopRow
+        left="Hydration"
+        right={`${pct}% OF GOAL`}
+        icon={
+          <PixelIcon
+            name="water"
+            size={14}
+            fill={pct / 100}
+            color={palette.textSecondary}
+          />
+        }
+      />
       <StatHero
         value={waterL.toFixed(2).replace(/\.00$/, '.0')}
         unit={`of ${targets.waterGoalL.toFixed(1)} L`}

@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 
 import { JourneyShell } from '@/components/journey-shell';
 import { PixelLoader, ScalePressable } from '@/components/motion-ui';
+import { PixelIcon } from '@/components/pixel-icon';
 import {
   JourneyButton,
   ScreenCard,
@@ -286,7 +287,11 @@ export default function VoiceFoodLogScreen() {
 
   return (
     <JourneyShell stepNumber="09">
-      <ScreenTopRow left={isRecording ? `REC · ${durationSec}s` : 'Voice food log'} right={providerLabel} />
+      <ScreenTopRow
+        left={isRecording ? `REC · ${durationSec}s` : 'Voice food log'}
+        right={providerLabel}
+        icon={<PixelIcon name="calories" size={13} color={palette.textSecondary} />}
+      />
       <ScreenTitle>Speak your meal</ScreenTitle>
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <ScreenChip

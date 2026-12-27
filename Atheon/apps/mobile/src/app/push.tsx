@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { JourneyShell } from '@/components/journey-shell';
+import { PixelIcon } from '@/components/pixel-icon';
 import {
   JourneyButton,
   ScreenCard,
@@ -133,7 +134,11 @@ export default function PushDayScreen() {
 
   return (
     <JourneyShell stepNumber="05">
-      <ScreenTopRow left={`LIVE · ${fmtTimer(elapsedSec)}`} right={`${todayVolumeKg.toLocaleString('en-IN')} KG`} />
+      <ScreenTopRow
+        left={`LIVE · ${fmtTimer(elapsedSec)}`}
+        right={`${todayVolumeKg.toLocaleString('en-IN')} KG`}
+        icon={<PixelIcon name="workout" size={13} color={palette.textSecondary} />}
+      />
       <ScreenTitle>Push Day</ScreenTitle>
       <ScreenSub>Tap any set to mark done. Long-press to remove. Everything feeds Weekly Analytics live.</ScreenSub>
 
