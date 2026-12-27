@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { LayoutAnimation, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { AppIcon, AppIconName } from '@/components/app-icon';
@@ -43,7 +43,7 @@ function todayStorageKey(): string {
 
 export default function QuestHomeScreen() {
   const router = useRouter();
-  const { palette } = useTheme();
+  const { palette, reduceMotion } = useTheme();
   const { t, font, isIndic } = useT();
   const {
     readinessScore,
@@ -84,21 +84,61 @@ export default function QuestHomeScreen() {
   const [callError, setCallError] = useState<string | null>(null);
   const [callSpeaking, setCallSpeaking] = useState(false);
   const [callAudioLoading, setCallAudioLoading] = useState(false);
+  const [callCollapsed, setCallCollapsed] = useState(false);
+  const [callListened, setCallListened] = useState(false);
   const [showWhy, setShowWhy] = useState(false);
   const inFlightRef = useRef(false);
   const cachedAudioRef = useRef<{ key: string; base64: string } | null>(null);
+
+  const animateToggle = () => {
+    if (!reduceMotion && Platform.OS !== 'web') {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    }
+  };
+
+  const persistCall = (
+    feeling: FeelingOption | null,
+    result: TodaysCallResult | null,
+    collapsed: boolean,
+    listened: boolean,
+  ) => {
+    if (!result) return;
+    offlineStorage.setItem(todayStorageKey(), {
+      feeling,
+      result,
+      collapsed,
+      listened,
+    });
+  };
+
+  const setCollapsedAndSave = (next: boolean) => {
+    animateToggle();
+    setCallCollapsed(next);
+    persistCall(selectedFeeling, callResult, next, callListened);
+  };
 
   // Restore saved Today's Call for today so reopening does not spend API credits.
   useEffect(() => {
     let active = true;
     const key = todayStorageKey();
     offlineStorage
-      .getItem<{ result?: TodaysCallResult; feeling?: FeelingOption } | null>(key, null)
+      .getItem<{
+        result?: TodaysCallResult;
+        feeling?: FeelingOption;
+        collapsed?: boolean;
+        listened?: boolean;
+      } | null>(key, null)
       .then((saved) => {
         if (!active || !saved?.result) return;
         setCallResult(saved.result);
         if (saved.feeling && FEELINGS.includes(saved.feeling)) {
           setSelectedFeeling(saved.feeling);
+        }
+        if (typeof saved.collapsed === 'boolean') {
+          setCallCollapsed(saved.collapsed);
+        }
+        if (typeof saved.listened === 'boolean') {
+          setCallListened(saved.listened);
         }
         setRestoredToday(true);
       });
@@ -158,6 +198,7 @@ export default function QuestHomeScreen() {
     inFlightRef.current = true;
     setCallLoading(true);
     setCallError(null);
+    setCallCollapsed(false);
     setShowWhy(false);
     try {
       const res = await sarvamAi.getTodaysCall({
@@ -178,12 +219,12 @@ export default function QuestHomeScreen() {
         language: appLanguage,
       });
       if (res.result) {
+        animateToggle();
         setCallResult(res.result);
+        setCallCollapsed(false);
+        setCallListened(false);
         setRestoredToday(false);
-        offlineStorage.setItem(todayStorageKey(), {
-          feeling: activeFeeling,
-          result: res.result,
-        });
+        persistCall(activeFeeling, res.result, false, false);
       } else {
         setCallError(res.error || t('call.errorGeneric'));
       }
@@ -209,13 +250,19 @@ export default function QuestHomeScreen() {
     unlockAudioPlayback();
     setCallError(null);
 
+    const onPlaybackComplete = () => {
+      animateToggle();
+      setCallSpeaking(false);
+      setCallListened(true);
+      setCallCollapsed(true);
+      persistCall(selectedFeeling, callResult, true, true);
+    };
+
     if (cachedAudioRef.current?.key === cacheKey) {
       setCallSpeaking(true);
       const { playWavBase64 } = await import('@/services/sarvam-ai');
       try {
-        const ok = await playWavBase64(cachedAudioRef.current.base64, () => {
-          setCallSpeaking(false);
-        });
+        const ok = await playWavBase64(cachedAudioRef.current.base64, onPlaybackComplete);
         if (!ok) {
           setCallSpeaking(false);
           setCallError('Could not play audio on this device.');
@@ -228,9 +275,7 @@ export default function QuestHomeScreen() {
     }
 
     setCallAudioLoading(true);
-    const res = await sarvamAi.speakText(textToSpeak, appLanguage, () => {
-      setCallSpeaking(false);
-    });
+    const res = await sarvamAi.speakText(textToSpeak, appLanguage, onPlaybackComplete);
     setCallAudioLoading(false);
     if (res.audioBase64) {
       cachedAudioRef.current = { key: cacheKey, base64: res.audioBase64 };
@@ -245,8 +290,11 @@ export default function QuestHomeScreen() {
 
   const handleFeelDifferent = () => {
     stopAudioPlayback();
+    animateToggle();
     setCallSpeaking(false);
     setCallAudioLoading(false);
+    setCallCollapsed(false);
+    setCallListened(false);
     setCallResult(null);
     setRestoredToday(false);
     setSelectedFeeling(null);
@@ -284,6 +332,43 @@ export default function QuestHomeScreen() {
   const displayBoldFont = isIndic ? font('bold') : PixelFonts.displayBold;
   const labelFont = isIndic ? font('bold') : PixelFonts.pixel;
 
+  const renderListenButton = (compact = false) => {
+    const bg = callSpeaking
+      ? '#35C759'
+      : callAudioLoading
+        ? '#FFD12E'
+        : palette.accent;
+    const fg = callSpeaking || callAudioLoading ? '#111827' : palette.onAccent;
+    const border = callSpeaking || callAudioLoading ? '#111827' : palette.borderStrong;
+    const label = callSpeaking
+      ? t('call.stop')
+      : callAudioLoading
+        ? t('call.playing')
+        : t('call.listen');
+
+    return (
+      <Pressable
+        onPress={() => void handleListenCall()}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        style={({ pressed }) => [
+          styles.callActionBtn,
+          styles.listenBtnRow,
+          compact && styles.callActionBtnCompact,
+          { backgroundColor: bg, borderColor: border },
+          pressed && styles.btnPressed,
+        ]}>
+        <PixelIcon name="speaker" size={compact ? 13 : 14} color={fg} />
+        {callAudioLoading ? (
+          <PixelLoader size={4} color={fg} label="Loading audio" />
+        ) : null}
+        <Text style={[styles.callActionText, { color: fg, fontFamily: font('bold') }]}>
+          {label}
+        </Text>
+      </Pressable>
+    );
+  };
+
   return (
     <JourneyShell
       stepNumber="00"
@@ -316,9 +401,22 @@ export default function QuestHomeScreen() {
         </View>
       </GlassSurface>
 
-      {/* Today's Call — Feeling check + Prism decision + 105B Train/Eat/Drink */}
+      {/* Today's Call — Feeling check + Prism decision + 105B Train/Eat/Drink (collapses after listening) */}
       <GlassSurface radius={Radii.card} intensity={24} blurPx={16} contentStyle={styles.callCard}>
-        <View style={styles.callHeader}>
+        <Pressable
+          onPress={() => {
+            if (callResult) setCollapsedAndSave(!callCollapsed);
+          }}
+          disabled={!callResult}
+          accessibilityRole={callResult ? 'button' : undefined}
+          accessibilityLabel={
+            callResult
+              ? callCollapsed
+                ? "Expand Today's Call"
+                : "Collapse Today's Call"
+              : undefined
+          }
+          style={({ pressed }) => [styles.callHeader, callResult && pressed && styles.btnPressed]}>
           <View style={{ flex: 1 }}>
             <Text
               style={[
@@ -327,7 +425,7 @@ export default function QuestHomeScreen() {
               ]}>
               {t('call.title')}
             </Text>
-            {isSampleData ? (
+            {isSampleData && !callCollapsed ? (
               <Text
                 style={[
                   styles.sampleTag,
@@ -338,35 +436,94 @@ export default function QuestHomeScreen() {
             ) : null}
           </View>
           {callResult ? (
-            <View
-              style={[
-                styles.callBadge,
-                {
-                  backgroundColor: palette.cardSoft,
-                  borderColor: decisionColor(callResult.decision),
-                },
-              ]}>
+            <View style={styles.callHeaderRight}>
               <View
                 style={[
-                  styles.decisionDot,
-                  { backgroundColor: decisionColor(callResult.decision) },
-                ]}
-              />
-              <Text
-                style={[
-                  styles.callBadgeText,
-                  { color: palette.textPrimary, fontFamily: font('bold') },
+                  styles.callBadge,
+                  {
+                    backgroundColor: palette.cardSoft,
+                    borderColor: decisionColor(callResult.decision),
+                  },
                 ]}>
-                {decisionLabel(callResult.decision)}
-                {!callResult.painOverride
-                  ? ` · ${Math.round(callResult.confidence * 100)}%`
-                  : ''}
-              </Text>
+                <View
+                  style={[
+                    styles.decisionDot,
+                    { backgroundColor: decisionColor(callResult.decision) },
+                  ]}
+                />
+                <Text
+                  style={[
+                    styles.callBadgeText,
+                    { color: palette.textPrimary, fontFamily: font('bold') },
+                  ]}>
+                  {decisionLabel(callResult.decision)}
+                  {!callResult.painOverride
+                    ? ` · ${Math.round(callResult.confidence * 100)}%`
+                    : ''}
+                </Text>
+              </View>
+              <View
+                style={[
+                  styles.caretBox,
+                  { backgroundColor: palette.cardSoft, borderColor: palette.borderStrong },
+                ]}>
+                <Text style={[styles.collapseCaret, { color: palette.textPrimary }]}>
+                  {callCollapsed ? '▾' : '▴'}
+                </Text>
+              </View>
             </View>
           ) : null}
-        </View>
+        </Pressable>
 
-        {callLoading ? (
+        {callResult && callCollapsed ? (
+          <View style={styles.collapsedBody}>
+            <Text
+              style={[
+                styles.collapsedSummary,
+                { color: palette.textSecondary, fontFamily: displayBodyFont },
+              ]}
+              numberOfLines={1}>
+              {callResult.reason || callResult.actions?.train}
+            </Text>
+            <View style={styles.collapsedBar}>
+              {renderListenButton(true)}
+              <Pressable
+                onPress={() => setCollapsedAndSave(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Show details"
+                style={({ pressed }) => [
+                  styles.callActionBtn,
+                  styles.callActionBtnCompact,
+                  { borderColor: palette.borderStrong, backgroundColor: palette.cardSoft },
+                  pressed && styles.btnPressed,
+                ]}>
+                <Text
+                  style={[
+                    styles.callActionText,
+                    { color: palette.textPrimary, fontFamily: font('bold') },
+                  ]}>
+                  Details ▾
+                </Text>
+              </Pressable>
+              {callListened ? (
+                <View
+                  style={[
+                    styles.heardTag,
+                    { borderColor: palette.metrics.completed, backgroundColor: palette.grassSoft },
+                  ]}>
+                  <PixelIcon name="completed" size={11} color={palette.metrics.completed} />
+                  <Text
+                    style={[
+                      styles.heardText,
+                      { color: palette.textPrimary, fontFamily: font('bold') },
+                    ]}>
+                    Heard
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          </View>
+        ) : callLoading ? (
           <View style={styles.callLoadingRow}>
             <PixelLoader label={t('call.checking')} />
             <Text
@@ -446,65 +603,15 @@ export default function QuestHomeScreen() {
 
             {/* Action row: Listen, Why this?, I feel different */}
             <View style={styles.callActions}>
-              <Pressable
-                onPress={() => void handleListenCall()}
-                accessibilityRole="button"
-                accessibilityLabel={
-                  callSpeaking
-                    ? t('call.stop')
-                    : callAudioLoading
-                      ? t('call.playing')
-                      : t('call.listen')
-                }
-                style={[
-                  styles.callActionBtn,
-                  styles.listenBtnRow,
-                  {
-                    borderColor: callSpeaking
-                      ? '#35C759'
-                      : callAudioLoading
-                        ? '#FFD12E'
-                        : palette.borderStrong,
-                    backgroundColor: callSpeaking
-                      ? '#35C759'
-                      : callAudioLoading
-                        ? '#FFD12E'
-                        : palette.accent,
-                  },
-                ]}>
-                <PixelIcon
-                  name="speaker"
-                  size={14}
-                  color={callSpeaking || callAudioLoading ? '#111827' : palette.onAccent}
-                />
-                {callAudioLoading ? (
-                  <PixelLoader size={4} color="#111827" label="Loading audio" />
-                ) : null}
-                <Text
-                  style={[
-                    styles.callActionText,
-                    {
-                      color:
-                        callSpeaking || callAudioLoading
-                          ? '#111827'
-                          : palette.onAccent,
-                      fontFamily: font('bold'),
-                    },
-                  ]}>
-                  {callSpeaking
-                    ? t('call.stop')
-                    : callAudioLoading
-                      ? t('call.playing')
-                      : t('call.listen')}
-                </Text>
-              </Pressable>
+              {renderListenButton(false)}
 
               <Pressable
                 onPress={() => setShowWhy((w) => !w)}
                 accessibilityRole="button"
-                style={[
+                style={({ pressed }) => [
                   styles.callActionBtn,
                   { borderColor: palette.borderStrong, backgroundColor: palette.cardSoft },
+                  pressed && styles.btnPressed,
                 ]}>
                 <Text
                   style={[
@@ -518,9 +625,10 @@ export default function QuestHomeScreen() {
               <Pressable
                 onPress={handleFeelDifferent}
                 accessibilityRole="button"
-                style={[
+                style={({ pressed }) => [
                   styles.callActionBtn,
                   { borderColor: palette.borderStrong, backgroundColor: palette.cardSoft },
+                  pressed && styles.btnPressed,
                 ]}>
                 <Text
                   style={[
@@ -893,14 +1001,58 @@ const styles = StyleSheet.create({
     fontSize: 11,
     marginTop: 2,
   },
+  callHeaderRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  caretBox: {
+    width: 28,
+    height: 28,
+    borderRadius: 6,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  collapseCaret: {
+    fontSize: 13,
+    lineHeight: 15,
+    fontWeight: '700',
+  },
+  collapsedBody: {
+    gap: 8,
+  },
+  collapsedSummary: {
+    fontSize: 12.5,
+    lineHeight: 17,
+  },
+  collapsedBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  heardTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    marginLeft: 'auto',
+  },
+  heardText: {
+    fontSize: 11,
+  },
   callBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: Radii.pill,
-    borderWidth: 1.5,
+    paddingVertical: 5,
+    borderRadius: 6,
+    borderWidth: 2,
   },
   decisionDot: {
     width: 8,
@@ -1009,22 +1161,34 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   callActionBtn: {
+    minHeight: 36,
     paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: Radii.pill,
-    borderWidth: 1,
+    paddingVertical: 7,
+    borderRadius: 6,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  callActionBtnCompact: {
+    minHeight: 34,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
   },
   listenBtnRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
+  btnPressed: {
+    opacity: 0.82,
+    transform: [{ scale: 0.97 }],
+  },
   callActionText: {
     fontSize: 12,
   },
   whyBox: {
-    borderRadius: Radii.md,
-    borderWidth: 1,
+    borderRadius: 6,
+    borderWidth: 1.5,
     padding: 10,
     gap: 4,
   },
@@ -1044,7 +1208,8 @@ const styles = StyleSheet.create({
   retryChip: {
     paddingHorizontal: 12,
     paddingVertical: 7,
-    borderRadius: Radii.pill,
+    borderRadius: 6,
+    borderWidth: 2,
   },
   callError: {
     fontSize: 12,
