@@ -1,5 +1,5 @@
-import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import React, { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { JourneyShell } from '@/components/journey-shell';
@@ -8,20 +8,81 @@ import {
   KeyValueRow,
   MacroRow,
   ScreenCard,
+  ScreenChip,
   ScreenLabel,
   ScreenSub,
   ScreenTopRow,
   StatHero,
   VerticalBars,
 } from '@/components/journey-ui';
-import { JourneyColors } from '@/constants/journey-theme';
+import { JourneyColors, JourneyFonts } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
 import { WEEKLY_VOLUME_HISTORY } from '@/data/mock-data';
+import { useLiveAudio } from '@/hooks/use-live-audio';
+import { playWavBase64, sarvamAi } from '@/services/sarvam-ai';
 
 export default function WeeklyAnalyticsScreen() {
   const router = useRouter();
-  const { todayVolumeKg, totalWeeklyVolumeKg, sessionsCount, muscleSplit, overloadAccepted } =
-    useJourney();
+  const {
+    todayVolumeKg,
+    totalWeeklyVolumeKg,
+    sessionsCount,
+    muscleSplit,
+    overloadAccepted,
+    appLanguage,
+  } = useJourney();
+  const { isRecording, durationSec, startRecording, stopRecording } = useLiveAudio(10);
+
+  const [consent, setConsent] = useState(false);
+  const [voiceId, setVoiceId] = useState<string | null>(null);
+  const [pepTalk, setPepTalk] = useState('');
+  const [pepStatus, setPepStatus] = useState<string | null>(null);
+  const [pepAudio, setPepAudio] = useState<string | null>(null);
+
+  const handleRecordAndClone = async () => {
+    if (!consent) {
+      setPepStatus('Please tick the voice cloning consent box first.');
+      return;
+    }
+    if (isRecording) {
+      setPepStatus('Generating pep talk in your voice...');
+      const uri = await stopRecording();
+      const res = await sarvamAi.generateVoiceClonePepTalk({
+        consent: true,
+        refAudioUri: voiceId ? null : uri,
+        voiceId: voiceId ?? undefined,
+        summaryText: `${sessionsCount} sessions, ${totalWeeklyVolumeKg} kg lifted this week.`,
+        language: appLanguage,
+      });
+      if (res.error) {
+        setPepStatus(res.error);
+        return;
+      }
+      if (res.voiceId) setVoiceId(res.voiceId);
+      if (res.pepTalk) setPepTalk(res.pepTalk);
+      if (res.audioBase64) {
+        setPepAudio(res.audioBase64);
+        await playWavBase64(res.audioBase64);
+      }
+      setPepStatus('Pep talk ready in your cloned voice!');
+    } else {
+      const ok = await startRecording();
+      if (ok) setPepStatus('Recording voice sample (speak 5-10 seconds)...');
+    }
+  };
+
+  const handleDeleteVoice = async () => {
+    if (!voiceId) return;
+    setPepStatus('Deleting cloned voice...');
+    const res = await sarvamAi.deleteClonedVoice(voiceId);
+    if (res.deleted) {
+      setVoiceId(null);
+      setPepAudio(null);
+      setPepStatus('Cloned voice permanently deleted.');
+    } else {
+      setPepStatus(res.error ?? 'Delete failed.');
+    }
+  };
 
   const maxVol = Math.max(todayVolumeKg, ...WEEKLY_VOLUME_HISTORY.map((d) => d.kg), 1);
   const bars = [
@@ -66,6 +127,41 @@ export default function WeeklyAnalyticsScreen() {
             color={m.label === 'Chest' ? JourneyColors.coral : JourneyColors.emerald}
           />
         ))}
+      </ScreenCard>
+
+      {/* Item 7: Content Studio / Voice Cloning — Weekly Pep Talk */}
+      <ScreenCard style={{ gap: 8 }}>
+        <ScreenLabel>Weekly Pep Talk (Cloned Voice · Consent Required)</ScreenLabel>
+        <Pressable
+          onPress={() => setConsent((c) => !c)}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Text style={{ color: JourneyColors.text, fontFamily: JourneyFonts.mono, fontSize: 12 }}>
+            {consent ? '[x]' : '[ ]'} I consent to clone my voice for this pep talk.
+          </Text>
+        </Pressable>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <ScreenChip
+            label={isRecording ? `Stop & Generate (${durationSec}s)` : 'Record Voice & Pep Talk'}
+            active={consent}
+            onPress={handleRecordAndClone}
+          />
+          {pepAudio ? (
+            <ScreenChip label="Replay" onPress={() => playWavBase64(pepAudio)} />
+          ) : null}
+          {voiceId ? (
+            <ScreenChip label="Delete Voice Clone" color={JourneyColors.coral} onPress={handleDeleteVoice} />
+          ) : null}
+        </View>
+        {pepStatus ? (
+          <Text style={{ color: JourneyColors.textMuted, fontSize: 11.5, fontFamily: JourneyFonts.mono }}>
+            {pepStatus}
+          </Text>
+        ) : null}
+        {pepTalk ? (
+          <Text style={{ color: JourneyColors.text, fontSize: 13, lineHeight: 19, fontFamily: JourneyFonts.sans }}>
+            “{pepTalk}”
+          </Text>
+        ) : null}
       </ScreenCard>
 
       <View style={styles.spacer} />

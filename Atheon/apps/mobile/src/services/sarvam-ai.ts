@@ -32,7 +32,7 @@ export type TodaysCallResult = {
 let activeWebAudio: HTMLAudioElement | null = null;
 let activeNativePlayer: ReturnType<typeof createAudioPlayer> | null = null;
 
-async function playWavBase64(audioBase64: string): Promise<boolean> {
+export async function playWavBase64(audioBase64: string): Promise<boolean> {
   const dataUri = `data:audio/wav;base64,${audioBase64}`;
   if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof Audio !== 'undefined') {
     if (activeWebAudio) {
@@ -351,5 +351,175 @@ export const sarvamAi = {
       return `Paneer tikka / chicken tikka (180 g) + 2 rotis + salad · ~480 kcal, ${Math.min(48, proteinLeft)} g protein`;
     }
     return `Dal + 2 rotis + 150 g curd · ~${Math.min(420, Math.max(250, kcalLeft))} kcal, balanced macros`;
+  },
+
+  async dictateWorkout(
+    audioUri: string | null,
+    language: SarvamLanguageCode = 'en-IN',
+  ): Promise<{
+    transcript: string;
+    text: string;
+    sets: { exercise: string; reps: number; weightKg: number | null }[];
+    model?: string;
+    error?: string;
+  }> {
+    if (!audioUri) {
+      return { transcript: '', text: '', sets: [], error: 'No audio captured.' };
+    }
+    const encoded = await blobUriToBase64(audioUri);
+    if (!encoded?.base64) {
+      return { transcript: '', text: '', sets: [], error: 'Could not read audio clip.' };
+    }
+    try {
+      const res = await fetch(`${API_BASE_URL}/ai/dictate-workout`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          audioBase64: encoded.base64,
+          mimeType: encoded.mimeType,
+          language,
+        }),
+      });
+      if (!res.ok) {
+        return { transcript: '', text: '', sets: [], error: `Dictate failed (${res.status})` };
+      }
+      const data = (await res.json()) as {
+        transcript?: string;
+        text?: string;
+        sets?: { exercise: string; reps: number; weightKg: number | null }[];
+        model?: string;
+      };
+      return {
+        transcript: data.transcript ?? '',
+        text: data.text ?? data.transcript ?? '',
+        sets: Array.isArray(data.sets) ? data.sets : [],
+        model: data.model,
+      };
+    } catch {
+      return {
+        transcript: '',
+        text: '',
+        sets: [],
+        error: `Cannot reach Sarvam AI server at ${API_BASE_URL}.`,
+      };
+    }
+  },
+
+  async analyzeMealPhoto(
+    imageBase64: string,
+    mimeType = 'image/jpeg',
+  ): Promise<{ items: ParsedMealItem[]; model?: string; error?: string }> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/ai/analyze-meal-photo`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageBase64, mimeType }),
+      });
+      if (!res.ok) {
+        return { items: [], error: `Vision failed (${res.status})` };
+      }
+      const data = (await res.json()) as { items?: ParsedMealItem[]; model?: string };
+      return { items: Array.isArray(data.items) ? data.items : [], model: data.model };
+    } catch {
+      return { items: [], error: `Cannot reach Sarvam AI server at ${API_BASE_URL}.` };
+    }
+  },
+
+  async parsePlanPdf(
+    pdfBase64: string,
+    language: SarvamLanguageCode = 'en-IN',
+  ): Promise<{ status: string; markdown: string; jobId?: string; error?: string }> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/ai/parse-plan-pdf`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pdfBase64, language }),
+      });
+      if (!res.ok) {
+        return { status: 'error', markdown: '', error: `DocAI failed (${res.status})` };
+      }
+      const data = (await res.json()) as {
+        status?: string;
+        jobId?: string;
+        results?: { documents?: { pages?: { markdown?: string; content?: string }[] }[] };
+      };
+      const pages = data.results?.documents?.[0]?.pages ?? [];
+      const md = pages
+        .map((p) => p.markdown ?? p.content ?? '')
+        .filter(Boolean)
+        .join('\n\n');
+      return {
+        status: data.status ?? 'completed',
+        markdown: md,
+        jobId: data.jobId,
+      };
+    } catch {
+      return {
+        status: 'error',
+        markdown: '',
+        error: `Cannot reach Sarvam AI server at ${API_BASE_URL}.`,
+      };
+    }
+  },
+
+  async generateVoiceClonePepTalk(input: {
+    consent: boolean;
+    refAudioUri?: string | null;
+    voiceId?: string;
+    summaryText: string;
+    language: SarvamLanguageCode;
+  }): Promise<{
+    voiceId?: string;
+    pepTalk?: string;
+    audioBase64?: string;
+    error?: string;
+  }> {
+    let refAudioBase64: string | undefined;
+    let refMimeType: string | undefined;
+    if (!input.voiceId && input.refAudioUri) {
+      const enc = await blobUriToBase64(input.refAudioUri);
+      if (enc) {
+        refAudioBase64 = enc.base64;
+        refMimeType = enc.mimeType;
+      }
+    }
+    try {
+      const res = await fetch(`${API_BASE_URL}/ai/voice-clone/peptalk`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          consent: input.consent,
+          refAudioBase64,
+          refMimeType,
+          voiceId: input.voiceId,
+          summaryText: input.summaryText,
+          language: input.language,
+        }),
+      });
+      if (!res.ok) {
+        const body = await res.text();
+        return { error: `Voice clone failed (${res.status}): ${body}` };
+      }
+      const data = (await res.json()) as {
+        voiceId?: string;
+        pepTalk?: string;
+        audioBase64?: string;
+      };
+      return data;
+    } catch {
+      return { error: `Cannot reach Sarvam AI server at ${API_BASE_URL}.` };
+    }
+  },
+
+  async deleteClonedVoice(voiceId: string): Promise<{ deleted: boolean; error?: string }> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/ai/voice-clone/${encodeURIComponent(voiceId)}`, {
+        method: 'DELETE',
+      });
+      if (!res.ok) return { deleted: false, error: `Delete failed (${res.status})` };
+      return { deleted: true };
+    } catch {
+      return { deleted: false, error: `Cannot reach Sarvam AI server at ${API_BASE_URL}.` };
+    }
   },
 };

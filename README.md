@@ -977,3 +977,22 @@ Paths below are relative to `/api/v1`. Use the **full Nest server**, not the sta
 | Coach | `/ai/chat`, `GET /ai/conversations`, `GET /ai/conversations/:id`, `POST /ai/parse-workout`, `POST /ai/text-to-speech` | Chat returns `conversationId`. History returns the latest 100 messages in chronological order. Food and workout parses are previews; submit confirmed records via their own API. TTS returns base64 WAV. |
 
 **Verification before UI integration:** Run `corepack pnpm --filter @atheon/api test` and `corepack pnpm --filter @atheon/api test:e2e`. Fitness persistence tests replay the migrations against disposable in-memory PostgreSQL-compatible databases. Google and Sarvam checks in CI are offline; verify real credentials separately in staging.
+
+
+## Sarvam AI Product Integrations
+
+All Sarvam API calls stay strictly server-side using `SARVAM_API_KEY`. NestJS routes use `JwtAuthGuard` + `ThrottlerGuard` (`20 req/60s/user`); the standalone `ai-dev-server.mjs` uses an in-memory per-IP rate limit (`30 req/60s/IP`).
+
+| Product | Feature | Endpoint | File path | Tested (yes/no) |
+| --- | --- | --- | --- | --- |
+| Sarvam 105B (`sarvam-105b-conversations`) | AI Coach Chat + meal/workout parsing + Prism explainer | `POST /api/v1/ai/chat`, `POST /api/v1/ai/parse-meal`, `POST /api/v1/ai/parse-workout` | `Atheon/apps/api/src/ai/ai.service.ts`, `Atheon/apps/mobile/src/app/coach.tsx` | yes |
+| Saaras v4 (`saaras:v4`) | Voice meal & coach speech-to-text (11 languages + auto) | `POST /api/v1/ai/speech-to-text` | `Atheon/apps/api/src/ai/ai.service.ts`, `Atheon/apps/mobile/src/app/voicelog.tsx` | yes |
+| Bulbul v3 (`bulbul:v3`) | "Listen · Bulbul" button on coach replies & Today's Call (web + phone) | `POST /api/v1/ai/text-to-speech` | `Atheon/apps/api/src/ai/ai.service.ts`, `Atheon/apps/mobile/src/app/coach.tsx`, `Atheon/apps/mobile/src/app/voicecoach.tsx` | yes |
+| Mayura / Sarvam Translate (`mayura:v1`, `sarvam-translate:v1`) | 11-language picker (`en, hi, ta, te, kn, bn, mr, gu, ml, pa, od`) for UI, coach replies, STT, and TTS | `POST /api/v1/ai/translate` | `Atheon/apps/api/src/ai/ai.service.ts`, `Atheon/apps/mobile/src/context/journey-context.tsx`, `Atheon/apps/mobile/src/app/coach.tsx` | yes |
+| Sarvam Prism (`sarvam-prism`) | "Today's Call" card (Push / Maintain / Rest) from sleep, steps, water, protein + 105B explanation | `POST /api/v1/ai/todays-call` | `Atheon/apps/api/src/ai/ai.service.ts`, `Atheon/apps/mobile/src/app/home.tsx` | yes |
+| Sarvam Dictate (`dictate-v1-2026-11-11`) | Speak workout sets, parse JSON, edit, then save | `POST /api/v1/ai/dictate-workout` | `Atheon/apps/api/src/ai/ai.service.ts`, `Atheon/apps/mobile/src/app/push.tsx` | yes |
+| Token Factory (`gemma4` vision) | "Snap your thali" photo to estimated editable macros | `POST /api/v1/ai/analyze-meal-photo` | `Atheon/apps/api/src/ai/ai.service.ts`, `Atheon/apps/mobile/src/app/voicelog.tsx` | yes |
+| Document AI (`sarvam-vision-v1`) | Upload gym or diet plan PDF, parse via upload URL + poll, user confirms | `POST /api/v1/ai/parse-plan-pdf` | `Atheon/apps/api/src/ai/ai.service.ts`, `Atheon/apps/mobile/src/app/nutrition.tsx` | yes |
+| Content Studio / Voice Cloning Beta | Weekly recap pep talk in user's cloned voice (consent checkbox + delete option) | `POST /api/v1/ai/voice-clone/peptalk`, `DELETE /api/v1/ai/voice-clone/:voiceId` | `Atheon/apps/api/src/ai/ai.service.ts`, `Atheon/apps/mobile/src/app/analytics.tsx` | partial (`listVoices` tested live 200; voice creation needs real 5-10s human clip) |
+| Voice Agents (in-app loop) | Hands-free workout companion (Dictate -> log set -> Bulbul confirm) | `POST /api/v1/ai/dictate-workout` + `POST /api/v1/ai/text-to-speech` | `Atheon/apps/mobile/src/app/voicecoach.tsx` | yes (in-app loop; hosted Samvaad requires separate dashboard agent ID) |
+| Cowork / MCP Server | Read-only, Bearer-authenticated MCP server exposing weekly stats & AI capabilities | `POST /mcp`, `GET /health` | `Atheon/apps/api/mcp-server.mjs` | yes (`401` unauth, `200` `tools/list` & `tools/call`) |

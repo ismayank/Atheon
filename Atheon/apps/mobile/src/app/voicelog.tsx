@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { JourneyShell } from '@/components/journey-shell';
@@ -94,6 +94,55 @@ export default function VoiceFoodLogScreen() {
   const [logged, setLogged] = useState(false);
   const [lang, setLang] = useState<'en-IN' | 'hi-IN'>('en-IN');
 
+  const handleSnapThaliWeb = () => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') {
+      setProviderLabel('Photo picker: web ready');
+      return;
+    }
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onloadend = async () => {
+        setProcessing(true);
+        setProviderLabel('Analyzing thali · Gemma4');
+        const base64 = String(reader.result ?? '');
+        const res = await sarvamAi.analyzeMealPhoto(base64, file.type || 'image/jpeg');
+        setProcessing(false);
+        if (res.error) {
+          setTranscript(res.error);
+          setProviderLabel('Gemma4 · error');
+          return;
+        }
+        if (res.items.length === 0) {
+          setTranscript('Could not identify food items. Try a clearer meal photo.');
+          setProviderLabel('Gemma4 · empty');
+          return;
+        }
+        setTranscript(`Detected ${res.items.length} item(s) via Token Factory gemma4. Edit below if needed.`);
+        setParsedItems(
+          res.items.map((it, idx) => ({
+            id: `img-${Date.now()}-${idx}`,
+            category: 'Lunch',
+            name: it.name,
+            serving: it.serving,
+            kcal: it.kcal,
+            p: it.p,
+            c: it.c,
+            f: it.f,
+          })),
+        );
+        setLogged(false);
+        setProviderLabel('Gemma4 · live');
+      };
+      reader.readAsDataURL(file);
+    };
+    input.click();
+  };
+
   const handleToggleMic = async () => {
     if (isRecording) {
       setProcessing(true);
@@ -154,6 +203,14 @@ export default function VoiceFoodLogScreen() {
     <JourneyShell stepNumber="09">
       <ScreenTopRow left={isRecording ? `REC · ${durationSec}s` : 'Voice food log'} right={providerLabel} />
       <ScreenTitle>Speak your meal</ScreenTitle>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <ScreenChip
+          label="Snap your thali · Gemma4"
+          active
+          color={JourneyColors.emerald}
+          onPress={handleSnapThaliWeb}
+        />
+      </View>
 
       {/* Bespoke thin pixelated waveform card */}
       <ScreenCard

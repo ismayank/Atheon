@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   NotFoundException,
   Param,
@@ -16,10 +17,13 @@ import { ReportsService } from '../reports/reports.service.js';
 import {
   AudioDto,
   ChatDto,
+  MealPhotoDto,
+  PlanPdfDto,
   SynthesisDto,
   TodaysCallDto,
   TranscriptDto,
   TranslateDto,
+  VoiceClonePepTalkDto,
 } from './ai.dto.js';
 import { AiService } from './ai.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -167,5 +171,47 @@ export class AiController {
   })
   parseWorkout(@Body() body: TranscriptDto) {
     return this.aiService.parseWorkout(body.transcript);
+  }
+
+  @Post('dictate-workout')
+  @ApiOperation({
+    summary: 'Transcribe and extract strength sets via Sarvam Dictate',
+  })
+  dictateWorkout(@Body() body: AudioDto) {
+    return this.aiService.dictateWorkout(
+      body.audioBase64,
+      body.mimeType,
+      body.language && body.language !== 'unknown' ? body.language : 'en-IN',
+    );
+  }
+
+  @Post('analyze-meal-photo')
+  @ApiOperation({
+    summary: 'Estimate editable meal macros from a photo via Token Factory gemma4',
+  })
+  analyzeMealPhoto(@Body() body: MealPhotoDto) {
+    return this.aiService.analyzeMealPhoto(body.imageBase64, body.mimeType);
+  }
+
+  @Post('parse-plan-pdf')
+  @ApiOperation({
+    summary: 'Parse a gym or diet plan PDF via Sarvam Document AI (sarvam-vision-v1)',
+  })
+  parsePlanPdf(@Body() body: PlanPdfDto) {
+    return this.aiService.parsePlanPdf(body.pdfBase64, body.language);
+  }
+
+  @Post('voice-clone/peptalk')
+  @ApiOperation({
+    summary: 'Generate a weekly recap pep talk in the user cloned voice (consent required)',
+  })
+  voiceClonePepTalk(@Body() body: VoiceClonePepTalkDto) {
+    return this.aiService.voiceClonePepTalk(body);
+  }
+
+  @Delete('voice-clone/:voiceId')
+  @ApiOperation({ summary: 'Delete a cloned voice from Sarvam Voice Library' })
+  deleteClonedVoice(@Param('voiceId') voiceId: string) {
+    return this.aiService.deleteClonedVoice(voiceId);
   }
 }

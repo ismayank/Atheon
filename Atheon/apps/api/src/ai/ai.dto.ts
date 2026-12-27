@@ -181,3 +181,63 @@ export class AudioDto {
   @IsIn([...SARVAM_LANGUAGES, 'unknown'])
   language?: SarvamLanguageCode | 'unknown';
 }
+
+export class MealPhotoDto {
+  @ApiProperty({ description: 'Base64 meal image or data URL (<= 5 MiB decoded).' })
+  @IsString()
+  @Length(40, 7_500_000)
+  imageBase64!: string;
+
+  @ApiPropertyOptional({ example: 'image/jpeg' })
+  @ValidateIf((_, v) => v !== undefined)
+  @IsString()
+  @MaxLength(80)
+  mimeType?: string;
+}
+
+export class PlanPdfDto {
+  @ApiProperty({ description: 'Base64 PDF file or data URL (<= 10 MiB decoded).' })
+  @IsString()
+  @Length(20, 14_000_000)
+  pdfBase64!: string;
+
+  @ApiPropertyOptional({ enum: SARVAM_LANGUAGES, default: 'en-IN' })
+  @ValidateIf((_, v) => v !== undefined)
+  @IsIn(SARVAM_LANGUAGES)
+  language?: SarvamLanguageCode;
+}
+
+export class VoiceClonePepTalkDto {
+  @ApiProperty({ description: 'Explicit user consent to clone their voice.' })
+  @IsBoolean()
+  consent!: boolean;
+
+  @ApiPropertyOptional({ description: 'Base64 reference audio clip.' })
+  @ValidateIf((_, v) => v !== undefined)
+  @IsString()
+  @MaxLength(7_500_000)
+  refAudioBase64?: string;
+
+  @ApiPropertyOptional({ example: 'audio/mp4' })
+  @ValidateIf((_, v) => v !== undefined)
+  @IsString()
+  @MaxLength(80)
+  refMimeType?: string;
+
+  @ApiPropertyOptional({ description: 'Existing Sarvam cloned voice ID.' })
+  @ValidateIf((_, v) => v !== undefined)
+  @IsString()
+  @MaxLength(200)
+  voiceId?: string;
+
+  @ApiPropertyOptional({ maxLength: 1000 })
+  @ValidateIf((_, v) => v !== undefined)
+  @IsString()
+  @MaxLength(1000)
+  summaryText?: string;
+
+  @ApiPropertyOptional({ enum: SARVAM_LANGUAGES, default: 'en-IN' })
+  @ValidateIf((_, v) => v !== undefined)
+  @IsIn(SARVAM_LANGUAGES)
+  language?: SarvamLanguageCode;
+}

@@ -14,6 +14,8 @@ import {
 import { JourneyColors, JourneyFonts, JourneyRadii } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
 import { MuscleGroup } from '@/data/mock-data';
+import { useLiveAudio } from '@/hooks/use-live-audio';
+import { sarvamAi } from '@/services/sarvam-ai';
 
 function fmtTimer(sec: number) {
   const m = Math.floor(sec / 60);
@@ -32,7 +34,61 @@ export default function PushDayScreen() {
     todayVolumeKg,
     workoutDone,
     finishWorkout,
+    appLanguage,
   } = useJourney();
+  const { isRecording, durationSec, startRecording, stopRecording } = useLiveAudio(12);
+
+  const [dictateStatus, setDictateStatus] = useState<string | null>(null);
+  const [dictatedSets, setDictatedSets] = useState<
+    { exercise: string; reps: string; weightKg: string }[]
+  >([]);
+
+  const handleDictateSet = async () => {
+    if (isRecording) {
+      setDictateStatus('Parsing via Sarvam Dictate...');
+      const uri = await stopRecording();
+      const res = await sarvamAi.dictateWorkout(uri, appLanguage);
+      if (res.error) {
+        setDictateStatus(res.error);
+        return;
+      }
+      if (res.sets.length === 0) {
+        setDictateStatus(
+          res.text ? `Heard: "${res.text}" (no sets detected)` : 'No speech detected.',
+        );
+        return;
+      }
+      setDictatedSets(
+        res.sets.map((s) => ({
+          exercise: s.exercise,
+          reps: String(s.reps),
+          weightKg: s.weightKg === null ? '0' : String(s.weightKg),
+        })),
+      );
+      setDictateStatus(`Parsed ${res.sets.length} set(s) · edit then save`);
+    } else {
+      const ok = await startRecording();
+      if (ok) setDictateStatus('Listening... e.g. "Bench press 60 kg 8 reps"');
+    }
+  };
+
+  const handleSaveDictatedSets = () => {
+    for (const s of dictatedSets) {
+      const weight = Number(s.weightKg) || 0;
+      const reps = Math.max(1, Math.round(Number(s.reps) || 1));
+      const match = exercises.find(
+        (ex) => ex.name.toLowerCase().includes(s.exercise.toLowerCase()) ||
+          s.exercise.toLowerCase().includes(ex.name.toLowerCase()),
+      );
+      if (match) {
+        addSet(match.id, weight, reps);
+      } else {
+        addExercise(s.exercise, 'Chest');
+      }
+    }
+    setDictatedSets([]);
+    setDictateStatus('Saved to workout!');
+  };
 
   const [elapsedSec, setElapsedSec] = useState(2480);
   const [restSec, setRestSec] = useState(90);
@@ -73,6 +129,62 @@ export default function PushDayScreen() {
       <ScreenTopRow left={`LIVE · ${fmtTimer(elapsedSec)}`} right={`${todayVolumeKg.toLocaleString('en-IN')} KG`} />
       <ScreenTitle>Push Day</ScreenTitle>
       <ScreenSub>Tap any set to mark done. Long-press to remove. Everything feeds Weekly Analytics live.</ScreenSub>
+
+      {/* Item 4: Sarvam Dictate — Speak Workout Sets */}
+      <ScreenCard style={styles.exCard}>
+        <View style={styles.exHead}>
+          <Text style={styles.exTitle}>Dictate Workout Set</Text>
+          <ScreenChip
+            label={isRecording ? `Stop (${durationSec}s)` : 'Speak Set'}
+            active={isRecording}
+            color={isRecording ? JourneyColors.coral : JourneyColors.emerald}
+            onPress={handleDictateSet}
+          />
+        </View>
+        {dictateStatus ? <Text style={styles.exMuscle}>{dictateStatus}</Text> : null}
+        {dictatedSets.map((s, idx) => (
+          <View key={idx} style={{ flexDirection: 'row', gap: 6, marginTop: 4 }}>
+            <TextInput
+              style={[styles.input, { flex: 2 }]}
+              value={s.exercise}
+              onChangeText={(v) =>
+                setDictatedSets((prev) =>
+                  prev.map((row, i) => (i === idx ? { ...row, exercise: v } : row)),
+                )
+              }
+              placeholder="Exercise"
+              placeholderTextColor={JourneyColors.textSubtle}
+            />
+            <TextInput
+              style={[styles.input, { flex: 1 }]}
+              value={s.weightKg}
+              keyboardType="numeric"
+              onChangeText={(v) =>
+                setDictatedSets((prev) =>
+                  prev.map((row, i) => (i === idx ? { ...row, weightKg: v } : row)),
+                )
+              }
+              placeholder="kg"
+              placeholderTextColor={JourneyColors.textSubtle}
+            />
+            <TextInput
+              style={[styles.input, { flex: 1 }]}
+              value={s.reps}
+              keyboardType="numeric"
+              onChangeText={(v) =>
+                setDictatedSets((prev) =>
+                  prev.map((row, i) => (i === idx ? { ...row, reps: v } : row)),
+                )
+              }
+              placeholder="reps"
+              placeholderTextColor={JourneyColors.textSubtle}
+            />
+          </View>
+        ))}
+        {dictatedSets.length > 0 ? (
+          <JourneyButton label="Save Dictated Sets" onPress={handleSaveDictatedSets} />
+        ) : null}
+      </ScreenCard>
 
       {exercises.map((ex) => {
         const doneCount = ex.sets.filter((s) => s.done).length;

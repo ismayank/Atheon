@@ -18,9 +18,11 @@ import { SARVAM_LANGUAGES, sarvamAi } from '@/services/sarvam-ai';
 
 export default function VoiceCoachScreen() {
   const router = useRouter();
-  const { coachSnapshot, appLanguage, setAppLanguage } = useJourney();
+  const { coachSnapshot, appLanguage, setAppLanguage, exercises, addSet, addExercise } =
+    useJourney();
   const { isRecording, levels, durationSec, error, startRecording, stopRecording } = useLiveAudio(16);
 
+  const [mode, setMode] = useState<'coach' | 'workout'>('coach');
   const [replyText, setReplyText] = useState(
     'Tap the glowing orb and ask about your workouts, macros, steps, or diet plan.',
   );
@@ -31,8 +33,40 @@ export default function VoiceCoachScreen() {
   const handleOrbPress = async () => {
     setTtsError(null);
     if (isRecording) {
-      setStatusLabel('Transcribing...');
       const uri = await stopRecording();
+      if (mode === 'workout') {
+        setStatusLabel('Logging set via Dictate...');
+        const dict = await sarvamAi.dictateWorkout(uri, appLanguage);
+        if (dict.error) {
+          setStatusLabel('Dictate error');
+          setTtsError(dict.error);
+          return;
+        }
+        setTranscript(dict.text || dict.transcript);
+        if (dict.sets.length === 0) {
+          const msg = 'No workout set detected. Say exercise, weight, and reps.';
+          setReplyText(msg);
+          await sarvamAi.speakText(msg, appLanguage);
+          setStatusLabel('Workout companion ready');
+          return;
+        }
+        for (const s of dict.sets) {
+          const weight = s.weightKg ?? 0;
+          const match = exercises.find((ex) =>
+            ex.name.toLowerCase().includes(s.exercise.toLowerCase()),
+          );
+          if (match) addSet(match.id, weight, s.reps);
+          else addExercise(s.exercise, 'Chest');
+        }
+        const summary = `Logged ${dict.sets.map((s) => `${s.exercise} ${s.weightKg ?? 0} kg for ${s.reps} reps`).join(', ')}.`;
+        setReplyText(summary);
+        setStatusLabel('Confirming via Bulbul...');
+        await sarvamAi.speakText(summary, appLanguage);
+        setStatusLabel('Hands-free set logged!');
+        return;
+      }
+
+      setStatusLabel('Transcribing...');
       const stt = await sarvamAi.transcribeAudio(uri, appLanguage);
       if (stt.provider === 'error' || !stt.transcript) {
         setStatusLabel('No speech detected');
@@ -49,7 +83,11 @@ export default function VoiceCoachScreen() {
       setStatusLabel(`Saaras + 105B + Bulbul · ${appLanguage.split('-')[0].toUpperCase()}`);
     } else {
       const ok = await startRecording();
-      if (ok) setStatusLabel('Listening live...');
+      if (ok) {
+        setStatusLabel(
+          mode === 'workout' ? 'Listening for set (hands-free)...' : 'Listening live...',
+        );
+      }
     }
   };
 
@@ -114,6 +152,18 @@ export default function VoiceCoachScreen() {
       </ScreenCard>
 
       <View style={styles.chips}>
+        <ScreenChip
+          label="Coach Chat"
+          active={mode === 'coach'}
+          color={JourneyColors.emerald}
+          onPress={() => setMode('coach')}
+        />
+        <ScreenChip
+          label="Hands-Free Logger"
+          active={mode === 'workout'}
+          color={JourneyColors.cyan}
+          onPress={() => setMode('workout')}
+        />
         <ScreenChip label="Listen · Bulbul" active onPress={handleListen} />
       </View>
 

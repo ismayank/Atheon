@@ -128,6 +128,10 @@ const server = http.createServer(async (req, res) => {
         ttsModel: 'bulbul:v3',
         translateModels: ['mayura:v1', 'sarvam-translate:v1'],
         decisionModel: 'sarvam-prism',
+        dictateModel: 'dictate-v1-2026-11-11',
+        visionModel: 'gemma4',
+        docAiModel: 'sarvam-vision-v1',
+        voiceCloningAvailable: true,
         supportedLanguages: SUPPORTED_LANGUAGES,
         rateLimit: { max: RATE_LIMIT_MAX, windowMs: RATE_WINDOW_MS },
       });
@@ -426,6 +430,243 @@ const server = http.createServer(async (req, res) => {
         }));
       }
       return sendJson(res, 200, { items, provider: 'sarvam-backend' });
+    }
+
+    if (req.method === 'POST' && url === '/api/v1/ai/dictate-workout') {
+      const { audioBase64 = '', mimeType = 'audio/mp4', language = 'en-IN' } = await readJson(req);
+      const clean = String(audioBase64).includes(',')
+        ? String(audioBase64).split(',')[1]
+        : String(audioBase64);
+      const buffer = Buffer.from(clean, 'base64');
+      let ext = 'm4a';
+      let cleanMime = String(mimeType).split(';')[0].trim().toLowerCase();
+      if (buffer.length >= 12 && buffer.subarray(4, 8).toString('ascii') === 'ftyp') {
+        ext = 'm4a'; cleanMime = 'audio/mp4';
+      } else if (buffer.length >= 4 && buffer.subarray(0, 4).toString('ascii') === 'RIFF') {
+        ext = 'wav'; cleanMime = 'audio/wav';
+      } else if (buffer.length >= 4 && buffer.subarray(0, 4).toString('ascii') === 'OggS') {
+        ext = 'ogg'; cleanMime = 'audio/ogg';
+      } else if (buffer.length >= 4 && buffer[0] === 0x1a && buffer[1] === 0x45) {
+        ext = 'webm'; cleanMime = 'audio/webm';
+      }
+      const file = new File([buffer], `workout.${ext}`, { type: cleanMime });
+      const langCode = SUPPORTED_LANGUAGES.includes(language) ? language : 'en-IN';
+      const dictateLang = langCode === 'od-IN' ? 'or-IN' : langCode;
+      const out = await client.dictate.transcribe({
+        file,
+        language_code: dictateLang,
+        mode: 'codemix',
+        output_rules:
+          'Return ONLY a JSON array of strength sets: [{"exercise": string, "reps": integer, "weightKg": number | null}]. Use null if weight was not spoken. Return [] if no sets were mentioned.',
+      });
+      let sets = [];
+      const rawOut = String(out.output ?? '').trim();
+      const match = rawOut.match(/\[[\s\S]*\]/);
+      if (match) {
+        try {
+          const parsed = JSON.parse(match[0]);
+          sets = parsed.map((s) => ({
+            exercise: String(s.exercise ?? 'Exercise'),
+            reps: Math.max(1, Math.round(Number(s.reps) || 1)),
+            weightKg: s.weightKg === null || s.weightKg === undefined ? null : Math.max(0, Number(s.weightKg) || 0),
+          }));
+        } catch {
+          sets = [];
+        }
+      }
+      return sendJson(res, 200, {
+        transcript: out.transcript ?? '',
+        text: out.text ?? out.transcript ?? '',
+        sets,
+        model: out.model ?? 'dictate-v1',
+        provider: 'sarvam-backend',
+      });
+    }
+
+    if (req.method === 'POST' && url === '/api/v1/ai/analyze-meal-photo') {
+      const { imageBase64 = '', mimeType = 'image/jpeg' } = await readJson(req);
+      const dataUrl = String(imageBase64).startsWith('data:')
+        ? String(imageBase64)
+        : `data:${String(mimeType).split(';')[0].trim() || 'image/jpeg'};base64,${String(imageBase64)}`;
+      if (!dataUrl.includes(',') || dataUrl.length < 40) {
+        return sendJson(res, 400, { message: 'Valid imageBase64 is required.' });
+      }
+      const r = await fetch('https://api.sarvam.ai/v2/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'api-subscription-key': apiKey,
+        },
+        body: JSON.stringify({
+          model: 'gemma4',
+          messages: [
+            {
+              role: 'user',
+              content: [
+                {
+                  type: 'text',
+                  text: 'Identify every food item visible in this meal/thali photo and estimate Indian nutrition macros. Return ONLY a raw JSON array (no markdown fences) where each object has keys: name (string), serving (string), kcal (integer), p (integer protein g), c (integer carb g), f (integer fat g).',
+                },
+                { type: 'image_url', image_url: { url: dataUrl } },
+              ],
+            },
+          ],
+          max_tokens: 500,
+          temperature: 0.2,
+        }),
+      });
+      if (!r.ok) {
+        return sendJson(res, 502, { message: `Token Factory vision failed (${r.status})` });
+      }
+      const data = await r.json();
+      const raw = data.choices?.[0]?.message?.content?.trim() ?? '[]';
+      const match = raw.match(/\[[\s\S]*\]/);
+      let items = [];
+      if (match) {
+        const parsed = JSON.parse(match[0]);
+        items = parsed.map((x) => ({
+          name: String(x.name ?? 'Food item'),
+          serving: String(x.serving ?? '1 serving'),
+          kcal: Math.max(0, Math.round(Number(x.kcal) || 0)),
+          p: Math.max(0, Math.round(Number(x.p) || 0)),
+          c: Math.max(0, Math.round(Number(x.c) || 0)),
+          f: Math.max(0, Math.round(Number(x.f) || 0)),
+        }));
+      }
+      return sendJson(res, 200, {
+        items,
+        model: 'gemma4',
+        estimated: true,
+        requiresConfirmation: true,
+        provider: 'sarvam-backend',
+      });
+    }
+
+    if (req.method === 'POST' && url === '/api/v1/ai/parse-plan-pdf') {
+      const { pdfBase64 = '', language = 'en-IN' } = await readJson(req);
+      const clean = String(pdfBase64).includes(',')
+        ? String(pdfBase64).split(',')[1]
+        : String(pdfBase64);
+      const buffer = Buffer.from(clean, 'base64');
+      if (buffer.length < 16 || buffer.length > 10 * 1024 * 1024) {
+        return sendJson(res, 400, { message: 'Valid PDF (<=10 MiB) is required.' });
+      }
+      const slot = await client.docAi.createUploadUrl({ content_type: 'application/pdf' });
+      const uploadRes = await fetch(slot.url, {
+        method: slot.method || 'PUT',
+        headers: slot.headers || { 'Content-Type': 'application/pdf' },
+        body: buffer,
+      });
+      if (!uploadRes.ok) {
+        return sendJson(res, 502, { message: `DocAI upload failed (${uploadRes.status})` });
+      }
+      const langCode = SUPPORTED_LANGUAGES.includes(language) ? language : 'en-IN';
+      const job = await client.docAi.parse({
+        upload_ids: slot.upload_id,
+        language: langCode,
+        output_format: 'md',
+        digital_text: true,
+      });
+      const jobId = job.job_id;
+      let status = job.status;
+      for (let i = 0; i < 15; i += 1) {
+        if (status === 'completed' || status === 'failed') break;
+        await new Promise((r) => setTimeout(r, 1500));
+        const st = await client.docAi.getStatus(jobId, {});
+        status = st.status;
+      }
+      if (status !== 'completed') {
+        return sendJson(res, 202, {
+          jobId,
+          status,
+          markdown: '',
+          message: 'Document AI job is still processing. Retry shortly.',
+          model: 'sarvam-vision-v1',
+          provider: 'sarvam-backend',
+        });
+      }
+      const results = await client.docAi.getResults(jobId, {});
+      return sendJson(res, 200, {
+        jobId,
+        status,
+        results,
+        requiresConfirmation: true,
+        model: 'sarvam-vision-v1',
+        provider: 'sarvam-backend',
+      });
+    }
+
+    if (req.method === 'POST' && url === '/api/v1/ai/voice-clone/peptalk') {
+      const {
+        consent = false,
+        refAudioBase64 = '',
+        refMimeType = 'audio/mp4',
+        voiceId = '',
+        summaryText = '',
+        language = 'en-IN',
+      } = await readJson(req);
+      if (!consent) {
+        return sendJson(res, 400, {
+          message: 'Explicit voice cloning consent is required.',
+        });
+      }
+      const langCode = SUPPORTED_LANGUAGES.includes(language) ? language : 'en-IN';
+      const langName = LANGUAGE_NAMES[langCode] ?? 'English';
+      const scriptRes = await client.chat.completions({
+        model: 'sarvam-105b-conversations',
+        messages: [
+          {
+            role: 'system',
+            content: `Write a short, energetic, encouraging 2-sentence weekly fitness pep talk in ${langName} (${langCode}). Keep it under 280 characters.`,
+          },
+          { role: 'user', content: String(summaryText || 'Solid week of workouts and nutrition.') },
+        ],
+        max_tokens: 140,
+        temperature: 0.7,
+      });
+      const pepTalk =
+        scriptRes.choices?.[0]?.message?.content?.trim().slice(0, 900) ||
+        'Great consistency this week! Keep showing up and stay hydrated.';
+
+      let createdVoiceId = String(voiceId || '').trim() || undefined;
+      if (!createdVoiceId) {
+        const clean = String(refAudioBase64).includes(',')
+          ? String(refAudioBase64).split(',')[1]
+          : String(refAudioBase64);
+        const buf = Buffer.from(clean, 'base64');
+        if (buf.length < 100) {
+          return sendJson(res, 400, { message: 'Reference audio clip or voiceId is required.' });
+        }
+        const refFile = new File([buf], 'ref.m4a', { type: String(refMimeType).split(';')[0] || 'audio/mp4' });
+        const cloned = await client.voiceCloning.createVoice({
+          name: `atehon-${Date.now()}`,
+          language: langCode,
+          file: refFile,
+        });
+        createdVoiceId = cloned.data?.voice_id ?? cloned.voice_id;
+      }
+
+      const audioRes = await client.voiceCloning.convert({
+        voice_id: createdVoiceId,
+        text: pepTalk,
+        language_code: langCode,
+        output_audio_codec: 'wav',
+      });
+      return sendJson(res, 200, {
+        voiceId: createdVoiceId,
+        pepTalk,
+        audioBase64: audioRes.audios?.[0] ?? audioRes.audio ?? '',
+        mimeType: 'audio/wav',
+        language: langCode,
+        provider: 'sarvam-backend',
+      });
+    }
+
+    if (req.method === 'DELETE' && url.startsWith('/api/v1/ai/voice-clone/')) {
+      const voiceId = decodeURIComponent(url.replace('/api/v1/ai/voice-clone/', '').trim());
+      if (!voiceId) return sendJson(res, 400, { message: 'voiceId required' });
+      await client.voiceCloning.deleteVoice(voiceId);
+      return sendJson(res, 200, { deleted: true, voiceId, provider: 'sarvam-backend' });
     }
 
     return sendJson(res, 404, { message: `Not found: ${url}` });
