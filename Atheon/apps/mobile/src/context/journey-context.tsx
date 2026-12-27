@@ -9,7 +9,6 @@ import {
   INITIAL_LOGGED_MEALS,
   INITIAL_WORKOUT_EXERCISES,
   LoggedMealItem,
-  MealCategory,
   MuscleGroup,
   WEEKLY_VOLUME_HISTORY,
   WorkoutExerciseItem,
@@ -30,6 +29,20 @@ export type TargetsConfig = {
   waterGoalL: number;
 };
 
+export type ProfileDetails = {
+  displayName: string;
+  age: string;
+  heightCm: string;
+  weightKg: string;
+};
+
+const DEFAULT_PROFILE_DETAILS: ProfileDetails = {
+  displayName: 'Mayank',
+  age: '23',
+  heightCm: '176',
+  weightKg: '72',
+};
+
 type JourneyContextValue = {
   // Auth
   email: string;
@@ -39,6 +52,12 @@ type JourneyContextValue = {
   setAuthSession: (user: AuthUser, tokens: AuthTokens) => void;
   clearAuthSession: () => void;
   logout: () => Promise<void>;
+
+  // Profile (local-only, never uploaded)
+  profilePhotoUri: string | null;
+  saveProfilePhoto: (uri: string | null) => Promise<void>;
+  profileDetails: ProfileDetails;
+  saveProfileDetails: (details: ProfileDetails) => Promise<void>;
 
   // Permissions & Health
   healthConnect: boolean;
@@ -118,6 +137,8 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
   const [email, setEmail] = useState('');
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [authTokens, setAuthTokens] = useState<AuthTokens | null>(null);
+  const [profilePhotoUri, setProfilePhotoUri] = useState<string | null>(null);
+  const [profileDetails, setProfileDetails] = useState<ProfileDetails>(DEFAULT_PROFILE_DETAILS);
 
   const [healthConnect, setHealthConnect] = useState(false);
   const [healthSummary, setHealthSummary] = useState<HealthSummary | null>(null);
@@ -163,26 +184,43 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
       offlineStorage.getItem<number>('sleepHours', 7.3),
       offlineStorage.getItem<LoggedMealItem[]>('loggedMeals', INITIAL_LOGGED_MEALS),
       offlineStorage.getItem<SarvamLanguageCode>('appLanguage', 'en-IN'),
-    ]).then(([rawSession, savedWater, savedSteps, savedSleep, savedMeals, savedLang]) => {
-      if (!active) return;
-      if (rawSession) {
-        try {
-          const parsed = JSON.parse(rawSession) as { user: AuthUser; tokens: AuthTokens };
-          if (parsed?.user?.email && parsed?.tokens?.accessToken) {
-            setAuthUser(parsed.user);
-            setAuthTokens(parsed.tokens);
-            setEmail(parsed.user.email);
+      offlineStorage.getItem<string | null>('profilePhoto', null),
+      offlineStorage.getItem<ProfileDetails>('profileDetails', DEFAULT_PROFILE_DETAILS),
+    ]).then(
+      ([
+        rawSession,
+        savedWater,
+        savedSteps,
+        savedSleep,
+        savedMeals,
+        savedLang,
+        savedPhoto,
+        savedDetails,
+      ]) => {
+        if (!active) return;
+        if (rawSession) {
+          try {
+            const parsed = JSON.parse(rawSession) as { user: AuthUser; tokens: AuthTokens };
+            if (parsed?.user?.email && parsed?.tokens?.accessToken) {
+              setAuthUser(parsed.user);
+              setAuthTokens(parsed.tokens);
+              setEmail(parsed.user.email);
+            }
+          } catch {
+            // Ignore corrupt session
           }
-        } catch {
-          // Ignore corrupt session
         }
-      }
-      setWaterL(savedWater);
-      setSteps(savedSteps);
-      setSleepHours(savedSleep);
-      setLoggedMeals(savedMeals);
-      setAppLanguageState(savedLang);
-    });
+        setWaterL(savedWater);
+        setSteps(savedSteps);
+        setSleepHours(savedSleep);
+        setLoggedMeals(savedMeals);
+        setAppLanguageState(savedLang);
+        setProfilePhotoUri(savedPhoto);
+        if (savedDetails && typeof savedDetails.displayName === 'string') {
+          setProfileDetails(savedDetails);
+        }
+      },
+    );
     return () => {
       active = false;
     };
@@ -371,6 +409,24 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
     setAuthSession,
     clearAuthSession,
     logout,
+    profilePhotoUri,
+    saveProfilePhoto: async (uri) => {
+      if (uri === null) {
+        await offlineStorage.removeItemStrict('profilePhoto');
+        setProfilePhotoUri(null);
+        return;
+      }
+      await offlineStorage.setItemStrict('profilePhoto', uri);
+      setProfilePhotoUri(uri);
+    },
+    profileDetails,
+    saveProfileDetails: async (details) => {
+      await offlineStorage.setItemStrict('profileDetails', details);
+      setProfileDetails(details);
+      setAuthUser((prev) =>
+        prev ? { ...prev, displayName: details.displayName.trim() } : prev,
+      );
+    },
     healthConnect,
     setHealthConnect: (v) => {
       setHealthConnect(v);

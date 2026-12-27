@@ -18,7 +18,8 @@ export type AppIconName =
   | 'gauge'
   | 'trend'
   | 'chart'
-  | 'wave';
+  | 'wave'
+  | 'camera';
 
 /**
  * Reliable cross-platform crisp SVG icon set (renders identically on iOS, Android & Web).
@@ -144,6 +145,12 @@ export function AppIcon({
           <Line x1="12" y1="3.5" x2="12" y2="20.5" {...props} />
           <Line x1="16" y1="7" x2="16" y2="17" {...props} />
           <Line x1="20" y1="10.5" x2="20" y2="13.5" {...props} />
+        </>
+      )}
+      {name === 'camera' && (
+        <>
+          <Path d="M4 8.5A2 2 0 0 1 6 6.5h2l1.5-2h5l1.5 2h2a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" {...props} />
+          <Circle cx="12" cy="12.5" r="3" {...props} />
         </>
       )}
     </Svg>

@@ -1,39 +1,267 @@
 import React, { useState } from 'react';
-import { Alert, Platform, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import {
+  Alert,
+  Modal,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 
+import { AppIcon } from '@/components/app-icon';
 import { JourneyShell } from '@/components/journey-shell';
 import { PipMascot } from '@/components/pip-mascot';
 import { GameButton } from '@/components/pixel-ui';
-import {
-  ScreenCard,
-  ScreenChip,
-  ScreenLabel,
-  ScreenSub,
-  ScreenTitle,
-} from '@/components/journey-ui';
+import { ScreenCard, ScreenLabel, ScreenSub, ScreenTitle } from '@/components/journey-ui';
 import { PixelFonts, Radii, Space } from '@/constants/journey-theme';
-import { useJourney } from '@/context/journey-context';
+import { ProfileDetails, useJourney } from '@/context/journey-context';
 import { useRewards } from '@/context/rewards-context';
 import { useTheme } from '@/context/theme-context';
 import { GOAL_PRESETS } from '@/data/mock-data';
 import { offlineStorage } from '@/services/storage';
 
+const PHOTO_SIZE = 256;
+
+async function cropAndResizeTo256(
+  uri: string,
+  hintWidth?: number,
+  hintHeight?: number,
+): Promise<string> {
+  const { ImageManipulator, SaveFormat } = await import('expo-image-manipulator');
+  const firstRef = await ImageManipulator.manipulate(uri).renderAsync();
+  const srcW = hintWidth && hintWidth > 0 ? hintWidth : firstRef.width;
+  const srcH = hintHeight && hintHeight > 0 ? hintHeight : firstRef.height;
+  firstRef.release?.();
+
+  if (!srcW || !srcH) {
+    throw new Error('Could not read image dimensions.');
+  }
+
+  const side = Math.min(srcW, srcH);
+  const originX = Math.max(0, Math.floor((srcW - side) / 2));
+  const originY = Math.max(0, Math.floor((srcH - side) / 2));
+
+  const ctx = ImageManipulator.manipulate(uri);
+  ctx.crop({ originX, originY, width: side, height: side });
+  ctx.resize({ width: PHOTO_SIZE, height: PHOTO_SIZE });
+  const ref = await ctx.renderAsync();
+  try {
+    const result = await ref.saveAsync({
+      compress: 0.82,
+      format: SaveFormat.JPEG,
+      base64: true,
+    });
+    if (!result.base64) {
+      throw new Error('Image could not be encoded.');
+    }
+    return `data:image/jpeg;base64,${result.base64}`;
+  } finally {
+    ref.release?.();
+  }
+}
+
 export default function ProfileScreen() {
   const router = useRouter();
-  const { palette, mode, setMode, hapticsEnabled, setHapticsEnabled, soundEnabled, setSoundEnabled } =
-    useTheme();
-  const { authUser, goal, targets, logout, healthConnect, micEnabled, loggedMeals, steps, waterL, sleepHours } =
-    useJourney();
+  const {
+    palette,
+    mode,
+    setMode,
+    hapticsEnabled,
+    setHapticsEnabled,
+    soundEnabled,
+    setSoundEnabled,
+  } = useTheme();
+  const {
+    authUser,
+    goal,
+    targets,
+    logout,
+    healthConnect,
+    micEnabled,
+    loggedMeals,
+    steps,
+    waterL,
+    sleepHours,
+    profilePhotoUri,
+    saveProfilePhoto,
+    profileDetails,
+    saveProfileDetails,
+  } = useJourney();
   const { showToast, resetRewards } = useRewards();
 
-  const [displayName, setDisplayName] = useState(authUser?.displayName ?? 'Mayank');
-  const [age, setAge] = useState('23');
-  const [heightCm, setHeightCm] = useState('176');
-  const [weightKg, setWeightKg] = useState('72');
-  const [waterReminder, setWaterReminder] = useState(true);
-  const [workoutReminder, setWorkoutReminder] = useState(true);
+  const [draft, setDraft] = useState<Partial<ProfileDetails>>({});
+  const displayName =
+    draft.displayName ?? (authUser?.displayName || profileDetails.displayName);
+  const age = draft.age ?? profileDetails.age;
+  const heightCm = draft.heightCm ?? profileDetails.heightCm;
+  const weightKg = draft.weightKg ?? profileDetails.weightKg;
+
+  const updateDraft = (patch: Partial<ProfileDetails>) => {
+    setDraft((prev) => ({ ...prev, ...patch }));
+    if (saveState === 'saved' || saveState === 'error') {
+      setSaveState('idle');
+      setSaveError('');
+    }
+  };
+
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [saveError, setSaveError] = useState('');
+
+  const [photoSheetOpen, setPhotoSheetOpen] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoError, setPhotoError] = useState('');
+
+  const [waterReminder, setWaterReminder] = useState(false);
+  const [workoutReminder, setWorkoutReminder] = useState(false);
   const [bedtimeReminder, setBedtimeReminder] = useState(false);
+
+  const handlePhotoPick = async (source: 'library' | 'camera') => {
+    setPhotoSheetOpen(false);
+    setPhotoError('');
+    setPhotoBusy(true);
+    try {
+      const ImagePicker = await import('expo-image-picker');
+
+      if (source === 'camera') {
+        if (Platform.OS === 'web') {
+          setPhotoError('Camera capture is available on phones only.');
+          return;
+        }
+        const perm = await ImagePicker.requestCameraPermissionsAsync();
+        if (!perm.granted) {
+          setPhotoError('Camera permission denied. Enable camera access in Settings.');
+          return;
+        }
+      } else {
+        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!perm.granted) {
+          setPhotoError('Photo permission denied. Allow photo access and try again.');
+          return;
+        }
+      }
+
+      const pickerRes =
+        source === 'camera'
+          ? await ImagePicker.launchCameraAsync({
+              mediaTypes: ['images'],
+              allowsEditing: false,
+              quality: 0.9,
+            })
+          : await ImagePicker.launchImageLibraryAsync({
+              mediaTypes: ['images'],
+              allowsEditing: false,
+              quality: 0.9,
+            });
+
+      // Silent cancel — user closed picker without selecting a photo.
+      if (pickerRes.canceled) return;
+
+      const asset = pickerRes.assets?.[0];
+      if (!asset?.uri) {
+        setPhotoError('Could not read the selected photo. Try another image.');
+        return;
+      }
+
+      let processed: string;
+      try {
+        processed = await cropAndResizeTo256(asset.uri, asset.width, asset.height);
+      } catch {
+        setPhotoError('That file could not be read as an image. Try a JPEG or PNG.');
+        return;
+      }
+
+      await saveProfilePhoto(processed);
+      showToast('Profile photo updated on device');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      setPhotoError(
+        msg || 'Could not save profile photo. Storage may be full or unavailable.',
+      );
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const handleRemovePhoto = async () => {
+    setPhotoSheetOpen(false);
+    setPhotoError('');
+    setPhotoBusy(true);
+    try {
+      await saveProfilePhoto(null);
+      showToast('Profile photo removed');
+    } catch (err) {
+      setPhotoError(
+        err instanceof Error ? err.message : 'Could not remove profile photo.',
+      );
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const validateAndSaveProfile = async () => {
+    const errors: Record<string, string> = {};
+    const cleanName = displayName.trim();
+    const ageNum = Number(age.trim());
+    const heightNum = Number(heightCm.trim());
+    const weightNum = Number(weightKg.trim());
+
+    if (!cleanName) errors.displayName = 'Enter your name';
+    else if (cleanName.length > 40) errors.displayName = 'Max 40 characters';
+
+    if (!age.trim() || !Number.isInteger(ageNum) || ageNum < 13 || ageNum > 120) {
+      errors.age = '13–120 yrs';
+    }
+    if (
+      !heightCm.trim() ||
+      !Number.isFinite(heightNum) ||
+      heightNum < 100 ||
+      heightNum > 250
+    ) {
+      errors.heightCm = '100–250 cm';
+    }
+    if (
+      !weightKg.trim() ||
+      !Number.isFinite(weightNum) ||
+      weightNum < 25 ||
+      weightNum > 300
+    ) {
+      errors.weightKg = '25–300 kg';
+    }
+
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      setSaveState('error');
+      setSaveError('Fix the highlighted fields before saving.');
+      return;
+    }
+
+    setSaveState('saving');
+    setSaveError('');
+    try {
+      await saveProfileDetails({
+        displayName: cleanName,
+        age: String(ageNum),
+        heightCm: String(Math.round(heightNum)),
+        weightKg: String(Math.round(weightNum * 10) / 10),
+      });
+      setDraft({});
+      setSaveState('saved');
+      showToast('Saved');
+    } catch (err) {
+      setSaveState('error');
+      setSaveError(
+        err instanceof Error
+          ? err.message
+          : 'Could not save profile. Storage may be full.',
+      );
+    }
+  };
 
   const handleExport = () => {
     const payload = {
@@ -88,105 +316,314 @@ export default function ProfileScreen() {
     );
   };
 
+  const switchTrack = { false: palette.border, true: palette.accent };
+
   return (
     <JourneyShell stepNumber="17">
+      {/* Avatar with camera badge + name */}
       <View style={styles.heroCard}>
-        <PipMascot mood="idle" size={62} />
-        <View style={{ flex: 1 }}>
+        <Pressable
+          onPress={() => setPhotoSheetOpen(true)}
+          disabled={photoBusy}
+          accessibilityRole="button"
+          accessibilityLabel="Change profile photo"
+          style={({ pressed }) => [styles.avatarWrap, pressed && styles.pressed]}>
+          <View
+            style={[
+              styles.avatarCircle,
+              {
+                backgroundColor: palette.card,
+                borderColor: palette.borderStrong,
+              },
+            ]}>
+            {profilePhotoUri ? (
+              <Image
+                source={{ uri: profilePhotoUri }}
+                style={styles.avatarImage}
+                contentFit="cover"
+              />
+            ) : (
+              <PipMascot mood="idle" size={56} />
+            )}
+          </View>
+          <View
+            style={[
+              styles.cameraBadge,
+              {
+                backgroundColor: palette.card,
+                borderColor: palette.borderStrong,
+              },
+            ]}>
+            <AppIcon name="camera" size={13} color={palette.textPrimary} />
+          </View>
+        </Pressable>
+
+        <View style={{ flex: 1, minWidth: 0 }}>
           <ScreenTitle>{displayName || 'ATEHON Athlete'}</ScreenTitle>
-          <ScreenSub>{authUser?.email ?? 'Local test session'}</ScreenSub>
+          <ScreenSub>{authUser?.email ?? 'Local session · photo stays on device'}</ScreenSub>
         </View>
       </View>
+
+      {photoBusy ? (
+        <Text style={[styles.hintText, { color: palette.textSecondary }]}>
+          Processing photo (256×256)...
+        </Text>
+      ) : null}
+      {photoError ? (
+        <Text style={[styles.errorText, { color: palette.accent }]} accessibilityRole="alert">
+          {photoError}
+        </Text>
+      ) : null}
 
       {/* Theme, Haptics & Sound */}
       <ScreenCard style={{ gap: 10 }}>
         <ScreenLabel>Appearance &amp; Feel</ScreenLabel>
-        <View style={styles.chips}>
-          <ScreenChip
-            label="Night Theme"
-            active={mode === 'night'}
-            color={palette.dusk}
+        <View style={styles.themeRow}>
+          <Pressable
             onPress={() => setMode('night')}
-          />
-          <ScreenChip
-            label="Day Theme"
-            active={mode === 'day'}
-            color={palette.sky}
+            accessibilityRole="button"
+            accessibilityState={{ selected: mode === 'night' }}
+            style={[
+              styles.themeBtn,
+              {
+                backgroundColor: mode === 'night' ? palette.accent : palette.card,
+                borderColor: mode === 'night' ? palette.accent : palette.border,
+              },
+            ]}>
+            <Text
+              style={[
+                styles.themeBtnText,
+                {
+                  color: mode === 'night' ? palette.onAccent : palette.textSecondary,
+                },
+              ]}>
+              {mode === 'night' ? '✓ Night' : 'Night'}
+            </Text>
+          </Pressable>
+          <Pressable
             onPress={() => setMode('day')}
-          />
+            accessibilityRole="button"
+            accessibilityState={{ selected: mode === 'day' }}
+            style={[
+              styles.themeBtn,
+              {
+                backgroundColor: mode === 'day' ? palette.accent : palette.card,
+                borderColor: mode === 'day' ? palette.accent : palette.border,
+              },
+            ]}>
+            <Text
+              style={[
+                styles.themeBtnText,
+                {
+                  color: mode === 'day' ? palette.onAccent : palette.textSecondary,
+                },
+              ]}>
+              {mode === 'day' ? '✓ Day' : 'Day'}
+            </Text>
+          </Pressable>
         </View>
+
         <View style={styles.toggleRow}>
-          <Text style={[styles.toggleLabel, { color: palette.text }]}>Haptics</Text>
+          <View style={styles.toggleMeta}>
+            <Text style={[styles.toggleLabel, { color: palette.textPrimary }]}>Haptics</Text>
+            <Text style={[styles.soonBadge, { color: palette.textSecondary, borderColor: palette.border }]}>
+              {Platform.OS === 'web' ? 'Coming soon' : 'Phone only'}
+            </Text>
+          </View>
           <Switch
-            value={hapticsEnabled}
+            value={Platform.OS === 'web' ? false : hapticsEnabled}
             onValueChange={setHapticsEnabled}
-            trackColor={{ false: palette.border, true: palette.textSecondary }}
-            thumbColor={palette.textPrimary}
+            disabled={Platform.OS === 'web'}
+            trackColor={switchTrack}
+            thumbColor={
+              Platform.OS !== 'web' && hapticsEnabled
+                ? palette.onAccent
+                : palette.textPrimary
+            }
           />
         </View>
+
         <View style={styles.toggleRow}>
-          <Text style={[styles.toggleLabel, { color: palette.text }]}>Sound effects</Text>
+          <View style={styles.toggleMeta}>
+            <Text style={[styles.toggleLabel, { color: palette.textPrimary }]}>Sound effects</Text>
+            <Text style={[styles.soonBadge, { color: palette.textSecondary, borderColor: palette.border }]}>
+              Coming soon
+            </Text>
+          </View>
           <Switch
             value={soundEnabled}
             onValueChange={setSoundEnabled}
-            trackColor={{ false: palette.border, true: palette.textSecondary }}
-            thumbColor={palette.textPrimary}
+            disabled
+            trackColor={switchTrack}
+            thumbColor={palette.textSecondary}
           />
         </View>
       </ScreenCard>
 
-      {/* Biometrics */}
+      {/* Personal Details — 2 per row so everything fits within 360px */}
       <ScreenCard style={{ gap: 10 }}>
         <ScreenLabel>Personal Details</ScreenLabel>
-        <TextInput
-          style={[styles.input, { backgroundColor: palette.cardSoft, borderColor: palette.border, color: palette.text }]}
-          value={displayName}
-          onChangeText={setDisplayName}
-          placeholder="Name"
-          placeholderTextColor={palette.subtle}
-        />
-        <View style={styles.row3}>
-          <TextInput
-            style={[styles.input, { flex: 1, backgroundColor: palette.cardSoft, borderColor: palette.border, color: palette.text }]}
-            value={age}
-            onChangeText={setAge}
-            placeholder="Age"
-            placeholderTextColor={palette.subtle}
-            keyboardType="number-pad"
-          />
-          <TextInput
-            style={[styles.input, { flex: 1, backgroundColor: palette.cardSoft, borderColor: palette.border, color: palette.text }]}
-            value={heightCm}
-            onChangeText={setHeightCm}
-            placeholder="cm"
-            placeholderTextColor={palette.subtle}
-            keyboardType="number-pad"
-          />
-          <TextInput
-            style={[styles.input, { flex: 1, backgroundColor: palette.cardSoft, borderColor: palette.border, color: palette.text }]}
-            value={weightKg}
-            onChangeText={setWeightKg}
-            placeholder="kg"
-            placeholderTextColor={palette.subtle}
-            keyboardType="number-pad"
-          />
+        <View style={styles.gridRow}>
+          <View style={styles.fieldCol}>
+            <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>Name</Text>
+            <TextInput
+              style={[
+                styles.input,
+                {
+                  backgroundColor: palette.background,
+                  borderColor: fieldErrors.displayName ? palette.accent : palette.border,
+                  color: palette.textPrimary,
+                },
+              ]}
+              value={displayName}
+              onChangeText={(v) => updateDraft({ displayName: v })}
+              placeholder="Your name"
+              placeholderTextColor={palette.textSecondary}
+              maxLength={40}
+              accessibilityLabel="Display name"
+            />
+            {fieldErrors.displayName ? (
+              <Text style={[styles.fieldErr, { color: palette.accent }]}>
+                {fieldErrors.displayName}
+              </Text>
+            ) : null}
+          </View>
+
+          <View style={styles.fieldCol}>
+            <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>Age (yrs)</Text>
+            <TextInput
+              style={[
+                styles.input,
+                {
+                  backgroundColor: palette.background,
+                  borderColor: fieldErrors.age ? palette.accent : palette.border,
+                  color: palette.textPrimary,
+                },
+              ]}
+              value={age}
+              onChangeText={(v) => updateDraft({ age: v.replace(/[^0-9]/g, '') })}
+              placeholder="23"
+              placeholderTextColor={palette.textSecondary}
+              keyboardType="number-pad"
+              maxLength={3}
+              accessibilityLabel="Age in years"
+            />
+            {fieldErrors.age ? (
+              <Text style={[styles.fieldErr, { color: palette.accent }]}>{fieldErrors.age}</Text>
+            ) : null}
+          </View>
         </View>
+
+        <View style={styles.gridRow}>
+          <View style={styles.fieldCol}>
+            <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>Height (cm)</Text>
+            <TextInput
+              style={[
+                styles.input,
+                {
+                  backgroundColor: palette.background,
+                  borderColor: fieldErrors.heightCm ? palette.accent : palette.border,
+                  color: palette.textPrimary,
+                },
+              ]}
+              value={heightCm}
+              onChangeText={(v) => updateDraft({ heightCm: v.replace(/[^0-9]/g, '') })}
+              placeholder="176"
+              placeholderTextColor={palette.textSecondary}
+              keyboardType="number-pad"
+              maxLength={3}
+              accessibilityLabel="Height in centimetres"
+            />
+            {fieldErrors.heightCm ? (
+              <Text style={[styles.fieldErr, { color: palette.accent }]}>
+                {fieldErrors.heightCm}
+              </Text>
+            ) : null}
+          </View>
+
+          <View style={styles.fieldCol}>
+            <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>Weight (kg)</Text>
+            <TextInput
+              style={[
+                styles.input,
+                {
+                  backgroundColor: palette.background,
+                  borderColor: fieldErrors.weightKg ? palette.accent : palette.border,
+                  color: palette.textPrimary,
+                },
+              ]}
+              value={weightKg}
+              onChangeText={(v) => updateDraft({ weightKg: v.replace(/[^0-9.]/g, '') })}
+              placeholder="72"
+              placeholderTextColor={palette.textSecondary}
+              keyboardType="decimal-pad"
+              maxLength={5}
+              accessibilityLabel="Weight in kilograms"
+            />
+            {fieldErrors.weightKg ? (
+              <Text style={[styles.fieldErr, { color: palette.accent }]}>
+                {fieldErrors.weightKg}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+
+        {saveState === 'saved' ? (
+          <Text style={[styles.savedText, { color: palette.textPrimary }]}>Saved</Text>
+        ) : saveState === 'error' && saveError ? (
+          <Text style={[styles.errorText, { color: palette.accent }]} accessibilityRole="alert">
+            {saveError}
+          </Text>
+        ) : null}
       </ScreenCard>
 
-      {/* Optional Reminders */}
+      {/* Optional Reminders — labeled Coming soon */}
       <ScreenCard style={{ gap: 6 }}>
         <ScreenLabel>Optional Reminders</ScreenLabel>
         <View style={styles.toggleRow}>
-          <Text style={[styles.toggleLabel, { color: palette.text }]}>Water reminders</Text>
-          <Switch value={waterReminder} onValueChange={setWaterReminder} trackColor={{ false: palette.border, true: palette.textSecondary }} thumbColor={palette.textPrimary} />
+          <View style={styles.toggleMeta}>
+            <Text style={[styles.toggleLabel, { color: palette.textPrimary }]}>Water reminders</Text>
+            <Text style={[styles.soonBadge, { color: palette.textSecondary, borderColor: palette.border }]}>
+              Coming soon
+            </Text>
+          </View>
+          <Switch
+            value={waterReminder}
+            onValueChange={setWaterReminder}
+            disabled
+            trackColor={switchTrack}
+            thumbColor={palette.textSecondary}
+          />
         </View>
         <View style={styles.toggleRow}>
-          <Text style={[styles.toggleLabel, { color: palette.text }]}>Workout reminders</Text>
-          <Switch value={workoutReminder} onValueChange={setWorkoutReminder} trackColor={{ false: palette.border, true: palette.textSecondary }} thumbColor={palette.textPrimary} />
+          <View style={styles.toggleMeta}>
+            <Text style={[styles.toggleLabel, { color: palette.textPrimary }]}>Workout reminders</Text>
+            <Text style={[styles.soonBadge, { color: palette.textSecondary, borderColor: palette.border }]}>
+              Coming soon
+            </Text>
+          </View>
+          <Switch
+            value={workoutReminder}
+            onValueChange={setWorkoutReminder}
+            disabled
+            trackColor={switchTrack}
+            thumbColor={palette.textSecondary}
+          />
         </View>
         <View style={styles.toggleRow}>
-          <Text style={[styles.toggleLabel, { color: palette.text }]}>Bedtime reminders</Text>
-          <Switch value={bedtimeReminder} onValueChange={setBedtimeReminder} trackColor={{ false: palette.border, true: palette.textSecondary }} thumbColor={palette.textPrimary} />
+          <View style={styles.toggleMeta}>
+            <Text style={[styles.toggleLabel, { color: palette.textPrimary }]}>Bedtime reminders</Text>
+            <Text style={[styles.soonBadge, { color: palette.textSecondary, borderColor: palette.border }]}>
+              Coming soon
+            </Text>
+          </View>
+          <Switch
+            value={bedtimeReminder}
+            onValueChange={setBedtimeReminder}
+            disabled
+            trackColor={switchTrack}
+            thumbColor={palette.textSecondary}
+          />
         </View>
       </ScreenCard>
 
@@ -194,24 +631,33 @@ export default function ProfileScreen() {
       <ScreenCard style={{ gap: 2 }}>
         <ScreenLabel>Account &amp; Sensors</ScreenLabel>
         <Pressable onPress={() => router.push('/permissions')} style={styles.metaRow}>
-          <Text style={[styles.metaLabel, { color: palette.muted }]}>Health &amp; Mic</Text>
-          <Text style={[styles.metaVal, { color: palette.grass }]}>
+          <Text style={[styles.metaLabel, { color: palette.textSecondary }]}>Health &amp; Mic</Text>
+          <Text style={[styles.metaVal, { color: palette.textPrimary }]}>
             {healthConnect ? 'Health On' : 'Health Off'} · {micEnabled ? 'Mic On' : 'Mic Off'} ›
           </Text>
         </Pressable>
-        <Pressable onPress={() => router.push('/targets')} style={[styles.metaRow, { borderTopWidth: 1.5, borderTopColor: palette.border }]}>
-          <Text style={[styles.metaLabel, { color: palette.muted }]}>Goal &amp; Targets</Text>
-          <Text style={[styles.metaVal, { color: palette.coin }]}>
+        <Pressable
+          onPress={() => router.push('/targets')}
+          style={[styles.metaRow, { borderTopWidth: 1, borderTopColor: palette.border }]}>
+          <Text style={[styles.metaLabel, { color: palette.textSecondary }]}>Goal &amp; Targets</Text>
+          <Text style={[styles.metaVal, { color: palette.textPrimary }]}>
             {GOAL_PRESETS[goal].name} · {targets.kcal} kcal ›
           </Text>
         </Pressable>
-        <Pressable onPress={() => router.push('/help')} style={[styles.metaRow, { borderTopWidth: 1.5, borderTopColor: palette.border }]}>
-          <Text style={[styles.metaLabel, { color: palette.muted }]}>Help &amp; Privacy</Text>
-          <Text style={[styles.metaVal, { color: palette.dusk }]}>Open ›</Text>
+        <Pressable
+          onPress={() => router.push('/help')}
+          style={[styles.metaRow, { borderTopWidth: 1, borderTopColor: palette.border }]}>
+          <Text style={[styles.metaLabel, { color: palette.textSecondary }]}>Help &amp; Privacy</Text>
+          <Text style={[styles.metaVal, { color: palette.textPrimary }]}>Open ›</Text>
         </Pressable>
       </ScreenCard>
 
-      <GameButton label="Save Profile" tone="grass" onPress={() => showToast('Profile saved locally')} />
+      <GameButton
+        label={saveState === 'saving' ? 'Saving...' : saveState === 'saved' ? 'Saved' : 'Save Profile'}
+        tone="grass"
+        disabled={saveState === 'saving'}
+        onPress={() => void validateAndSaveProfile()}
+      />
       <GameButton label="Export My Data" tone="neutral" onPress={handleExport} />
       <GameButton label="Sign Out" tone="neutral" onPress={handleConfirmSignOut} />
       <GameButton label="Delete Account Data" tone="neutral" onPress={handleDeleteAccount} />
@@ -219,6 +665,64 @@ export default function ProfileScreen() {
       <ScreenSub center>
         ATEHON tracks fitness estimates for personal wellness only and does not provide medical advice.
       </ScreenSub>
+
+      {/* Profile Photo Action Sheet */}
+      <Modal
+        visible={photoSheetOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPhotoSheetOpen(false)}>
+        <Pressable
+          style={[styles.sheetBackdrop, { backgroundColor: palette.scrim }]}
+          onPress={() => setPhotoSheetOpen(false)}>
+          <Pressable
+            style={[
+              styles.sheetCard,
+              { backgroundColor: palette.card, borderColor: palette.borderStrong },
+            ]}
+            onPress={() => {}}>
+            <Text style={[styles.sheetTitle, { color: palette.textPrimary }]}>Profile photo</Text>
+            <ScreenSub>Cropped to square (256px) and stored only on this device.</ScreenSub>
+            <Pressable
+              onPress={() => void handlePhotoPick('library')}
+              accessibilityRole="button"
+              style={[
+                styles.sheetBtn,
+                { backgroundColor: palette.accent, borderColor: palette.accent },
+              ]}>
+              <Text style={[styles.sheetBtnText, { color: palette.onAccent }]}>Choose photo</Text>
+            </Pressable>
+            {Platform.OS !== 'web' ? (
+              <Pressable
+                onPress={() => void handlePhotoPick('camera')}
+                accessibilityRole="button"
+                style={[
+                  styles.sheetBtn,
+                  { backgroundColor: palette.background, borderColor: palette.border },
+                ]}>
+                <Text style={[styles.sheetBtnText, { color: palette.textPrimary }]}>Take photo</Text>
+              </Pressable>
+            ) : null}
+            {profilePhotoUri ? (
+              <Pressable
+                onPress={() => void handleRemovePhoto()}
+                accessibilityRole="button"
+                style={[
+                  styles.sheetBtn,
+                  { backgroundColor: palette.background, borderColor: palette.border },
+                ]}>
+                <Text style={[styles.sheetBtnText, { color: palette.textPrimary }]}>Remove photo</Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              onPress={() => setPhotoSheetOpen(false)}
+              accessibilityRole="button"
+              style={[styles.sheetCancel]}>
+              <Text style={[styles.sheetCancelText, { color: palette.textSecondary }]}>Cancel</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </JourneyShell>
   );
 }
@@ -229,32 +733,115 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Space.md,
   },
-  chips: {
+  avatarWrap: {
+    position: 'relative',
+    width: 72,
+    height: 72,
+  },
+  avatarCircle: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    borderWidth: 2,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
+  },
+  cameraBadge: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  hintText: {
+    fontSize: 12,
+    fontFamily: PixelFonts.bodySemi,
+  },
+  errorText: {
+    fontSize: 12,
+    fontFamily: PixelFonts.bodySemi,
+  },
+  savedText: {
+    fontSize: 12.5,
+    fontFamily: PixelFonts.bodyBold,
+  },
+  themeRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: Space.sm,
+  },
+  themeBtn: {
+    flex: 1,
+    minHeight: 42,
+    borderRadius: Radii.pill,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  themeBtnText: {
+    fontSize: 13,
+    fontFamily: PixelFonts.bodyBold,
   },
   toggleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     minHeight: 44,
+    gap: 8,
+  },
+  toggleMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    flex: 1,
+    minWidth: 0,
   },
   toggleLabel: {
     fontSize: 14,
     fontFamily: PixelFonts.bodySemi,
   },
-  input: {
-    minHeight: 46,
-    paddingHorizontal: 12,
-    borderRadius: Radii.md,
-    borderWidth: 2,
-    fontSize: 14,
-    fontFamily: PixelFonts.bodySemi,
+  soonBadge: {
+    fontSize: 9.5,
+    fontFamily: PixelFonts.bodyBold,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: Radii.pill,
+    borderWidth: 1,
   },
-  row3: {
+  gridRow: {
     flexDirection: 'row',
     gap: Space.sm,
+  },
+  fieldCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 4,
+  },
+  fieldLabel: {
+    fontSize: 11.5,
+    fontFamily: PixelFonts.bodyBold,
+  },
+  input: {
+    minHeight: 44,
+    paddingHorizontal: 10,
+    borderRadius: Radii.md,
+    borderWidth: 1.5,
+    fontSize: 14,
+    fontFamily: PixelFonts.bodySemi,
+    width: '100%',
+  },
+  fieldErr: {
+    fontSize: 10.5,
+    fontFamily: PixelFonts.bodySemi,
   },
   metaRow: {
     flexDirection: 'row',
@@ -269,5 +856,47 @@ const styles = StyleSheet.create({
   metaVal: {
     fontSize: 12.5,
     fontFamily: PixelFonts.bodyBold,
+  },
+  sheetBackdrop: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+  },
+  sheetCard: {
+    width: '100%',
+    maxWidth: 480,
+    borderTopLeftRadius: Radii.card,
+    borderTopRightRadius: Radii.card,
+    borderWidth: 2,
+    padding: Space.md,
+    paddingBottom: Space.lg,
+    gap: Space.sm,
+  },
+  sheetTitle: {
+    fontSize: 18,
+    fontFamily: PixelFonts.displayBold,
+  },
+  sheetBtn: {
+    minHeight: 46,
+    borderRadius: Radii.card,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetBtnText: {
+    fontSize: 14.5,
+    fontFamily: PixelFonts.displayBold,
+  },
+  sheetCancel: {
+    minHeight: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetCancelText: {
+    fontSize: 13,
+    fontFamily: PixelFonts.bodySemi,
+  },
+  pressed: {
+    opacity: 0.78,
   },
 });

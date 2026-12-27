@@ -45,6 +45,22 @@ export const offlineStorage = {
     }
   },
 
+  async setItemStrict<T>(key: string, value: T): Promise<void> {
+    try {
+      const db = await getDb();
+      await db.runAsync(
+        'INSERT INTO kv_store (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+        [key, JSON.stringify(value)],
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (/full|space|quota/i.test(msg)) {
+        throw new Error('Device storage is full. Free some space and try again.');
+      }
+      throw new Error('Could not save to device storage.');
+    }
+  },
+
   async removeItem(key: string): Promise<void> {
     try {
       const db = await getDb();
@@ -52,6 +68,11 @@ export const offlineStorage = {
     } catch {
       // Ignore
     }
+  },
+
+  async removeItemStrict(key: string): Promise<void> {
+    const db = await getDb();
+    await db.runAsync('DELETE FROM kv_store WHERE key = ?', [key]);
   },
 
   async clearAll(): Promise<void> {

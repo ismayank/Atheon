@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { Image } from 'expo-image';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -110,7 +111,7 @@ function PersistentAppChrome() {
   const router = useRouter();
   const pathname = usePathname() || '/';
   const { palette, mode, toggleMode, hapticsEnabled, reduceMotion } = useTheme();
-  const { authUser, logout, addWaterMl } = useJourney();
+  const { authUser, logout, addWaterMl, profilePhotoUri } = useJourney();
   const { streakDays, restDayActive, awardXP, completeQuest, toastMsg, clearToast } =
     useRewards();
 
@@ -242,11 +243,19 @@ function PersistentAppChrome() {
                 accessibilityLabel="Open profile"
                 style={[
                   styles.avatarBtn,
-                  { backgroundColor: palette.grassSoft, borderColor: palette.grass },
+                  { backgroundColor: palette.card, borderColor: palette.borderStrong, overflow: 'hidden' },
                 ]}>
-                <Text style={[styles.avatarText, { color: palette.grass }]}>
-                  {(authUser?.displayName ?? 'M').charAt(0).toUpperCase()}
-                </Text>
+                {profilePhotoUri ? (
+                  <Image
+                    source={{ uri: profilePhotoUri }}
+                    style={styles.avatarImg}
+                    contentFit="cover"
+                  />
+                ) : (
+                  <Text style={[styles.avatarText, { color: palette.textPrimary }]}>
+                    {(authUser?.displayName ?? 'M').charAt(0).toUpperCase()}
+                  </Text>
+                )}
               </Pressable>
             </View>
           </View>
@@ -673,6 +682,10 @@ const styles = StyleSheet.create({
   avatarText: {
     fontSize: 16,
     fontFamily: PixelFonts.displayBold,
+  },
+  avatarImg: {
+    width: '100%',
+    height: '100%',
   },
   pillsWrap: {
     maxWidth: 480,
