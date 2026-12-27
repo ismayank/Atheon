@@ -83,8 +83,10 @@ export default function QuestHomeScreen() {
   const [callLoading, setCallLoading] = useState(false);
   const [callError, setCallError] = useState<string | null>(null);
   const [callSpeaking, setCallSpeaking] = useState(false);
+  const [callAudioLoading, setCallAudioLoading] = useState(false);
   const [showWhy, setShowWhy] = useState(false);
   const inFlightRef = useRef(false);
+  const cachedAudioRef = useRef<{ key: string; base64: string } | null>(null);
 
   // Restore saved Today's Call for today so reopening does not spend API credits.
   useEffect(() => {
@@ -192,9 +194,10 @@ export default function QuestHomeScreen() {
   };
 
   const handleListenCall = async () => {
-    if (callSpeaking) {
+    if (callSpeaking || callAudioLoading) {
       stopAudioPlayback();
       setCallSpeaking(false);
+      setCallAudioLoading(false);
       return;
     }
     const textToSpeak = callResult?.painOverride
@@ -202,13 +205,39 @@ export default function QuestHomeScreen() {
       : callResult?.explanation || callResult?.reason || '';
     if (!textToSpeak) return;
 
+    const cacheKey = `${appLanguage}:${textToSpeak}`;
     unlockAudioPlayback();
-    setCallSpeaking(true);
     setCallError(null);
+
+    if (cachedAudioRef.current?.key === cacheKey) {
+      setCallSpeaking(true);
+      const { playWavBase64 } = await import('@/services/sarvam-ai');
+      try {
+        const ok = await playWavBase64(cachedAudioRef.current.base64, () => {
+          setCallSpeaking(false);
+        });
+        if (!ok) {
+          setCallSpeaking(false);
+          setCallError('Could not play audio on this device.');
+        }
+      } catch {
+        setCallSpeaking(false);
+        setCallError('Browser blocked audio playback — tap Listen again.');
+      }
+      return;
+    }
+
+    setCallAudioLoading(true);
     const res = await sarvamAi.speakText(textToSpeak, appLanguage, () => {
       setCallSpeaking(false);
     });
-    if (!res.spoke) {
+    setCallAudioLoading(false);
+    if (res.audioBase64) {
+      cachedAudioRef.current = { key: cacheKey, base64: res.audioBase64 };
+    }
+    if (res.spoke) {
+      setCallSpeaking(true);
+    } else {
       setCallSpeaking(false);
       if (res.error) setCallError(res.error);
     }
@@ -217,6 +246,7 @@ export default function QuestHomeScreen() {
   const handleFeelDifferent = () => {
     stopAudioPlayback();
     setCallSpeaking(false);
+    setCallAudioLoading(false);
     setCallResult(null);
     setRestoredToday(false);
     setSelectedFeeling(null);
@@ -419,22 +449,53 @@ export default function QuestHomeScreen() {
               <Pressable
                 onPress={() => void handleListenCall()}
                 accessibilityRole="button"
+                accessibilityLabel={
+                  callSpeaking
+                    ? t('call.stop')
+                    : callAudioLoading
+                      ? t('call.playing')
+                      : t('call.listen')
+                }
                 style={[
                   styles.callActionBtn,
+                  styles.listenBtnRow,
                   {
-                    borderColor: callSpeaking ? palette.accent : palette.borderStrong,
-                    backgroundColor: callSpeaking ? palette.accent : palette.cardSoft,
+                    borderColor: callSpeaking
+                      ? '#35C759'
+                      : callAudioLoading
+                        ? '#FFD12E'
+                        : palette.borderStrong,
+                    backgroundColor: callSpeaking
+                      ? '#35C759'
+                      : callAudioLoading
+                        ? '#FFD12E'
+                        : palette.accent,
                   },
                 ]}>
+                <PixelIcon
+                  name="speaker"
+                  size={14}
+                  color={callSpeaking || callAudioLoading ? '#111827' : palette.onAccent}
+                />
+                {callAudioLoading ? (
+                  <PixelLoader size={4} color="#111827" label="Loading audio" />
+                ) : null}
                 <Text
                   style={[
                     styles.callActionText,
                     {
-                      color: callSpeaking ? palette.onAccent : palette.textPrimary,
+                      color:
+                        callSpeaking || callAudioLoading
+                          ? '#111827'
+                          : palette.onAccent,
                       fontFamily: font('bold'),
                     },
                   ]}>
-                  {callSpeaking ? t('call.stop') : t('call.listen')}
+                  {callSpeaking
+                    ? t('call.stop')
+                    : callAudioLoading
+                      ? t('call.playing')
+                      : t('call.listen')}
                 </Text>
               </Pressable>
 
@@ -952,6 +1013,11 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: Radii.pill,
     borderWidth: 1,
+  },
+  listenBtnRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   callActionText: {
     fontSize: 12,

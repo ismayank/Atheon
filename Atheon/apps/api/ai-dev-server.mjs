@@ -385,7 +385,7 @@ const server = http.createServer(async (req, res) => {
             {
               role: 'system',
               content:
-                `You are ATEHON Coach. Reply in ${langName} (${langCode}) as strict JSON only with keys: "reason", "train", "eat", "drink". ` +
+                `You are ATEHON Coach. Speak directly to the athlete as "you" (never "the user"). Reply in ${langName} (${langCode}) as strict JSON only with keys: "reason", "train", "eat", "drink". ` +
                 `Rules: "reason" must be ONE short sentence referencing only the provided numbers (never invent missing data; if a value is null, say it is missing). ` +
                 `"train", "eat", and "drink" must each be one short actionable line. ` +
                 (isPain
