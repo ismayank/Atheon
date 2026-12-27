@@ -7,7 +7,7 @@ import {
   ViewStyle,
 } from 'react-native';
 import { BlurView } from 'expo-blur';
-import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, G, RadialGradient, Rect as SvgRect, Stop } from 'react-native-svg';
 
 import { Radii } from '@/constants/journey-theme';
 import { useTheme } from '@/context/theme-context';
@@ -140,7 +140,10 @@ export function GlassSurface({
  * Uses SVG RadialGradient (fast GPU/canvas composite, zero scroll-time CSS blur cost).
  */
 export function AmbientBlobs() {
-  const { palette } = useTheme();
+  const { palette, mode } = useTheme();
+  const cloudColor = mode === 'day' ? 'rgba(255, 255, 255, 0.72)' : 'rgba(130, 155, 235, 0.14)';
+  const starColor = mode === 'day' ? 'rgba(124, 92, 255, 0.14)' : 'rgba(255, 209, 46, 0.28)';
+
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: palette.canvas }]}>
       <Svg
@@ -165,6 +168,28 @@ export function AmbientBlobs() {
         <Circle cx="52" cy="110" r="210" fill="url(#blobA)" />
         <Circle cx="320" cy="390" r="200" fill="url(#blobB)" />
         <Circle cx="95" cy="705" r="215" fill="url(#blobC)" />
+
+        {/* Subtle original pixel clouds so every page shares the retro platform atmosphere */}
+        <G transform="translate(16 138) scale(4)">
+          <SvgRect x={5} y={0} width={5} height={2} fill={cloudColor} />
+          <SvgRect x={2} y={2} width={11} height={2} fill={cloudColor} />
+          <SvgRect x={0} y={4} width={16} height={3} fill={cloudColor} />
+        </G>
+        <G transform="translate(268 248) scale(3.5)">
+          <SvgRect x={5} y={0} width={5} height={2} fill={cloudColor} />
+          <SvgRect x={2} y={2} width={11} height={2} fill={cloudColor} />
+          <SvgRect x={0} y={4} width={16} height={3} fill={cloudColor} />
+        </G>
+        <G transform="translate(108 548) scale(3)">
+          <SvgRect x={5} y={0} width={5} height={2} fill={cloudColor} />
+          <SvgRect x={2} y={2} width={11} height={2} fill={cloudColor} />
+          <SvgRect x={0} y={4} width={16} height={3} fill={cloudColor} />
+        </G>
+
+        {/* Minimal pixel sparkles */}
+        <SvgRect x={306} y={128} width={4} height={4} fill={starColor} />
+        <SvgRect x={42} y={392} width={4} height={4} fill={starColor} />
+        <SvgRect x={294} y={620} width={4} height={4} fill={starColor} />
       </Svg>
     </View>
   );

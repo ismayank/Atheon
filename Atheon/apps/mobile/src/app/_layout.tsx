@@ -494,11 +494,18 @@ function PersistentAppChrome() {
         </Stack>
       </View>
 
-      {/* Solid, persistent FAB + 5-Tab Bar */}
+      {/* Solid, persistent FAB + thin pixel ground strip + 5-Tab Bar */}
       {!isAuthScreen ? (
         <>
           {!hideFab ? (
             <Animated.View style={[styles.fab, fabAnimStyle]}>
+              <View
+                pointerEvents="none"
+                style={[
+                  styles.fabShadow,
+                  { backgroundColor: mode === 'day' ? '#111827' : '#04060F' },
+                ]}
+              />
               <Pressable
                 onPress={() => {
                   triggerHaptic('light', hapticsEnabled);
@@ -506,7 +513,7 @@ function PersistentAppChrome() {
                 }}
                 onPressIn={() => {
                   if (!reduceMotion) {
-                    fabScale.set(withTiming(0.96, { duration: 90 }));
+                    fabScale.set(withTiming(0.95, { duration: 90 }));
                   }
                 }}
                 onPressOut={() => {
@@ -518,11 +525,18 @@ function PersistentAppChrome() {
                 accessibilityLabel="Quick add log"
                 style={[
                   styles.fabInner,
-                  { backgroundColor: palette.accent, borderColor: palette.accent },
+                  {
+                    backgroundColor: '#FFD12E',
+                    borderColor: mode === 'day' ? '#111827' : '#050814',
+                  },
                 ]}>
-                <Text style={[styles.fabText, { color: palette.onAccent }]}>+</Text>
+                <Text style={[styles.fabText, { color: '#111827' }]}>+</Text>
               </Pressable>
             </Animated.View>
+          ) : null}
+
+          {pathname !== '/coach' ? (
+            <GlobalPixelGround isDay={mode === 'day'} />
           ) : null}
 
           <PixelTabBar
@@ -841,6 +855,37 @@ function RetroCoachNav({
           </Pressable>
         );
       })}
+    </View>
+  );
+}
+
+function GlobalPixelGround({ isDay }: { isDay: boolean }) {
+  const turf = isDay ? '#35C759' : '#2B8E4A';
+  const turfDark = isDay ? '#249A43' : '#1D6B36';
+  const soil = isDay ? '#8D5A36' : '#3B2C4A';
+  const soilAlt = isDay ? '#734628' : '#2C1F38';
+  const border = isDay ? '#111827' : '#050814';
+  const cols = 18;
+  return (
+    <View
+      pointerEvents="none"
+      style={[styles.groundStripWrap, { borderTopColor: border }]}>
+      <View style={styles.groundStripRow}>
+        {Array.from({ length: cols }).map((_, i) => (
+          <View
+            key={`gt-${i}`}
+            style={{ flex: 1, height: 5, backgroundColor: i % 3 === 0 ? turfDark : turf }}
+          />
+        ))}
+      </View>
+      <View style={styles.groundStripRow}>
+        {Array.from({ length: cols }).map((_, i) => (
+          <View
+            key={`gs-${i}`}
+            style={{ flex: 1, height: 6, backgroundColor: i % 2 === 0 ? soil : soilAlt }}
+          />
+        ))}
+      </View>
     </View>
   );
 }
@@ -1194,17 +1239,25 @@ const styles = StyleSheet.create({
   },
   fab: {
     position: 'absolute',
-    right: 20,
-    bottom: 84,
+    right: 18,
+    bottom: 92,
     width: 52,
     height: 52,
     zIndex: 20,
   },
+  fabShadow: {
+    position: 'absolute',
+    top: 4,
+    left: 4,
+    right: -4,
+    bottom: -4,
+    borderRadius: 6,
+  },
   fabInner: {
     width: 52,
     height: 52,
-    borderRadius: 26,
-    borderWidth: 2,
+    borderRadius: 6,
+    borderWidth: 3,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1212,6 +1265,16 @@ const styles = StyleSheet.create({
     fontSize: 28,
     lineHeight: 30,
     fontFamily: PixelFonts.displayBold,
+  },
+  groundStripWrap: {
+    maxWidth: 480,
+    width: '100%',
+    alignSelf: 'center',
+    borderTopWidth: 2,
+  },
+  groundStripRow: {
+    flexDirection: 'row',
+    width: '100%',
   },
   tabBarChrome: {
     maxWidth: 480,
