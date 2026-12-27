@@ -41,59 +41,66 @@ export class ReportsService {
       hydration,
       recovery,
       targets,
-    ] = await this.db.$transaction([
-      this.db.nutritionEntry.aggregate({
-        where: { userId, consumedAt: window },
-        _count: true,
-        _sum: {
-          calories: true,
-          proteinGrams: true,
-          carbsGrams: true,
-          fatGrams: true,
-        },
-      }),
-      this.db.workoutSession.aggregate({
-        where: completed,
-        _count: true,
-        _sum: { durationSeconds: true },
-      }),
-      this.db.workoutSet.groupBy({
-        by: ['weightKg'],
-        where: {
-          isCompleted: true,
-          reps: { not: null },
-          weightKg: { not: null },
-          workoutSessionExercise: { workoutSession: completed },
-        },
-        _sum: { reps: true },
-      }),
-      this.db.activityDaily.aggregate({
-        where: { userId, date: dates },
-        _count: true,
-        _sum: { steps: true, activeCalories: true, distanceMeters: true },
-      }),
-      this.db.hydrationLog.aggregate({
-        where: { userId, recordedAt: window },
-        _count: true,
-        _sum: { amountMl: true },
-      }),
-      this.db.recoveryCheckIn.aggregate({
-        where: { userId, date: dates },
-        _count: true,
-        _avg: { sleepMinutes: true, soreness: true },
-      }),
-      this.db.nutritionTargets.findUnique({
-        where: { userId },
-        select: {
-          calorieTarget: true,
-          proteinTarget: true,
-          carbTarget: true,
-          fatTarget: true,
-          waterTargetMl: true,
-          stepGoal: true,
-        },
-      }),
-    ]);
+    ] = await this.db.$transaction(
+      [
+        this.db.nutritionEntry.aggregate({
+          where: { userId, consumedAt: window },
+          _count: true,
+          _sum: {
+            calories: true,
+            proteinGrams: true,
+            carbsGrams: true,
+            fatGrams: true,
+          },
+        }),
+        this.db.workoutSession.aggregate({
+          where: completed,
+          _count: true,
+          _sum: { durationSeconds: true },
+        }),
+        this.db.$queryRaw<
+          { muscle: string; volume: number; dayVolume: number; sets: number }[]
+        >`
+        SELECT x."primaryMuscleGroup" AS muscle,
+               COALESCE(SUM(t.reps * t."weightKg"), 0)::float8 AS volume,
+               COALESCE(SUM(t.reps * t."weightKg") FILTER (WHERE s."completedAt" >= ${last.start}), 0)::float8 AS "dayVolume",
+               COUNT(*)::int AS sets
+        FROM workout_sessions s
+        JOIN workout_session_exercises e ON e."workoutSessionId" = s.id
+        JOIN exercises x ON x.id = e."exerciseId"
+        JOIN workout_sets t ON t."workoutSessionExerciseId" = e.id AND t."isCompleted"
+        WHERE s."userId" = ${userId}::uuid AND s.status = 'COMPLETED'
+          AND s."completedAt" >= ${first.start} AND s."completedAt" < ${last.end}
+        GROUP BY x."primaryMuscleGroup" ORDER BY x."primaryMuscleGroup"`,
+        this.db.activityDaily.aggregate({
+          where: { userId, date: dates },
+          _count: true,
+          _sum: { steps: true, activeCalories: true, distanceMeters: true },
+        }),
+        this.db.hydrationLog.aggregate({
+          where: { userId, recordedAt: window },
+          _count: true,
+          _sum: { amountMl: true },
+        }),
+        this.db.recoveryCheckIn.aggregate({
+          where: { userId, date: dates },
+          _count: true,
+          _avg: { sleepMinutes: true, soreness: true },
+        }),
+        this.db.nutritionTargets.findUnique({
+          where: { userId },
+          select: {
+            calorieTarget: true,
+            proteinTarget: true,
+            carbTarget: true,
+            fatTarget: true,
+            waterTargetMl: true,
+            stepGoal: true,
+          },
+        }),
+      ],
+      { isolationLevel: 'RepeatableRead' },
+    );
     return {
       startDate: first.date,
       endDate: last.date,
@@ -107,14 +114,16 @@ export class ReportsService {
       },
       workouts: {
         completed: workouts._count,
+        endDateVolumeKg:
+          Math.round(
+            volume.reduce((sum, row) => sum + row.dayVolume, 0) * 100,
+          ) / 100,
+        completedSets: volume.reduce((sum, row) => sum + row.sets, 0),
+        byMuscle: volume,
         durationSeconds: workouts._sum.durationSeconds,
         volumeKg:
-          Math.round(
-            volume.reduce(
-              (sum, row) => sum + Number(row.weightKg) * (row._sum.reps ?? 0),
-              0,
-            ) * 100,
-          ) / 100,
+          Math.round(volume.reduce((sum, row) => sum + row.volume, 0) * 100) /
+          100,
       },
       activity: { recordedDays: activity._count, ...activity._sum },
       hydration: {

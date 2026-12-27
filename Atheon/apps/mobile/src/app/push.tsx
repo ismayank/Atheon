@@ -18,6 +18,7 @@ import { useTheme } from '@/context/theme-context';
 import { MuscleGroup } from '@/data/mock-data';
 import { useLiveAudio } from '@/hooks/use-live-audio';
 import { sarvamAi } from '@/services/sarvam-ai';
+import { displayUnit, formatMeasure, weightInput, weightInKg } from '@/services/display-units';
 
 function fmtTimer(sec: number) {
   const m = Math.floor(sec / 60);
@@ -32,18 +33,22 @@ export default function PushDayScreen() {
     exercises,
     addExercise,
     addSet,
+    updateSet,
     toggleSetDone,
     removeSet,
-    todayVolumeKg,
+    workoutVolumeKg,
     workoutDone,
     finishWorkout,
+    startWorkout, workoutStartedAt, workoutCompletedAt, workoutReady, workoutBusy,
+    workoutError, reloadWorkout, onboarding,
     appLanguage,
   } = useJourney();
+  const unit = onboarding.draft.settings.unitSystem;
   const { isRecording, durationSec, error: micError, peakLevel, startRecording, stopRecording } = useLiveAudio(12);
 
   const [dictateStatus, setDictateStatus] = useState<string | null>(null);
   const [dictatedSets, setDictatedSets] = useState<
-    { exercise: string; reps: string; weightKg: string }[]
+    ({ exercise: string; reps: string } & ReturnType<typeof weightInput>)[]
   >([]);
 
   const handleDictateSet = async () => {
@@ -69,36 +74,47 @@ export default function PushDayScreen() {
         res.sets.map((s) => ({
           exercise: s.exercise,
           reps: String(s.reps),
-          weightKg: s.weightKg === null ? '0' : String(s.weightKg),
+          ...weightInput(s.weightKg ?? 0, unit),
         })),
       );
       setDictateStatus(`Parsed ${res.sets.length} set(s) · edit then save`);
     } else {
       const ok = await startRecording();
-      if (ok) setDictateStatus('Listening... e.g. "Bench press 60 kg 8 reps"');
+      if (ok) setDictateStatus(`Listening... e.g. "Bench press 60 ${displayUnit('weight', unit)} 8 reps"`);
       else setDictateStatus('Could not start microphone.');
     }
   };
 
-  const handleSaveDictatedSets = () => {
+  const handleSaveDictatedSets = async () => {
+    let saved = 0;
     for (const s of dictatedSets) {
-      const weight = Number(s.weightKg) || 0;
-      const reps = Math.max(1, Math.round(Number(s.reps) || 1));
+      const weight = weightInKg(s);
+      const reps = Number(s.reps);
+      if (!s.exercise.trim() || weight === null || !Number.isInteger(reps) || reps < 1 || reps > 10000) {
+        setDictatedSets(dictatedSets.slice(saved));
+        setDictateStatus(`Enter an exercise, a valid weight in ${displayUnit('weight', s.system)} and positive whole reps.`);
+        return;
+      }
       const match = exercises.find(
         (ex) => ex.name.toLowerCase().includes(s.exercise.toLowerCase()) ||
           s.exercise.toLowerCase().includes(ex.name.toLowerCase()),
       );
-      if (match) {
-        addSet(match.id, weight, reps);
-      } else {
-        addExercise(s.exercise, 'Chest', { weightKg: weight, reps });
+      const ok = match ? await addSet(match.id, weight, reps, true)
+        : await addExercise(s.exercise, 'Chest', { weightKg: weight, reps, done: true });
+      if (!ok) {
+        setDictatedSets(dictatedSets.slice(saved));
+        setDictateStatus('Save not confirmed. Reload the workout and check its sets before retrying.');
+        return;
       }
+      saved++;
     }
     setDictatedSets([]);
     setDictateStatus('Saved to workout!');
   };
 
-  const [elapsedSec, setElapsedSec] = useState(0);
+  const [now, setNow] = useState(Date.now);
+  const [editor, setEditor] = useState<({ entry: string; id?: string; reps: string } & ReturnType<typeof weightInput>) | null>(null);
+  const elapsedSec = workoutStartedAt ? Math.max(0, Math.floor(((workoutCompletedAt ? Date.parse(workoutCompletedAt) : now) - Date.parse(workoutStartedAt)) / 1000)) : 0;
   const [restSec, setRestSec] = useState(90);
   const [restRunning, setRestRunning] = useState(false);
 
@@ -107,9 +123,10 @@ export default function PushDayScreen() {
   const [newExMuscle, setNewExMuscle] = useState<MuscleGroup>('Chest');
 
   useEffect(() => {
-    const id = setInterval(() => setElapsedSec((s) => s + 1), 1000);
+    if (!workoutStartedAt || workoutDone) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
-  }, []);
+  }, [workoutStartedAt, workoutDone]);
 
   useEffect(() => {
     if (!restRunning || restSec <= 0) return;
@@ -125,22 +142,32 @@ export default function PushDayScreen() {
     return () => clearInterval(id);
   }, [restRunning, restSec]);
 
-  const handleCreateExercise = () => {
+  const handleCreateExercise = async () => {
     if (!newExName.trim()) return;
-    addExercise(newExName, newExMuscle);
+    if (!await addExercise(newExName, newExMuscle)) return;
     setNewExName('');
     setAddingEx(false);
   };
 
+  if (!workoutReady || workoutError) return <JourneyShell stepNumber="05">
+    <ScreenTitle>Workout</ScreenTitle><ScreenSub>{workoutError || 'Loading your workout…'}</ScreenSub>
+    {workoutError ? <JourneyButton label="Reload workout" onPress={reloadWorkout} /> : null}
+  </JourneyShell>;
+  if (workoutDone) return <JourneyShell stepNumber="05">
+    <ScreenTitle>Workout logged</ScreenTitle>
+    <ScreenSub>{workoutCompletedAt ? new Date(workoutCompletedAt).toLocaleDateString(undefined, { timeZone: onboarding.draft.settings.timezone ?? 'UTC' }) : ''} · {formatMeasure(workoutVolumeKg, 'weight', unit)} lifted · {fmtTimer(elapsedSec)}</ScreenSub>
+    <JourneyButton label="View overload targets" onPress={() => router.push('/overload')} />
+    <JourneyButton label={workoutBusy ? 'Starting…' : 'Start new workout'} onPress={startWorkout} />
+  </JourneyShell>;
   return (
     <JourneyShell stepNumber="05">
       <ScreenTopRow
         left={`LIVE · ${fmtTimer(elapsedSec)}`}
-        right={`${todayVolumeKg.toLocaleString('en-IN')} KG`}
+        right={formatMeasure(workoutVolumeKg, 'weight', unit)}
         icon={<PixelIcon name="workout" size={13} color={palette.metrics.workout} />}
       />
-      <ScreenTitle>Push Day</ScreenTitle>
-      <ScreenSub>Tap any set to mark done. Long-press to remove. Everything feeds Weekly Analytics live.</ScreenSub>
+      <ScreenTitle>Workout</ScreenTitle>
+      <ScreenSub>{workoutBusy ? 'Saving…' : 'Tap a set to mark it done. Long-press to edit or remove it. Finished workouts count toward your weekly report.'}</ScreenSub>
 
       {/* Item 4: Sarvam Dictate — Speak Workout Sets */}
       <ScreenCard style={styles.exCard}>
@@ -159,6 +186,7 @@ export default function PushDayScreen() {
             {isRecording ? ` · Peak: ${peakLevel}%` : ''}
           </Text>
         ) : null}
+        {dictatedSets.length > 0 && <ScreenSub>Exercise · weight ({displayUnit('weight', dictatedSets[0].system)}) · reps</ScreenSub>}
         {dictatedSets.map((s, idx) => (
           <View key={idx} style={{ flexDirection: 'row', gap: 6, marginTop: 4 }}>
             <TextInput
@@ -174,14 +202,15 @@ export default function PushDayScreen() {
             />
             <TextInput
               style={[styles.input, { flex: 1, backgroundColor: palette.cardSoft, borderColor: palette.border, color: palette.textPrimary }]}
-              value={s.weightKg}
+              value={s.weight}
+              accessibilityLabel={`Weight (${displayUnit('weight', s.system)})`}
               keyboardType="numeric"
               onChangeText={(v) =>
                 setDictatedSets((prev) =>
-                  prev.map((row, i) => (i === idx ? { ...row, weightKg: v } : row)),
+                  prev.map((row, i) => (i === idx ? { ...row, weight: v } : row)),
                 )
               }
-              placeholder="kg"
+              placeholder={displayUnit('weight', s.system)}
               placeholderTextColor={palette.textSecondary}
             />
             <TextInput
@@ -221,7 +250,7 @@ export default function PushDayScreen() {
                 <Pressable
                   key={s.id}
                   onPress={() => toggleSetDone(ex.id, s.id)}
-                  onLongPress={() => removeSet(ex.id, s.id)}
+                  onLongPress={() => setEditor({ entry: ex.id, id: s.id, reps: String(s.reps), ...weightInput(s.weightKg, unit) })}
                   style={[
                     styles.setPill,
                     { backgroundColor: palette.cardSoft, borderColor: palette.border },
@@ -232,19 +261,31 @@ export default function PushDayScreen() {
                       styles.setText,
                       { color: s.done ? palette.textPrimary : palette.textSecondary },
                     ]}>
-                    {s.weightKg} kg × {s.reps}
+                    {formatMeasure(s.weightKg, 'weight', unit)} × {s.reps}
                   </Text>
                 </Pressable>
               ))}
               <Pressable
                 onPress={() => {
                   const last = ex.sets[ex.sets.length - 1];
-                  addSet(ex.id, last ? last.weightKg : 20, last ? last.reps : 10);
+                  setEditor({ entry: ex.id, reps: String(last?.reps ?? 10), ...weightInput(last?.weightKg ?? 0, unit) });
                 }}
                 style={[styles.setAdd, { borderColor: palette.borderStrong }]}>
                 <Text style={[styles.setAddText, { color: palette.textSecondary }]}>+ set</Text>
               </Pressable>
             </View>
+            {editor?.entry === ex.id && <View style={{ gap: 6 }}>
+              <ScreenSub>Weight ({displayUnit('weight', editor.system)}) and reps</ScreenSub>
+              <TextInput style={[styles.input, { color: palette.textPrimary }]} keyboardType="decimal-pad" accessibilityLabel={`Weight (${displayUnit('weight', editor.system)})`} value={editor.weight} onChangeText={weight => setEditor({ ...editor, weight })} />
+              <TextInput style={[styles.input, { color: palette.textPrimary }]} keyboardType="number-pad" accessibilityLabel="Repetitions" value={editor.reps} onChangeText={reps => setEditor({ ...editor, reps })} />
+              <JourneyButton label="Save set" onPress={async () => {
+                const w = weightInKg(editor), r = Number(editor.reps);
+                if (w === null || !Number.isInteger(r) || r < 1 || r > 10000) { setDictateStatus(`Enter a valid weight in ${displayUnit('weight', editor.system)} and positive whole reps.`); return; }
+                if (await (editor.id ? updateSet(ex.id, editor.id, w, r) : addSet(ex.id, w, r))) setEditor(null);
+              }} />
+              {editor.id && <JourneyButton label="Remove set" onPress={async () => { if (await removeSet(ex.id, editor.id!)) setEditor(null); }} />}
+              <ScreenChip label="Cancel" onPress={() => setEditor(null)} />
+            </View>}
           </ScreenCard>
         );
       })}
@@ -320,12 +361,11 @@ export default function PushDayScreen() {
 
       <View style={styles.spacer} />
       <JourneyButton
-        label={workoutDone ? 'Workout Logged · View Overload' : 'Finish Workout'}
+        label={workoutBusy ? 'Saving…' : 'Finish Workout'}
         variant="accent"
         done={workoutDone}
-        onPress={() => {
-          finishWorkout();
-          router.push('/overload');
+        onPress={async () => {
+          if (await finishWorkout()) router.push('/overload');
         }}
       />
     </JourneyShell>

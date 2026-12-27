@@ -7,6 +7,8 @@ import { PixelIcon } from '@/components/pixel-icon';
 import {
   JourneyButton,
   ScreenCard,
+  ScreenChip,
+  ScreenSub,
   ScreenTitle,
   ScreenTopRow,
   StepperControl,
@@ -14,44 +16,53 @@ import {
 import { JourneyFonts, JourneyRadii } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
 import { useTheme } from '@/context/theme-context';
+import { adjustWeight, formatMeasure } from '@/services/display-units';
 
 export default function ProgressiveOverloadScreen() {
   const router = useRouter();
   const { palette } = useTheme();
   const {
     exercises,
-    nextBenchWeightKg,
-    setNextBenchWeightKg,
-    overloadAccepted,
-    acceptOverload,
+    workoutDone, workoutReady, workoutError, workoutBusy, reloadWorkout, acceptOverload, onboarding,
   } = useJourney();
-
-  const bench = exercises.find((e) => e.name.toLowerCase().includes('bench'));
-  const bestToday = bench?.sets.filter(s => s.done)
+  const [selection, select] = React.useState<string>();
+  const [choice, setChoice] = React.useState<{ id: string; weight: number }>();
+  const eligible = exercises.filter(ex => ex.sets.some(s => s.done && s.weighted));
+  const entry = eligible.find(e => e.id === selection) ?? eligible[0];
+  const bestToday = entry?.sets.filter(s => s.done && s.weighted)
     .sort((a, b) => b.weightKg - a.weightKg || b.reps - a.reps)[0];
-  if (!bestToday) return (
+  if (!workoutReady || workoutError) return <JourneyShell stepNumber="06">
+    <ScreenTitle>Working weights</ScreenTitle><ScreenSub>{workoutError || 'Loading your records…'}</ScreenSub>
+    {workoutError ? <JourneyButton label="Reload workout" onPress={reloadWorkout} /> : null}
+  </JourneyShell>;
+  if (!workoutDone || !entry || !bestToday) return (
     <JourneyShell stepNumber="06">
-      <ScreenTitle>No completed bench sets yet</ScreenTitle>
+      <ScreenTitle>Finish a workout with a weighted set first</ScreenTitle>
       <JourneyButton label="Open workout" onPress={() => router.push('/push')} />
     </JourneyShell>
   );
-
+  const weight = choice?.id === entry.id ? choice.weight : entry.nextWeightKg ?? bestToday.weightKg;
+  const accepted = weight === entry.nextWeightKg;
+  const formatted = (w: number) => formatMeasure(w, 'weight', onboarding.draft.settings.unitSystem);
   return (
     <JourneyShell stepNumber="06">
       <ScreenTopRow
         left="Progressive overload"
-        right="Bench Press"
+        right={entry.name}
         icon={<PixelIcon name="workout" size={13} color={palette.metrics.workout} />}
       />
       <ScreenTitle>
         Best completed set this workout
       </ScreenTitle>
+      <View style={styles.chips}>{eligible.map(e =>
+        <ScreenChip key={e.id} label={e.name} active={e.id === entry.id} onPress={() => select(e.id)} />
+      )}</View>
 
       <View style={styles.cmpRow}>
         <View style={[styles.cmpBox, { backgroundColor: palette.cardSoft, borderColor: palette.metrics.workout }]}>
-          <Text style={[styles.cmpLabel, { color: palette.textPrimary }]}>TODAY</Text>
+          <Text style={[styles.cmpLabel, { color: palette.textPrimary }]}>COMPLETED SET</Text>
           <Text style={[styles.cmpVal, { color: palette.textPrimary }]}>
-            {bestToday.weightKg} kg × {bestToday.reps}
+            {formatted(bestToday.weightKg)} × {bestToday.reps}
           </Text>
         </View>
       </View>
@@ -62,9 +73,9 @@ export default function ProgressiveOverloadScreen() {
         </Text>
         <StepperControl
           label="Next session target"
-          value={`${nextBenchWeightKg} kg`}
-          onDec={() => setNextBenchWeightKg(nextBenchWeightKg - 2.5)}
-          onInc={() => setNextBenchWeightKg(nextBenchWeightKg + 2.5)}
+          value={formatted(weight)}
+          onDec={() => setChoice({ id: entry.id, weight: adjustWeight(weight, -2.5, onboarding.draft.settings.unitSystem) })}
+          onInc={() => setChoice({ id: entry.id, weight: adjustWeight(weight, 2.5, onboarding.draft.settings.unitSystem) })}
           accent={palette.textPrimary}
         />
       </ScreenCard>
@@ -72,14 +83,13 @@ export default function ProgressiveOverloadScreen() {
       <View style={styles.spacer} />
       <JourneyButton
         label={
-          overloadAccepted
-            ? `${nextBenchWeightKg} kg saved · Continue`
-            : `Accept ${nextBenchWeightKg} kg for next session`
+          workoutBusy ? 'Saving…' : accepted
+            ? `${formatted(weight)} saved · Continue`
+            : `Accept ${formatted(weight)} for next session`
         }
-        done={overloadAccepted}
-        onPress={() => {
-          acceptOverload();
-          router.push('/steps');
+        done={accepted}
+        onPress={async () => {
+          if (accepted || await acceptOverload(entry.id, weight)) router.push('/steps');
         }}
       />
     </JourneyShell>

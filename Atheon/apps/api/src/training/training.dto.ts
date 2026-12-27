@@ -4,6 +4,7 @@ import {
   ArrayMinSize,
   ArrayUnique,
   IsArray,
+  IsBoolean,
   IsEnum,
   IsInt,
   IsObject,
@@ -233,6 +234,44 @@ export class HistoryDto extends PageDto {
   @Optional()
   @IsEnum(WorkoutStatus)
   status?: WorkoutStatus;
+}
+
+export class WorkingWeightDto {
+  @Measurement()
+  @Min(0)
+  @Max(99999.99)
+  weightKg: number;
+}
+
+export class JourneySetDto {
+  @Optional()
+  @Measurement()
+  @Min(0)
+  @Max(99999.99)
+  weightKg?: number;
+
+  @IsInt()
+  @Min(1)
+  @Max(10000)
+  reps: number;
+
+  @IsBoolean()
+  done: boolean;
+}
+
+export class JourneyExerciseDto {
+  @Trim()
+  @Length(1, 150)
+  name: string;
+
+  @IsEnum(MuscleGroup)
+  muscle: MuscleGroup;
+
+  @Optional()
+  @Type(() => JourneySetDto)
+  @IsObject()
+  @ValidateNested()
+  initialSet?: JourneySetDto;
 }
 
 export class ProgressDto {

@@ -7,6 +7,7 @@ import request from 'supertest';
 import { TrainingProgressService } from './training-progress.service.js';
 import { TrainingController } from './training.controller.js';
 import { TrainingService } from './training.service.js';
+import { PrismaService } from '../prisma/prisma.service.js';
 
 describe('training HTTP contract', () => {
   const training = { history: vi.fn().mockResolvedValue([]), start: vi.fn() };
@@ -20,6 +21,7 @@ describe('training HTTP contract', () => {
       controllers: [TrainingController],
       providers: [
         { provide: JwtService, useValue: jwt },
+        { provide: PrismaService, useValue: { user: { findUnique: async () => ({ isActive: true }) } } },
         { provide: TrainingService, useValue: training },
         { provide: TrainingProgressService, useValue: {} },
       ],

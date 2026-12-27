@@ -46,7 +46,7 @@ export function StudioTabs({ value, onChange }: { value: string; onChange: (tab:
     {slot > 0 && <Animated.View pointerEvents="none" style={{ position: 'absolute', bottom: 4, left: 0, width: slot,
       flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center',
       transform: [{ translateX: Animated.multiply(position, slot) }] }}>
-      {[2, 4, 2].map((height, index) => <View key={index} style={{ height, width: 4, backgroundColor: palette.signature }} />)}
+      {[2, 4, 2].map((height, index) => <View key={index} style={{ height, width: 4, backgroundColor: palette.accent }} />)}
     </Animated.View>}
     {studioTabs.map(tab => <FocusPressable key={tab} onPress={() => onChange(tab)} accessibilityRole="tab"
       accessibilityState={{ selected: tab === value }} style={{ flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
