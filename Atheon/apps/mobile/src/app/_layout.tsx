@@ -18,6 +18,7 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withSequence,
+  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -510,61 +511,29 @@ function PersistentAppChrome() {
             </Animated.View>
           ) : null}
 
-          <GlassSurface
-            radius={0}
-            edges="top"
-            blurPx={20}
-            intensity={32}
-            style={styles.tabBarChrome}>
-            <View style={styles.tabBar}>
-              <TabButton
-                label={t('tabs.train')}
-                active={activeTab === 'train'}
-                icon="dumbbell"
-                fontFamily={font('bold')}
-                onPress={() => {
-                  if (pathname !== '/home') router.navigate('/home' as never);
-                }}
-              />
-              <TabButton
-                label={t('tabs.food')}
-                active={activeTab === 'food'}
-                icon="food"
-                fontFamily={font('bold')}
-                onPress={() => {
-                  if (pathname !== '/nutrition') router.navigate('/nutrition' as never);
-                }}
-              />
-              <TabButton
-                label={t('tabs.coach')}
-                active={activeTab === 'coach'}
-                icon="sparkles"
-                fontFamily={font('bold')}
-                center
-                onPress={() => {
-                  if (pathname !== '/coach') router.navigate('/coach' as never);
-                }}
-              />
-              <TabButton
-                label={t('tabs.recover')}
-                active={activeTab === 'recover'}
-                icon="moon"
-                fontFamily={font('bold')}
-                onPress={() => {
-                  if (pathname !== '/sleep') router.navigate('/sleep' as never);
-                }}
-              />
-              <TabButton
-                label={t('tabs.me')}
-                active={activeTab === 'me'}
-                icon="person"
-                fontFamily={font('bold')}
-                onPress={() => {
-                  if (pathname !== '/profile') router.navigate('/profile' as never);
-                }}
-              />
-            </View>
-          </GlassSurface>
+          <PixelTabBar
+            activeTab={activeTab}
+            isIndic={isIndic}
+            fontFamily={font('bold')}
+            onNavigate={(tab) => {
+              const routeMap: Record<TabKey, string> = {
+                train: '/home',
+                food: '/nutrition',
+                coach: '/coach',
+                recover: '/sleep',
+                me: '/profile',
+              };
+              const target = routeMap[tab];
+              if (pathname !== target) router.navigate(target as never);
+            }}
+            labels={{
+              train: t('tabs.train'),
+              food: t('tabs.food'),
+              coach: t('tabs.coach'),
+              recover: t('tabs.recover'),
+              me: t('tabs.me'),
+            }}
+          />
         </>
       ) : null}
 
@@ -784,58 +753,146 @@ function QuickAddTile({
   );
 }
 
-function TabButton({
-  label,
-  active,
-  icon,
+const TAB_ORDER: { key: TabKey; icon: AppIconName }[] = [
+  { key: 'train', icon: 'dumbbell' },
+  { key: 'food', icon: 'food' },
+  { key: 'coach', icon: 'sparkles' },
+  { key: 'recover', icon: 'moon' },
+  { key: 'me', icon: 'person' },
+];
+
+function PixelTabBar({
+  activeTab,
+  isIndic,
   fontFamily,
-  center = false,
-  onPress,
+  labels,
+  onNavigate,
 }: {
-  label: string;
-  active: boolean;
-  icon: AppIconName;
+  activeTab: TabKey;
+  isIndic: boolean;
   fontFamily?: string;
-  center?: boolean;
-  onPress: () => void;
+  labels: Record<TabKey, string>;
+  onNavigate: (tab: TabKey) => void;
 }) {
-  const { palette } = useTheme();
+  const { palette, hapticsEnabled, reduceMotion } = useTheme();
+  const [innerWidth, setInnerWidth] = useState(0);
+  const activeIdx = Math.max(
+    0,
+    TAB_ORDER.findIndex((item) => item.key === activeTab),
+  );
+  const slotWidth = innerWidth > 0 ? innerWidth / TAB_ORDER.length : 0;
+
+  const slideX = useSharedValue(0);
+  const stretchX = useSharedValue(1);
+  const prevIdxRef = useRef(activeIdx);
+
+  useEffect(() => {
+    if (slotWidth <= 0) return;
+    const targetX = activeIdx * slotWidth;
+    if (reduceMotion) {
+      slideX.set(targetX);
+      stretchX.set(1);
+      prevIdxRef.current = activeIdx;
+      return;
+    }
+    const moved = prevIdxRef.current !== activeIdx;
+    prevIdxRef.current = activeIdx;
+    if (moved) {
+      slideX.set(
+        withSpring(targetX, {
+          damping: 16,
+          stiffness: 220,
+          mass: 0.72,
+        }),
+      );
+      stretchX.set(
+        withSequence(
+          withTiming(1.18, { duration: 100, easing: Easing.out(Easing.quad) }),
+          withSpring(1, { damping: 14, stiffness: 280 }),
+        ),
+      );
+    } else {
+      slideX.set(targetX);
+    }
+  }, [activeIdx, slotWidth, reduceMotion, slideX, stretchX]);
+
+  const indicatorStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: slideX.value }, { scaleX: stretchX.value }],
+  }));
+
   return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="tab"
-      accessibilityLabel={label}
-      accessibilityState={{ selected: active }}
-      style={({ pressed }) => [styles.tabItem, pressed && styles.pressed]}>
+    <GlassSurface
+      radius={4}
+      edges="top"
+      blurPx={20}
+      intensity={32}
+      borderColor={palette.borderStrong}
+      style={styles.tabBarChrome}>
       <View
-        style={[
-          styles.tabIconWrap,
-          center && [
-            styles.tabIconCenter,
-            { backgroundColor: palette.accent, borderColor: palette.accent },
-          ],
-          active &&
-            !center && {
-              backgroundColor: palette.card,
-              borderColor: palette.accent,
-            },
-        ]}>
-        <AppIcon
-          name={icon}
-          size={center ? 22 : 18}
-          color={center ? palette.onAccent : active ? palette.accent : palette.textSecondary}
-        />
+        style={styles.tabBar}
+        onLayout={(e) => {
+          const w = e.nativeEvent.layout.width - 12;
+          if (w > 0 && Math.abs(w - innerWidth) > 0.5) setInnerWidth(w);
+        }}>
+        <View style={styles.tabTrackInner}>
+          {slotWidth > 0 ? (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.liquidIndicator,
+                {
+                  width: slotWidth,
+                  backgroundColor: palette.accent,
+                  borderColor: palette.glassHighlight,
+                },
+                indicatorStyle,
+              ]}>
+              <View
+                style={[
+                  styles.liquidHighlight,
+                  { backgroundColor: palette.glassHighlight },
+                ]}
+              />
+            </Animated.View>
+          ) : null}
+
+          {TAB_ORDER.map((item) => {
+            const isOn = activeTab === item.key;
+            const label = labels[item.key];
+            return (
+              <Pressable
+                key={item.key}
+                onPress={() => {
+                  triggerHaptic('light', hapticsEnabled);
+                  onNavigate(item.key);
+                }}
+                accessibilityRole="tab"
+                accessibilityLabel={label}
+                accessibilityState={{ selected: isOn }}
+                style={({ pressed }) => [styles.tabItem, pressed && styles.pressed]}>
+                <AppIcon
+                  name={item.icon}
+                  size={19}
+                  color={isOn ? palette.onAccent : palette.textSecondary}
+                />
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.tabLabel,
+                    {
+                      color: isOn ? palette.onAccent : palette.textSecondary,
+                      fontFamily: isIndic ? fontFamily : PixelFonts.pixel,
+                      fontSize: isIndic ? 10.5 : 7.5,
+                    },
+                  ]}>
+                  {label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
       </View>
-      <Text
-        numberOfLines={1}
-        style={[
-          styles.tabLabel,
-          { color: active ? palette.accent : palette.textSecondary },
-          fontFamily ? { fontFamily } : undefined,
-        ]}>
-        {label}
-      </Text>
-    </Pressable>
+    </GlassSurface>
   );
 }
 
@@ -1031,37 +1088,45 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   tabBar: {
+    paddingHorizontal: 6,
+    paddingVertical: 6,
+  },
+  tabTrackInner: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    paddingTop: Space.sm,
-    paddingBottom: Space.sm,
+    alignItems: 'stretch',
+    position: 'relative',
+  },
+  liquidIndicator: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: 4,
+    borderWidth: 2,
+    overflow: 'hidden',
+  },
+  liquidHighlight: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 2,
+    opacity: 0.55,
   },
   tabItem: {
     flex: 1,
-    minHeight: 48,
+    minHeight: 50,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
-  },
-  tabIconWrap: {
-    width: 36,
-    height: 30,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: 'transparent',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tabIconCenter: {
-    width: 48,
-    height: 44,
-    borderRadius: 22,
-    marginTop: -16,
+    gap: 5,
+    paddingVertical: 6,
+    paddingHorizontal: 2,
+    zIndex: 2,
   },
   tabLabel: {
-    fontSize: 10.5,
-    fontFamily: PixelFonts.bodyBold,
+    fontSize: 7.5,
+    letterSpacing: 0.2,
+    textAlign: 'center',
   },
   modalBackdrop: {
     flex: 1,
