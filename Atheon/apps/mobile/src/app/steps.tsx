@@ -6,6 +6,7 @@ import { JourneyShell } from '@/components/journey-shell';
 import { PixelIcon } from '@/components/pixel-icon';
 import {
   JourneyButton,
+  ErrorState,
   KeyValueRow,
   ProgressBar,
   ScreenCard,
@@ -16,13 +17,14 @@ import {
 import { JourneyFonts, JourneyRadii } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
 import { useTheme } from '@/context/theme-context';
+import { formatMeasure } from '@/services/display-units';
 
 export default function StepTrackingScreen() {
   const router = useRouter();
   const { palette } = useTheme();
-  const { steps, addSteps, targets, healthSummary } = useJourney();
+  const { steps, addSteps, targets, healthSummary, distanceMeters, onboarding, wellnessError, reloadWellness } = useJourney();
   const pct = Math.min(100, Math.round((steps / Math.max(1, targets.stepGoal)) * 100));
-  const distanceKm = (steps * 0.00072).toFixed(1);
+  const distance = formatMeasure(distanceMeters ?? steps * 0.72, 'distance', onboarding.draft.settings.unitSystem);
   const activeCalories = healthSummary?.activeCalories ?? Math.round(steps * 0.048);
   const sourceLabel =
     healthSummary?.source === 'healthkit'
@@ -40,6 +42,7 @@ export default function StepTrackingScreen() {
       />
       <StatHero value={steps.toLocaleString('en-IN')} unit="steps" color={palette.textPrimary} />
       <ProgressBar pct={pct} large color={palette.metrics.steps} />
+      {wellnessError ? <ErrorState message={wellnessError} onRetry={reloadWellness} /> : null}
       <ScreenSub>
         {pct}% of your {targets.stepGoal.toLocaleString('en-IN')} step goal
       </ScreenSub>
@@ -63,8 +66,8 @@ export default function StepTrackingScreen() {
       </View>
 
       <ScreenCard>
-        <KeyValueRow label="Distance" value={`${distanceKm} km`} first />
-        <KeyValueRow label="Active calories" value={`${activeCalories} kcal`} />
+        <KeyValueRow label={distanceMeters === null ? 'Estimated distance' : 'Distance'} value={distance} first />
+        <KeyValueRow label={healthSummary?.activeCalories == null ? 'Estimated active calories' : 'Active calories'} value={`${activeCalories} kcal`} />
         <KeyValueRow label="Remaining" value={`${Math.max(0, targets.stepGoal - steps).toLocaleString('en-IN')} steps`} />
       </ScreenCard>
 

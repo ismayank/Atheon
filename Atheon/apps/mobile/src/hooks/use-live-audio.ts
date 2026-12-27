@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
+import { useJourney } from '@/context/journey-context';
+import { captureGate } from '@/services/device-consent';
 
 const BAR_COUNT = 24;
 const TARGET_SAMPLE_RATE = 16000;
@@ -93,6 +95,8 @@ function encodeWavBlob(chunks: Float32Array[], sourceSampleRate: number): Blob |
  * - On Native (iOS / Android): expo-audio AudioRecorder recording real .m4a audio + metering-driven waves.
  */
 export function useLiveAudio(barCount = BAR_COUNT) {
+  const { micEnabled } = useJourney();
+  const gate = useMemo(() => captureGate(), []);
   const [isRecording, setIsRecording] = useState(false);
   const [levels, setLevels] = useState<number[]>(() => idleLevels(barCount));
   const [audioUri, setAudioUri] = useState<string | null>(null);
@@ -225,6 +229,11 @@ export function useLiveAudio(barCount = BAR_COUNT) {
 
   const startRecording = useCallback(
     async (preferredDeviceId?: string) => {
+      const permitted = gate.begin();
+      if (!permitted) {
+        setError('Microphone is off in ATEHON. Enable it in Profile → Sensors & access.');
+        return false;
+      }
       cleanup();
       setError(null);
       setAudioUri(null);
@@ -283,7 +292,7 @@ export function useLiveAudio(barCount = BAR_COUNT) {
           } catch (firstErr) {
             const firstName = firstErr instanceof Error ? firstErr.name : '';
             if (
-              preferredDeviceId &&
+              permitted() && preferredDeviceId &&
               (firstName === 'OverconstrainedError' || firstName === 'NotFoundError')
             ) {
               stream = await navigator.mediaDevices.getUserMedia({ audio: baseAudio });
@@ -292,6 +301,7 @@ export function useLiveAudio(barCount = BAR_COUNT) {
             }
           }
 
+          if (!permitted()) { stream.getTracks().forEach(track => track.stop()); return false; }
           streamRef.current = stream;
           const track = stream.getAudioTracks()[0];
           setActiveMicLabel(track?.label || 'Default microphone');
@@ -308,6 +318,7 @@ export function useLiveAudio(barCount = BAR_COUNT) {
             if (audioCtx.state === 'suspended') {
               await audioCtx.resume().catch(() => {});
             }
+            if (!permitted()) return false;
             sampleRateRef.current = audioCtx.sampleRate || 48000;
 
             const source = audioCtx.createMediaStreamSource(stream);
@@ -477,12 +488,14 @@ export function useLiveAudio(barCount = BAR_COUNT) {
       // Native (iOS / Android) real audio recording via expo-audio
       try {
         const expoAudio = await import('expo-audio');
+        if (!permitted()) return false;
         const perm = await expoAudio.requestRecordingPermissionsAsync();
         if (!perm.granted) {
           setError('Microphone permission denied.');
           return false;
         }
 
+        if (!permitted()) return false;
         await expoAudio.setAudioModeAsync({
           allowsRecording: true,
           playsInSilentMode: true,
@@ -493,6 +506,7 @@ export function useLiveAudio(barCount = BAR_COUNT) {
           isMeteringEnabled: true,
         });
         await recorder.prepareToRecordAsync();
+        if (!permitted()) { recorder.release(); return false; }
         recorder.record();
         nativeRecorderRef.current = recorder;
         setActiveMicLabel('Device microphone');
@@ -536,10 +550,11 @@ export function useLiveAudio(barCount = BAR_COUNT) {
         return false;
       }
     },
-    [barCount, cleanup, refreshDevices],
+    [barCount, cleanup, refreshDevices, gate],
   );
 
   const stopRecording = useCallback(async (): Promise<string | null> => {
+    gate.cancel();
     setIsRecording(false);
     let capturedUri: string | null = null;
 
@@ -597,9 +612,10 @@ export function useLiveAudio(barCount = BAR_COUNT) {
     setLiveLevel(0);
     setAudioUri(capturedUri);
     return capturedUri;
-  }, [barCount, cleanup]);
+  }, [barCount, cleanup, gate]);
 
   const cancelRecording = useCallback(async () => {
+    gate.cancel();
     setIsRecording(false);
     pcmChunksRef.current = [];
     pcmSampleCountRef.current = 0;
@@ -613,19 +629,30 @@ export function useLiveAudio(barCount = BAR_COUNT) {
       }
       recorderRef.current = null;
     }
-    if (nativeRecorderRef.current) {
-      try {
-        await nativeRecorderRef.current.stop();
-      } catch {
-        // Ignore
-      }
-      nativeRecorderRef.current = null;
-    }
+    const native = nativeRecorderRef.current;
+    nativeRecorderRef.current = null;
     cleanup();
     setLevels(idleLevels(barCount));
     setLiveLevel(0);
     setMicMuted(false);
-  }, [barCount, cleanup]);
+    if (native) {
+      try {
+        await native.stop();
+        if (native.uri) {
+          const { File } = await import('expo-file-system');
+          const file = new File(native.uri);
+          if (file.exists) file.delete();
+        }
+      } catch {
+        // Ignore
+      }
+    }
+  }, [barCount, cleanup, gate]);
+
+  useLayoutEffect(() => {
+    gate.allow(micEnabled);
+    return () => { gate.allow(false); void cancelRecording(); };
+  }, [micEnabled, cancelRecording, gate]);
 
   return {
     isRecording,

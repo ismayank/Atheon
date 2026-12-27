@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { dayWindow, shiftDate } from '../common/day-window.js';
+import { waterQuest } from './daily-quests.service.js';
 import type { BodyMetric } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
@@ -8,6 +9,7 @@ import type {
   HistoryQuery,
   HydrationDto,
   RecoveryDto,
+  WaterCorrectionDto,
 } from './wellness.dto.js';
 
 function requireMeasurement(...fields: (number | null | undefined)[]) {
@@ -96,8 +98,8 @@ export class WellnessService {
     return { date, activity: row && withDate(row) };
   }
 
-  logHydration(userId: string, dto: HydrationDto) {
-    return this.db.hydrationLog.create({
+  async logHydration(userId: string, dto: HydrationDto) {
+    const log = this.db.hydrationLog.create({
       data: {
         userId,
         amountMl: dto.amountMl,
@@ -105,6 +107,20 @@ export class WellnessService {
         recordedAt: dto.recordedAt ? new Date(dto.recordedAt) : new Date(),
       },
     });
+    if (!dto.quickAdd) return log;
+    if (dto.amountMl !== 250 || (dto.source && dto.source !== 'manual')) throw new BadRequestException('Quick add logs one 250 mL glass.');
+    const zone = await this.timezone(userId);
+    const today = dayWindow(undefined, zone);
+    const at = dto.recordedAt ? new Date(dto.recordedAt) : new Date();
+    if (at < today.start || at >= today.end) throw new BadRequestException('The day changed. Reload before logging water.');
+    const key = { userId, date: sqlDate(today.date), kind: 'quick_water_bonus' };
+    const [row] = await this.db.$transaction([log, this.db.dailyQuestCompletion.upsert({
+      where: { userId_date_kind: key }, create: { ...key, xp: 10, coins: 5 },
+      update: { xp: { increment: 10 }, coins: { increment: 5 } },
+    }), this.db.dailyQuestCompletion.createMany({
+      data: [{ ...key, kind: waterQuest.kind, xp: waterQuest.xp, coins: waterQuest.coins }], skipDuplicates: true,
+    })]);
+    return row;
   }
 
   async hydrationDaily(userId: string, input?: string) {
@@ -129,6 +145,34 @@ export class WellnessService {
         : null,
       count: sources.reduce((n, row) => n + row.count, 0),
     };
+  }
+
+  async correctWater(userId: string, dto: WaterCorrectionDto) {
+    const { start, end } = dayWindow(dto.date, await this.timezone(userId));
+    const where = { userId, recordedAt: { gte: start, lt: end } };
+    return this.db.$transaction(async (tx) => {
+      // Serialize corrections for this account so concurrent subtractions cannot reuse a log.
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+      if (dto.action === 'reset') {
+        await tx.hydrationLog.deleteMany({ where });
+      } else {
+        const rows = await tx.hydrationLog.findMany({ where, orderBy: [{ recordedAt: 'desc' }, { id: 'desc' }] });
+        let remaining = dto.amountMl!;
+        const removed: string[] = [];
+        for (const row of rows) {
+          if (!remaining) break;
+          if (row.amountMl > remaining) {
+            await tx.hydrationLog.update({ where: { id: row.id }, data: { amountMl: row.amountMl - remaining } });
+            break;
+          }
+          remaining -= row.amountMl;
+          removed.push(row.id);
+        }
+        if (removed.length) await tx.hydrationLog.deleteMany({ where: { userId, id: { in: removed } } });
+      }
+      const total = await tx.hydrationLog.aggregate({ where, _sum: { amountMl: true } });
+      return { totalMl: total._sum.amountMl ?? 0 };
+    });
   }
 
   private async range(userId: string, query: HistoryQuery, calendar: boolean) {
@@ -160,8 +204,8 @@ export class WellnessService {
       dto.recordedAt,
     );
     const data = {
-      sleepMinutes: dto.sleepMinutes ?? null,
-      soreness: dto.soreness ?? null,
+      ...(dto.sleepMinutes != null && { sleepMinutes: dto.sleepMinutes }),
+      ...(dto.soreness != null && { soreness: dto.soreness }),
       source: dto.source ?? 'manual',
       recordedAt,
     };

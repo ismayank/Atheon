@@ -2,6 +2,7 @@ import { applyDecorators } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import {
   IsDateString,
+  IsBoolean,
   IsIn,
   IsInt,
   IsNumber,
@@ -61,6 +62,14 @@ export class ActivityDto extends TimestampDto {
 
 export class HydrationDto extends ManualLogDto {
   @IsInt() @Min(1) @Max(10000) amountMl: number;
+  @Optional() @IsBoolean() quickAdd?: boolean;
+}
+
+export class WaterCorrectionDto {
+  @Matches(/^\d{4}-\d{2}-\d{2}$/) date: string;
+  @IsIn(['subtract', 'reset']) action: 'subtract' | 'reset';
+  @ValidateIf((dto, value) => dto.action === 'subtract' || value !== undefined)
+  @IsInt() @Min(1) @Max(10000) amountMl?: number;
 }
 
 export class RecoveryDto extends ManualLogDto {

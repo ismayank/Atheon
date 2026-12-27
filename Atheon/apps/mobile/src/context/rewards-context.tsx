@@ -13,15 +13,11 @@ export type BadgeItem = {
 type RewardsState = {
   xp: number;
   coins: number;
-  streakDays: number;
-  restDayActive: boolean;
 };
 
 const DEFAULT_REWARDS: RewardsState = {
   xp: 0,
   coins: 0,
-  streakDays: 0,
-  restDayActive: false,
 };
 
 type RewardsContextValue = {
@@ -39,10 +35,8 @@ type RewardsContextValue = {
   toastMsg: string | null;
   clearToast: () => void;
   showToast: (msg: string) => void;
-  awardXP: (xpDelta: number, coinsDelta: number, reason: string) => void;
   completeQuest: (kind: DailyQuest['kind']) => Promise<void>;
   toggleRestDay: () => void;
-  resetRewards: () => void;
 };
 
 const RewardsContext = createContext<RewardsContextValue | null>(null);
@@ -98,7 +92,6 @@ function AccountRewards({ children, owner, token }: { children: React.ReactNode;
       setState({
         xp: Math.max(0, saved.xp - oldQuests.reduce((n, q) => n + q.xp, 0)),
         coins: Math.max(0, saved.coins - oldQuests.reduce((n, q) => n + q.coins, 0)),
-        streakDays: saved.streakDays, restDayActive: saved.restDayActive,
       });
     });
     return () => { current = false; };
@@ -106,21 +99,6 @@ function AccountRewards({ children, owner, token }: { children: React.ReactNode;
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
-  };
-
-  const persist = (next: RewardsState) => {
-    setState(next);
-    if (owner) offlineStorage.setItem(`rewards:${owner}`, next);
-  };
-
-  const awardXP = (xpDelta: number, coinsDelta: number, reason: string) => {
-    const next: RewardsState = {
-      ...state,
-      xp: state.xp + xpDelta,
-      coins: state.coins + coinsDelta,
-    };
-    persist(next);
-    showToast(`+${xpDelta} XP · +${coinsDelta} coins · ${reason}`);
   };
 
   const quests = daily?.quests ?? [];
@@ -137,17 +115,17 @@ function AccountRewards({ children, owner, token }: { children: React.ReactNode;
     reloadQuests();
   };
 
-  const toggleRestDay = () => {
-    const next: RewardsState = {
-      ...state,
-      restDayActive: !state.restDayActive,
-    };
-    persist(next);
-    showToast(
-      next.restDayActive
-        ? 'Rest day active — your streak is protected'
-        : 'Rest day ended',
-    );
+  const toggleRestDay = async () => {
+    if (!daily || !token) { showToast('Load your daily quests before changing rest day.'); return; }
+    try {
+      const result = await dailyQuestsApi.setRest(token, daily.date, !daily.restDayActive);
+      setDaily(result);
+      showToast(result.restDayActive ? 'Rest day active — your streak is protected' : 'Rest day ended');
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : 'Could not update rest day.');
+    } finally {
+      reloadQuests();
+    }
   };
 
   const xpForNextLevel = 200;
@@ -157,9 +135,9 @@ function AccountRewards({ children, owner, token }: { children: React.ReactNode;
 
   const badges: BadgeItem[] = [
     { id: 'b-first', label: 'First Log', unlocked: (daily?.xp ?? 0) > 0 },
-    { id: 'b-streak', label: '5-Day Streak', unlocked: state.streakDays >= 5 },
+    { id: 'b-streak', label: '5-Day Streak', unlocked: (daily?.longestStreak ?? 0) >= 5 },
     { id: 'b-quest', label: 'Quest Finisher', unlocked: quests.length > 0 && quests.every((q) => q.done) },
-    { id: 'b-rest', label: 'Rest Wise', unlocked: state.restDayActive },
+    { id: 'b-rest', label: 'Rest Wise', unlocked: daily?.restDayActive ?? false },
   ];
 
   return (
@@ -170,8 +148,8 @@ function AccountRewards({ children, owner, token }: { children: React.ReactNode;
         xpInLevel,
         xpForNextLevel,
         coins: state.coins + (daily?.coins ?? 0),
-        streakDays: state.streakDays,
-        restDayActive: state.restDayActive,
+        streakDays: daily?.streakDays ?? 0,
+        restDayActive: daily?.restDayActive ?? false,
         quests,
         questError,
         reloadQuests,
@@ -179,10 +157,8 @@ function AccountRewards({ children, owner, token }: { children: React.ReactNode;
         toastMsg,
         clearToast: () => setToastMsg(null),
         showToast,
-        awardXP,
         completeQuest,
         toggleRestDay,
-        resetRewards: () => persist(DEFAULT_REWARDS),
       }}>
       {children}
     </RewardsContext.Provider>

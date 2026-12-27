@@ -16,6 +16,7 @@ import {
 import { useJourney } from '@/context/journey-context';
 import { useTheme } from '@/context/theme-context';
 import { GOAL_PRESETS } from '@/data/mock-data';
+import { formatMeasure } from '@/services/display-units';
 
 export default function DailyTargetsScreen() {
   const router = useRouter();
@@ -92,7 +93,7 @@ export default function DailyTargetsScreen() {
         />
         <StepperControl
           label="Water goal"
-          value={`${targets.waterGoalL} L`}
+          value={formatMeasure(targets.waterGoalL * 1000, 'water', onboarding.draft.settings.unitSystem)}
           onDec={() => updateTarget('waterGoalL', Math.max(1, Math.round((targets.waterGoalL - 0.25) * 100) / 100))}
           onInc={() => updateTarget('waterGoalL', Math.min(6, Math.round((targets.waterGoalL + 0.25) * 100) / 100))}
           accent={palette.textPrimary}
