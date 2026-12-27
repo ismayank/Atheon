@@ -144,6 +144,7 @@ function PersistentAppChrome() {
   const [quickAddOpen, setQuickAddOpen] = useState(false);
 
   const isAuthScreen = pathname === '/' || pathname === '/index';
+  const hideFab = isAuthScreen || pathname === '/voicecoach';
   const activeTab = activeTabForPath(pathname);
   const pills = SUB_PILLS[activeTab];
 
@@ -329,31 +330,33 @@ function PersistentAppChrome() {
       {/* Solid, persistent FAB + 5-Tab Bar */}
       {!isAuthScreen ? (
         <>
-          <Animated.View style={[styles.fab, fabAnimStyle]}>
-            <Pressable
-              onPress={() => {
-                triggerHaptic('light', hapticsEnabled);
-                setQuickAddOpen(true);
-              }}
-              onPressIn={() => {
-                if (!reduceMotion) {
-                  fabScale.set(withTiming(0.96, { duration: 90 }));
-                }
-              }}
-              onPressOut={() => {
-                if (!reduceMotion) {
-                  fabScale.set(withTiming(1, { duration: 140 }));
-                }
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Quick add log"
-              style={[
-                styles.fabInner,
-                { backgroundColor: palette.accent, borderColor: palette.accent },
-              ]}>
-              <Text style={[styles.fabText, { color: palette.onAccent }]}>+</Text>
-            </Pressable>
-          </Animated.View>
+          {!hideFab ? (
+            <Animated.View style={[styles.fab, fabAnimStyle]}>
+              <Pressable
+                onPress={() => {
+                  triggerHaptic('light', hapticsEnabled);
+                  setQuickAddOpen(true);
+                }}
+                onPressIn={() => {
+                  if (!reduceMotion) {
+                    fabScale.set(withTiming(0.96, { duration: 90 }));
+                  }
+                }}
+                onPressOut={() => {
+                  if (!reduceMotion) {
+                    fabScale.set(withTiming(1, { duration: 140 }));
+                  }
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Quick add log"
+                style={[
+                  styles.fabInner,
+                  { backgroundColor: palette.accent, borderColor: palette.accent },
+                ]}>
+                <Text style={[styles.fabText, { color: palette.onAccent }]}>+</Text>
+              </Pressable>
+            </Animated.View>
+          ) : null}
 
           <View
             style={[

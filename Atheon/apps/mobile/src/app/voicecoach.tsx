@@ -1,18 +1,17 @@
-import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
-
-import { JourneyShell } from '@/components/journey-shell';
-import { PixelLoader, ScalePressable } from '@/components/motion-ui';
+import React, { useEffect, useState } from 'react';
 import {
-  JourneyButton,
-  ScreenCard,
-  ScreenChip,
-  ScreenSub,
-  ScreenTopRow,
-  Waveform,
-} from '@/components/journey-ui';
-import { JourneyFonts } from '@/constants/journey-theme';
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+
+import { AppIcon } from '@/components/app-icon';
+import { PixelLoader, ScalePressable } from '@/components/motion-ui';
+import { Waveform } from '@/components/journey-ui';
+import { JourneyFonts, PixelFonts, Radii, Space } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
 import { useTheme } from '@/context/theme-context';
 import { useLiveAudio } from '@/hooks/use-live-audio';
@@ -20,11 +19,36 @@ import {
   playWavBase64,
   SARVAM_LANGUAGES,
   sarvamAi,
+  stopAudioPlayback,
   unlockAudioPlayback,
 } from '@/services/sarvam-ai';
 
+type VoicePhase = 'idle' | 'listening' | 'thinking' | 'speaking';
+
+function classifyError(raw: string): { kind: 'mic' | 'no_speech' | 'network' | 'other'; message: string } {
+  const lower = raw.toLowerCase();
+  if (lower.includes('denied') || lower.includes('permission') || lower.includes('blocked')) {
+    return {
+      kind: 'mic',
+      message: 'Microphone access denied. Allow mic permission in browser or device settings.',
+    };
+  }
+  if (lower.includes('no speech') || lower.includes('no audio') || lower.includes('empty')) {
+    return {
+      kind: 'no_speech',
+      message: 'No speech detected. Speak clearly closer to the mic or pick another input.',
+    };
+  }
+  if (lower.includes('cannot reach') || lower.includes('network') || lower.includes('unreachable')) {
+    return {
+      kind: 'network',
+      message: 'Network error — could not reach the voice server. Check connection and retry.',
+    };
+  }
+  return { kind: 'other', message: raw };
+}
+
 export default function VoiceCoachScreen() {
-  const router = useRouter();
   const { palette } = useTheme();
   const { coachSnapshot, appLanguage, setAppLanguage, exercises, addSet, addExercise } =
     useJourney();
@@ -32,7 +56,7 @@ export default function VoiceCoachScreen() {
     isRecording,
     levels,
     durationSec,
-    error,
+    error: micError,
     activeMicLabel,
     peakLevel,
     micMuted,
@@ -44,66 +68,124 @@ export default function VoiceCoachScreen() {
 
   const [mode, setMode] = useState<'coach' | 'workout'>('coach');
   const [selectedMicId, setSelectedMicId] = useState<string | undefined>(undefined);
-  const [processing, setProcessing] = useState(false);
+  const [langModalOpen, setLangModalOpen] = useState(false);
+  const [micModalOpen, setMicModalOpen] = useState(false);
+
+  const [thinking, setThinking] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
   const [replyText, setReplyText] = useState(
-    'Tap the glowing orb and ask about your workouts, macros, steps, or diet plan.',
+    'Ask about your workouts, macros, steps, or diet plan.',
   );
   const [transcript, setTranscript] = useState('');
-  const [statusLabel, setStatusLabel] = useState('Bulbul v3 ready');
-  const [ttsError, setTtsError] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [cachedAudio, setCachedAudio] = useState<{
     text: string;
     lang: string;
     audioBase64: string;
   } | null>(null);
 
-  const builtInMic = audioDevices.find((d) =>
-    /macbook|built-in|internal/i.test(d.label),
-  );
+  useEffect(() => {
+    return () => {
+      stopAudioPlayback();
+    };
+  }, []);
+
+  const currentLang =
+    SARVAM_LANGUAGES.find((l) => l.code === appLanguage) ?? SARVAM_LANGUAGES[0];
+
+  const phase: VoicePhase = isRecording
+    ? 'listening'
+    : thinking
+      ? 'thinking'
+      : isSpeaking
+        ? 'speaking'
+        : 'idle';
+
+  const statusLine =
+    phase === 'listening'
+      ? `Listening · ${durationSec}s`
+      : phase === 'thinking'
+        ? 'Thinking'
+        : phase === 'speaking'
+          ? 'Speaking'
+          : 'Tap to speak';
+
   const showSilenceHint =
     isRecording && (micMuted || (durationSec >= 2 && peakLevel < 5));
 
+  const showError = (raw: string) => {
+    setErrorMsg(classifyError(raw).message);
+  };
+
+  const handleStopSpeaking = () => {
+    stopAudioPlayback();
+    setIsSpeaking(false);
+  };
+
   const handleSelectMic = async (deviceId: string) => {
     setSelectedMicId(deviceId);
-    if (isRecording && !processing) {
-      setStatusLabel('Switching mic...');
+    setMicModalOpen(false);
+    setErrorMsg(null);
+    if (isRecording && !thinking) {
       await cancelRecording();
       const ok = await startRecording(deviceId);
-      setStatusLabel(ok ? 'Listening live...' : 'Mic blocked / error');
+      if (!ok) {
+        showError('Microphone access denied or unavailable.');
+      }
+    }
+  };
+
+  const playReply = async (text: string) => {
+    setIsSpeaking(true);
+    const tts = await sarvamAi.speakText(text, appLanguage, () => {
+      setIsSpeaking(false);
+    });
+    if (tts.audioBase64) {
+      setCachedAudio({ text, lang: appLanguage, audioBase64: tts.audioBase64 });
+    }
+    if (!tts.spoke) {
+      setIsSpeaking(false);
+      if (tts.error) showError(tts.error);
     }
   };
 
   const handleOrbPress = async () => {
-    if (processing) return;
+    // Tapping while speaking stops audio immediately.
+    if (isSpeaking) {
+      handleStopSpeaking();
+      return;
+    }
+    if (thinking) return;
+
     unlockAudioPlayback();
-    setTtsError(null);
+    setErrorMsg(null);
+
     if (isRecording) {
-      setProcessing(true);
+      setThinking(true);
       try {
         const uri = await stopRecording();
         if (!uri) {
-          setStatusLabel('Mic · empty');
-          setTtsError('No audio was captured. Speak for at least 1 second and check mic access.');
+          showError('No audio captured.');
           return;
         }
+
         if (mode === 'workout') {
-          setStatusLabel('Logging set via Dictate...');
           const dict = await sarvamAi.dictateWorkout(uri, appLanguage);
           if (dict.error) {
-            setStatusLabel('Dictate error');
-            setTtsError(dict.error);
+            showError(dict.error);
             return;
           }
-          setTranscript(dict.text || dict.transcript);
+          const heard = dict.text || dict.transcript;
+          if (!heard) {
+            showError('No speech detected.');
+            return;
+          }
+          setTranscript(heard);
           if (dict.sets.length === 0) {
             const msg = 'No workout set detected. Say exercise, weight, and reps.';
             setReplyText(msg);
-            const tts = await sarvamAi.speakText(msg, appLanguage);
-            if (tts.audioBase64) {
-              setCachedAudio({ text: msg, lang: appLanguage, audioBase64: tts.audioBase64 });
-            }
-            if (!tts.spoke && tts.error) setTtsError(tts.error);
-            setStatusLabel('Workout companion ready');
+            setThinking(false);
+            await playReply(msg);
             return;
           }
           for (const s of dict.sets) {
@@ -114,279 +196,595 @@ export default function VoiceCoachScreen() {
             if (match) addSet(match.id, weight, s.reps);
             else addExercise(s.exercise, 'Chest');
           }
-          const summary = `Logged ${dict.sets.map((s) => `${s.exercise} ${s.weightKg ?? 0} kg for ${s.reps} reps`).join(', ')}.`;
+          const summary = `Logged ${dict.sets
+            .map((s) => `${s.exercise} ${s.weightKg ?? 0} kg for ${s.reps} reps`)
+            .join(', ')}.`;
           setReplyText(summary);
-          setStatusLabel('Confirming via Bulbul...');
-          const tts = await sarvamAi.speakText(summary, appLanguage);
-          if (tts.audioBase64) {
-            setCachedAudio({ text: summary, lang: appLanguage, audioBase64: tts.audioBase64 });
-          }
-          if (!tts.spoke && tts.error) setTtsError(tts.error);
-          setStatusLabel('Hands-free set logged!');
+          setThinking(false);
+          await playReply(summary);
           return;
         }
 
-        setStatusLabel('Transcribing...');
         const stt = await sarvamAi.transcribeAudio(uri, appLanguage);
-        if (stt.provider === 'error' || !stt.transcript) {
-          setStatusLabel('No speech detected');
-          setTtsError(
-            stt.error ??
-              'No speech detected. Speak clearly closer to the mic or switch microphone below.',
-          );
+        if (stt.provider === 'error') {
+          showError(stt.error ?? 'Network error while transcribing.');
+          return;
+        }
+        if (!stt.transcript) {
+          showError('No speech detected.');
           return;
         }
         setTranscript(stt.transcript);
-        setStatusLabel('Thinking...');
+
         const res = await sarvamAi.chatWithCoach(stt.transcript, coachSnapshot, appLanguage);
         setReplyText(res.reply);
         if (res.toolLabel.includes('unreachable')) {
-          setStatusLabel('Server unreachable');
-          setTtsError(res.reply);
+          showError(res.reply);
           return;
         }
-        setStatusLabel('Speaking via Bulbul...');
-        const tts = await sarvamAi.speakText(res.reply, appLanguage);
-        if (tts.audioBase64) {
-          setCachedAudio({ text: res.reply, lang: appLanguage, audioBase64: tts.audioBase64 });
-        }
-        if (!tts.spoke && tts.error) setTtsError(tts.error);
-        setStatusLabel(`Saaras + 105B + Bulbul · ${appLanguage.split('-')[0].toUpperCase()}`);
+        setThinking(false);
+        await playReply(res.reply);
       } finally {
-        setProcessing(false);
+        setThinking(false);
       }
     } else {
-      setStatusLabel('Requesting mic...');
       const ok = await startRecording(selectedMicId);
-      if (ok) {
-        setStatusLabel(
-          mode === 'workout' ? 'Listening for set (hands-free)...' : 'Listening live...',
-        );
-      } else {
-        setStatusLabel('Mic blocked / error');
+      if (!ok) {
+        // micError from useLiveAudio will also be shown below via displayError
       }
     }
   };
 
-  const handleListen = async () => {
-    if (processing) return;
+  const handleReplay = async () => {
+    if (thinking) return;
+    if (isSpeaking) {
+      handleStopSpeaking();
+      return;
+    }
     unlockAudioPlayback();
-    setTtsError(null);
+    setErrorMsg(null);
     if (
       cachedAudio &&
       cachedAudio.text === replyText &&
       cachedAudio.lang === appLanguage
     ) {
-      setStatusLabel('Playing reply...');
+      setIsSpeaking(true);
       try {
-        await playWavBase64(cachedAudio.audioBase64);
-        setStatusLabel('Bulbul v3 ready');
+        await playWavBase64(cachedAudio.audioBase64, () => {
+          setIsSpeaking(false);
+        });
         return;
       } catch {
-        // Fall through to re-synthesize
+        setIsSpeaking(false);
       }
     }
-    setProcessing(true);
-    setStatusLabel('Speaking via Bulbul...');
+    setThinking(true);
     try {
-      const tts = await sarvamAi.speakText(replyText, appLanguage);
-      if (tts.audioBase64) {
-        setCachedAudio({ text: replyText, lang: appLanguage, audioBase64: tts.audioBase64 });
-      }
-      if (!tts.spoke && tts.error) setTtsError(tts.error);
-      setStatusLabel('Bulbul v3 ready');
+      await playReply(replyText);
     } finally {
-      setProcessing(false);
+      setThinking(false);
     }
   };
 
+  const handleRetry = () => {
+    setErrorMsg(null);
+    if (!isRecording && !thinking) {
+      void handleOrbPress();
+    }
+  };
+
+  const displayError = errorMsg || (micError ? classifyError(micError).message : null);
+
   return (
-    <JourneyShell stepNumber="15">
-      <ScreenTopRow left={isRecording ? `LIVE · ${durationSec}s` : 'Voice coach'} right={statusLabel} />
+    <View style={[styles.screen, { backgroundColor: palette.background }]}>
+      <View style={styles.inner}>
+        {/* 1. Language selector ("English ▾") + mic-settings icon */}
+        <View style={styles.topControls}>
+          <Pressable
+            onPress={() => setLangModalOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Select language"
+            style={({ pressed }) => [
+              styles.langBtn,
+              { backgroundColor: palette.card, borderColor: palette.border },
+              pressed && styles.pressed,
+            ]}>
+            <Text style={[styles.langBtnText, { color: palette.textPrimary }]}>
+              {currentLang.label} ▾
+            </Text>
+          </Pressable>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.langRow}>
-        {SARVAM_LANGUAGES.map((l) => (
-          <ScreenChip
-            key={l.code}
-            label={`${l.short} · ${l.label}`}
-            active={appLanguage === l.code}
-            onPress={() => setAppLanguage(l.code)}
-          />
-        ))}
-      </ScrollView>
+          <Pressable
+            onPress={() => setMicModalOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Microphone settings"
+            style={({ pressed }) => [
+              styles.micSettingsBtn,
+              { backgroundColor: palette.card, borderColor: palette.border },
+              pressed && styles.pressed,
+            ]}>
+            <AppIcon name="sliders" size={18} color={palette.textPrimary} />
+          </Pressable>
+        </View>
 
-      <View style={styles.orbWrap}>
-        <ScalePressable
-          onPress={handleOrbPress}
-          disabled={processing}
-          accessibilityLabel={isRecording ? 'Stop voice coach' : 'Start voice coach'}
+        {/* 2. Mode switch: Coach Chat | Hands-Free Logger */}
+        <View
           style={[
-            styles.orbOuter,
-            {
-              borderColor: isRecording ? palette.accent : palette.border,
-              backgroundColor: palette.card,
-            },
-            processing ? { opacity: 0.75 } : {},
+            styles.modeWrap,
+            { backgroundColor: palette.card, borderColor: palette.border },
           ]}>
-          <View
+          <Pressable
+            onPress={() => {
+              if (!isRecording && !thinking) setMode('coach');
+            }}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: mode === 'coach' }}
+            style={[
+              styles.modeBtn,
+              mode === 'coach' && { backgroundColor: palette.accent },
+            ]}>
+            <Text
+              style={[
+                styles.modeBtnText,
+                { color: mode === 'coach' ? palette.onAccent : palette.textSecondary },
+              ]}>
+              Coach Chat
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              if (!isRecording && !thinking) setMode('workout');
+            }}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: mode === 'workout' }}
+            style={[
+              styles.modeBtn,
+              mode === 'workout' && { backgroundColor: palette.accent },
+            ]}>
+            <Text
+              style={[
+                styles.modeBtnText,
+                { color: mode === 'workout' ? palette.onAccent : palette.textSecondary },
+              ]}>
+              Hands-Free Logger
+            </Text>
+          </Pressable>
+        </View>
+
+        {/* 3. Orb (~160px) with mic icon / live waveform + status line */}
+        <View style={styles.orbSection}>
+          <ScalePressable
+            onPress={() => void handleOrbPress()}
+            disabled={thinking}
+            accessibilityLabel={statusLine}
             style={[
               styles.orb,
               {
                 backgroundColor: palette.card,
-                borderColor: isRecording ? palette.accent : palette.borderStrong,
+                borderColor:
+                  phase === 'listening' || phase === 'speaking'
+                    ? palette.accent
+                    : palette.borderStrong,
               },
             ]}>
-            {processing ? (
-              <PixelLoader size={7} label="Coach processing" />
+            {phase === 'listening' ? (
+              <Waveform heights={levels} color={palette.accent} height={44} />
+            ) : phase === 'thinking' ? (
+              <PixelLoader size={7} label="Thinking" />
+            ) : phase === 'speaking' ? (
+              <AppIcon name="volume" size={34} color={palette.accent} />
             ) : (
-              <Waveform
-                heights={levels}
-                color={isRecording ? palette.accent : palette.textSecondary}
-                height={46}
-              />
+              <AppIcon name="mic" size={34} color={palette.textPrimary} />
             )}
+          </ScalePressable>
+
+          <Text
+            style={[
+              styles.statusLine,
+              {
+                color:
+                  phase === 'listening' || phase === 'speaking'
+                    ? palette.accent
+                    : palette.textPrimary,
+              },
+            ]}>
+            {statusLine}
+          </Text>
+          {showSilenceHint ? (
+            <Text style={[styles.hintLine, { color: palette.textSecondary }]}>
+              {micMuted
+                ? 'Mic muted by system — tap sliders icon above'
+                : 'Silence detected — tap sliders icon to switch mic'}
+            </Text>
+          ) : null}
+        </View>
+
+        {/* Clear inline error + Retry */}
+        {displayError ? (
+          <View
+            style={[
+              styles.errorBox,
+              { backgroundColor: palette.card, borderColor: palette.accent },
+            ]}
+            accessibilityRole="alert">
+            <Text
+              style={[styles.errorText, { color: palette.textPrimary }]}
+              numberOfLines={2}>
+              {displayError}
+            </Text>
+            <Pressable
+              onPress={handleRetry}
+              accessibilityRole="button"
+              accessibilityLabel="Retry"
+              style={[styles.retryBtn, { backgroundColor: palette.accent }]}>
+              <Text style={[styles.retryText, { color: palette.onAccent }]}>
+                Retry
+              </Text>
+            </Pressable>
           </View>
-        </ScalePressable>
+        ) : null}
+
+        {/* 4. Reply card with transcript, reply, and speaker icon (scrolls inside) */}
+        <View
+          style={[
+            styles.replyCard,
+            { backgroundColor: palette.card, borderColor: palette.border },
+          ]}>
+          <View style={styles.replyHeader}>
+            <Text style={[styles.replyKicker, { color: palette.textSecondary }]}>
+              REPLY
+            </Text>
+            <Pressable
+              onPress={() => void handleReplay()}
+              disabled={thinking}
+              accessibilityRole="button"
+              accessibilityLabel={isSpeaking ? 'Stop audio' : 'Replay reply'}
+              style={({ pressed }) => [
+                styles.speakerBtn,
+                {
+                  backgroundColor: isSpeaking ? palette.accent : palette.background,
+                  borderColor: isSpeaking ? palette.accent : palette.border,
+                },
+                pressed && styles.pressed,
+              ]}>
+              <AppIcon
+                name="volume"
+                size={16}
+                color={isSpeaking ? palette.onAccent : palette.textPrimary}
+              />
+            </Pressable>
+          </View>
+
+          <ScrollView
+            style={styles.replyScroll}
+            contentContainerStyle={styles.replyScrollContent}
+            showsVerticalScrollIndicator={false}>
+            {transcript ? (
+              <View style={[styles.transcriptBlock, { borderBottomColor: palette.border }]}>
+                <Text style={[styles.transcriptLabel, { color: palette.textSecondary }]}>
+                  YOU
+                </Text>
+                <Text style={[styles.transcriptText, { color: palette.textSecondary }]}>
+                  “{transcript}”
+                </Text>
+              </View>
+            ) : null}
+            <Text style={[styles.replyText, { color: palette.textPrimary }]}>
+              {replyText}
+            </Text>
+          </ScrollView>
+        </View>
       </View>
 
-      {error ? <Text style={[styles.errorText, { color: palette.textPrimary }]}>{error}</Text> : null}
-      {ttsError ? <Text style={[styles.errorText, { color: palette.textPrimary }]}>{ttsError}</Text> : null}
-      {activeMicLabel ? (
-        <Text style={[styles.micMeta, { color: palette.textSecondary }]}>
-          Mic: {activeMicLabel} · Peak: {peakLevel}%
-          {micMuted
-            ? ' (muted by system/Bluetooth)'
-            : showSilenceHint
-              ? ' (silence detected — switch mic below)'
-              : ''}
-        </Text>
-      ) : null}
-      {showSilenceHint && builtInMic && selectedMicId !== builtInMic.id ? (
-        <View style={styles.chips}>
-          <ScreenChip
-            label={`Switch to ${builtInMic.label}`}
-            active
-            onPress={() => handleSelectMic(builtInMic.id)}
-          />
-        </View>
-      ) : null}
-      {audioDevices.length > 1 ? (
-        <View style={styles.chips}>
-          {audioDevices.map((d) => (
-            <ScreenChip
-              key={d.id}
-              label={d.label.length > 26 ? `${d.label.slice(0, 24)}…` : d.label}
-              active={selectedMicId === d.id || (!selectedMicId && activeMicLabel === d.label)}
-              onPress={() => handleSelectMic(d.id)}
-            />
-          ))}
-        </View>
-      ) : null}
+      {/* Language Picker Modal */}
+      <Modal
+        visible={langModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setLangModalOpen(false)}>
+        <Pressable
+          style={[styles.modalBackdrop, { backgroundColor: palette.scrim }]}
+          onPress={() => setLangModalOpen(false)}>
+          <Pressable
+            style={[
+              styles.modalCard,
+              { backgroundColor: palette.card, borderColor: palette.borderStrong },
+            ]}
+            onPress={() => {}}>
+            <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>
+              Language
+            </Text>
+            <ScrollView style={styles.modalScroll} showsVerticalScrollIndicator={false}>
+              {SARVAM_LANGUAGES.map((l, idx) => {
+                const active = appLanguage === l.code;
+                return (
+                  <Pressable
+                    key={l.code}
+                    onPress={() => {
+                      setAppLanguage(l.code);
+                      setLangModalOpen(false);
+                    }}
+                    style={[
+                      styles.modalRow,
+                      idx > 0 && { borderTopWidth: 1, borderTopColor: palette.border },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.modalRowText,
+                        { color: active ? palette.accent : palette.textPrimary },
+                      ]}>
+                      {l.short} · {l.label}
+                    </Text>
+                    {active ? (
+                      <Text style={{ color: palette.accent, fontSize: 13 }}>✓</Text>
+                    ) : null}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
 
-      {transcript ? (
-        <ScreenCard>
-          <Text style={[styles.kicker, { color: palette.textSecondary }]}>YOU SAID</Text>
-          <Text style={[styles.transcript, { color: palette.textSecondary }]}>“{transcript}”</Text>
-        </ScreenCard>
-      ) : null}
-
-      <ScreenCard style={{ borderColor: palette.borderStrong, backgroundColor: palette.cardSoft }}>
-        <Text style={[styles.kicker, { color: palette.textSecondary }]}>ATEHON COACH</Text>
-        <Text style={[styles.reply, { color: palette.textPrimary }]}>{replyText}</Text>
-      </ScreenCard>
-
-      <View style={styles.chips}>
-        <ScreenChip
-          label="Coach Chat"
-          active={mode === 'coach'}
-          onPress={() => setMode('coach')}
-        />
-        <ScreenChip
-          label="Hands-Free Logger"
-          active={mode === 'workout'}
-          onPress={() => setMode('workout')}
-        />
-        <ScreenChip label="Listen · Bulbul" active onPress={handleListen} />
-      </View>
-
-      <ScreenSub center>
-        {isRecording
-          ? 'Tap the orb again when you finish speaking.'
-          : 'Real mic waves · Sarvam Saaras v4 + 105B + Bulbul v3 in 11 languages.'}
-      </ScreenSub>
-
-      <View style={styles.spacer} />
-      <JourneyButton label="Back to Coach Chat" variant="ghost" onPress={() => router.back()} />
-    </JourneyShell>
+      {/* Microphone Device List Modal */}
+      <Modal
+        visible={micModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMicModalOpen(false)}>
+        <Pressable
+          style={[styles.modalBackdrop, { backgroundColor: palette.scrim }]}
+          onPress={() => setMicModalOpen(false)}>
+          <Pressable
+            style={[
+              styles.modalCard,
+              { backgroundColor: palette.card, borderColor: palette.borderStrong },
+            ]}
+            onPress={() => {}}>
+            <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>
+              Microphone
+            </Text>
+            {audioDevices.length === 0 ? (
+              <Text style={[styles.modalEmpty, { color: palette.textSecondary }]}>
+                Tap the orb once to grant mic access and list available devices.
+              </Text>
+            ) : (
+              audioDevices.map((d, idx) => {
+                const active =
+                  selectedMicId === d.id || (!selectedMicId && activeMicLabel === d.label);
+                return (
+                  <Pressable
+                    key={d.id}
+                    onPress={() => void handleSelectMic(d.id)}
+                    style={[
+                      styles.modalRow,
+                      idx > 0 && { borderTopWidth: 1, borderTopColor: palette.border },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.modalRowText,
+                        { color: active ? palette.accent : palette.textPrimary, flex: 1 },
+                      ]}
+                      numberOfLines={1}>
+                      {d.label}
+                    </Text>
+                    {active ? (
+                      <Text style={{ color: palette.accent, fontSize: 13 }}>✓</Text>
+                    ) : null}
+                  </Pressable>
+                );
+              })
+            )}
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  orbWrap: {
+  screen: {
+    flex: 1,
+  },
+  inner: {
+    flex: 1,
+    maxWidth: 480,
+    width: '100%',
+    alignSelf: 'center',
+    paddingHorizontal: Space.md,
+    paddingTop: Space.sm + 4,
+    paddingBottom: Space.md,
+    gap: 12,
+  },
+  topControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  langBtn: {
+    minHeight: 40,
+    paddingHorizontal: 14,
+    borderRadius: Radii.pill,
+    borderWidth: 1.5,
+    justifyContent: 'center',
+  },
+  langBtnText: {
+    fontSize: 13.5,
+    fontFamily: PixelFonts.bodyBold,
+  },
+  micSettingsBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 20,
   },
-  langRow: {
+  modeWrap: {
     flexDirection: 'row',
-    gap: 6,
-    paddingBottom: 4,
+    borderRadius: Radii.pill,
+    borderWidth: 1.5,
+    padding: 3,
+    gap: 4,
   },
-  orbOuter: {
-    width: 196,
-    height: 196,
-    borderRadius: 98,
+  modeBtn: {
+    flex: 1,
+    minHeight: 34,
+    borderRadius: Radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
+  modeBtnText: {
+    fontSize: 12.5,
+    fontFamily: PixelFonts.bodyBold,
+  },
+  orbSection: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    gap: 10,
+  },
+  orb: {
+    width: 160,
+    height: 160,
+    borderRadius: 80,
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: 22,
   },
-  orb: {
-    width: 156,
-    height: 156,
-    borderRadius: 78,
-    borderWidth: 1,
+  statusLine: {
+    fontSize: 13.5,
+    fontFamily: PixelFonts.bodyBold,
+    letterSpacing: 0.2,
+  },
+  hintLine: {
+    fontSize: 11,
+    fontFamily: PixelFonts.body,
+    textAlign: 'center',
+  },
+  errorBox: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 18,
+    justifyContent: 'space-between',
+    gap: 10,
+    borderRadius: Radii.md,
+    borderWidth: 1.5,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
   },
   errorText: {
-    fontSize: 12,
-    textAlign: 'center',
+    flex: 1,
+    fontSize: 11.5,
+    lineHeight: 16,
+    fontFamily: PixelFonts.bodySemi,
   },
-  micMeta: {
-    fontSize: 11,
-    textAlign: 'center',
+  retryBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: Radii.pill,
   },
-  kicker: {
-    fontSize: 9.5,
-    fontWeight: '700',
-    letterSpacing: 0.9,
-    fontFamily: JourneyFonts.mono,
-    marginBottom: 4,
+  retryText: {
+    fontSize: 11.5,
+    fontFamily: PixelFonts.bodyBold,
   },
-  transcript: {
-    fontSize: 13.5,
-    lineHeight: 19,
+  replyCard: {
+    flex: 1,
+    minHeight: 120,
+    borderRadius: Radii.card,
+    borderWidth: 1.5,
+    padding: Space.md,
+    gap: 8,
+  },
+  replyHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  replyKicker: {
+    fontSize: 8.5,
+    fontFamily: PixelFonts.pixel,
+    letterSpacing: 0.5,
+  },
+  speakerBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  replyScroll: {
+    flex: 1,
+  },
+  replyScrollContent: {
+    gap: 10,
+    paddingBottom: 4,
+  },
+  transcriptBlock: {
+    paddingBottom: 8,
+    borderBottomWidth: 1,
+    gap: 2,
+  },
+  transcriptLabel: {
+    fontSize: 8,
+    fontFamily: PixelFonts.pixel,
+  },
+  transcriptText: {
+    fontSize: 12.5,
+    lineHeight: 18,
     fontStyle: 'italic',
     fontFamily: JourneyFonts.sans,
   },
-  reply: {
+  replyText: {
     fontSize: 15,
     lineHeight: 22,
-    fontWeight: '600',
-    fontFamily: JourneyFonts.sans,
+    fontFamily: PixelFonts.bodySemi,
   },
-  chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  spacer: {
+  modalBackdrop: {
     flex: 1,
-    minHeight: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: Space.md,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 340,
+    maxHeight: '70%',
+    borderRadius: Radii.card,
+    borderWidth: 2,
+    padding: Space.md,
+    gap: Space.xs,
+  },
+  modalTitle: {
+    fontSize: 16,
+    fontFamily: PixelFonts.displayBold,
+    marginBottom: 4,
+  },
+  modalScroll: {
+    maxHeight: 320,
+  },
+  modalRow: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingVertical: 8,
+  },
+  modalRowText: {
+    fontSize: 13.5,
+    fontFamily: PixelFonts.bodySemi,
+  },
+  modalEmpty: {
+    fontSize: 12.5,
+    lineHeight: 18,
+    fontFamily: PixelFonts.body,
+    paddingVertical: 8,
+  },
+  pressed: {
+    opacity: 0.78,
   },
 });

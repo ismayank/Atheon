@@ -57,16 +57,48 @@ export function unlockAudioPlayback(): void {
   }
 }
 
-export async function playWavBase64(audioBase64: string): Promise<boolean> {
+export function stopAudioPlayback(): void {
+  if (activeWebAudio) {
+    try {
+      activeWebAudio.onended = null;
+      activeWebAudio.onerror = null;
+      activeWebAudio.pause();
+      activeWebAudio.currentTime = 0;
+    } catch {
+      // Ignore
+    }
+  }
+  if (activeNativePlayer) {
+    try {
+      activeNativePlayer.remove();
+    } catch {
+      // Ignore
+    }
+    activeNativePlayer = null;
+  }
+}
+
+export async function playWavBase64(
+  audioBase64: string,
+  onEnd?: () => void,
+): Promise<boolean> {
   const dataUri = `data:audio/wav;base64,${audioBase64}`;
   if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof Audio !== 'undefined') {
     if (!activeWebAudio) {
       activeWebAudio = new Audio();
     } else {
+      activeWebAudio.onended = null;
+      activeWebAudio.onerror = null;
       activeWebAudio.pause();
     }
     activeWebAudio.src = dataUri;
     activeWebAudio.currentTime = 0;
+    activeWebAudio.onended = () => {
+      onEnd?.();
+    };
+    activeWebAudio.onerror = () => {
+      onEnd?.();
+    };
     await activeWebAudio.play();
     return true;
   }
@@ -79,9 +111,23 @@ export async function playWavBase64(audioBase64: string): Promise<boolean> {
     const { createAudioPlayer } = await import('expo-audio');
     const player = createAudioPlayer({ uri: dataUri });
     activeNativePlayer = player;
+    const sub = (
+      player as unknown as {
+        addListener?: (
+          event: string,
+          cb: (status: { didJustFinish?: boolean }) => void,
+        ) => { remove: () => void };
+      }
+    ).addListener?.('playbackStatusUpdate', (status) => {
+      if (status?.didJustFinish) {
+        sub?.remove();
+        onEnd?.();
+      }
+    });
     player.play();
     return true;
   } catch {
+    onEnd?.();
     return false;
   }
 }
@@ -244,6 +290,7 @@ export const sarvamAi = {
   async speakText(
     text: string,
     language: SarvamLanguageCode = 'en-IN',
+    onEnd?: () => void,
   ): Promise<{
     spoke: boolean;
     audioBase64?: string;
@@ -283,7 +330,7 @@ export const sarvamAi = {
     }
 
     try {
-      const played = await playWavBase64(data.audioBase64);
+      const played = await playWavBase64(data.audioBase64, onEnd);
       if (!played) {
         return {
           spoke: false,
