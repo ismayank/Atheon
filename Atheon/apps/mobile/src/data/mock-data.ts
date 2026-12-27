@@ -234,7 +234,7 @@ export const INITIAL_CHAT_MESSAGES: ChatMessage[] = [
   {
     id: 'c-2',
     role: 'tool',
-    text: 'get_workout_history → 14 sessions',
+    text: 'History · 14 sessions',
   },
   {
     id: 'c-3',

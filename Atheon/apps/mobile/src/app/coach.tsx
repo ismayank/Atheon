@@ -257,7 +257,6 @@ export default function AICoachChatScreen() {
 
   const hasSampleData = chatMessages.some((m) => INITIAL_IDS.has(m.id));
   const msgFont = isIndic ? font('regular') : PixelFonts.bodySemi;
-  const labelFont = isIndic ? font('bold') : PixelFonts.pixel;
 
   const handleSend = async (prompt?: string) => {
     const q = (prompt ?? input).trim();
@@ -320,57 +319,6 @@ export default function AICoachChatScreen() {
       </View>
 
       <View style={styles.inner}>
-        {/* Two compact chunky tiles: Chat (speech bubble) & Voice (speaker) */}
-        <View style={styles.tileRow}>
-          <ChunkyPressable
-            bg={RETRO.yellow}
-            borderColor={borderColor}
-            shadowColor={shadowColor}
-            onPress={() => {}}
-            accessibilityLabel="Chat"
-            accessibilityState={{ selected: true }}
-            style={styles.tileFlex}
-            faceStyle={styles.tileFace}>
-            <PixelIcon name="bubble" size={20} color={RETRO.ink} />
-            <Text
-              style={[
-                styles.tileText,
-                { color: RETRO.ink, fontFamily: labelFont, fontSize: isIndic ? 12 : 9 },
-              ]}>
-              CHAT
-            </Text>
-          </ChunkyPressable>
-
-          <ChunkyPressable
-            bg={RETRO.white}
-            borderColor={borderColor}
-            shadowColor={shadowColor}
-            onPress={() => {
-              stopAudioPlayback();
-              setSpeakingId(null);
-              router.push('/voicecoach');
-            }}
-            accessibilityLabel="Voice"
-            style={styles.tileFlex}
-            faceStyle={styles.tileFace}>
-            <View style={styles.voiceTileIconRow}>
-              <PixelIcon name="speaker" size={20} color={RETRO.ink} />
-              <SpeakerEqualizer
-                playing={Boolean(speakingId)}
-                color={RETRO.green}
-                reduceMotion={reduceMotion}
-              />
-            </View>
-            <Text
-              style={[
-                styles.tileText,
-                { color: RETRO.ink, fontFamily: labelFont, fontSize: isIndic ? 12 : 9 },
-              ]}>
-              VOICE
-            </Text>
-          </ChunkyPressable>
-        </View>
-
         {/* Sample data badge if showing pre-seeded conversation */}
         {hasSampleData ? (
           <View style={styles.sampleRow}>
@@ -422,7 +370,7 @@ export default function AICoachChatScreen() {
                       styles.toolText,
                       { color: isDay ? RETRO.ink : RETRO.white, fontFamily: msgFont },
                     ]}>
-                    {msg.text}
+                    {msg.text.replace(/get_workout_history\s*→?\s*/gi, 'History · ')}
                   </Text>
                 </View>
               );
@@ -449,7 +397,7 @@ export default function AICoachChatScreen() {
                       styles.msgText,
                       { color: RETRO.ink, fontFamily: msgFont },
                     ]}>
-                    {msg.text}
+                    {msg.text.replace(/get_workout_history\s*→?\s*/gi, 'History · ')}
                   </Text>
 
                   {!isMe ? (
@@ -637,31 +585,6 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  tileRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  tileFlex: {
-    flex: 1,
-  },
-  tileFace: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    minHeight: 42,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  voiceTileIconRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  tileText: {
-    fontSize: 9,
-    letterSpacing: 0.5,
   },
   sampleRow: {
     flexDirection: 'row',

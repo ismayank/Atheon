@@ -99,7 +99,7 @@ export default function ProgressiveOverloadScreen() {
       </ScreenCard>
 
       <View style={styles.chips}>
-        <ScreenChip label="get_workout_history" active />
+        <ScreenChip label="History" active />
       </View>
 
       <View style={styles.spacer} />

@@ -356,6 +356,19 @@ function PersistentAppChrome() {
               </View>
             </GlassSurface>
 
+          {activeTab === 'coach' ? (
+            <RetroCoachNav
+              pathname={pathname}
+              isDay={mode === 'day'}
+              isIndic={isIndic}
+              fontFamily={font('bold')}
+              chatLabel={isIndic ? t('tiles.chat') : 'CHAT'}
+              voiceLabel={isIndic ? t('tiles.voiceDeck') : 'VOICE'}
+              onNavigate={(route) => {
+                if (pathname !== route) router.navigate(route as never);
+              }}
+            />
+          ) : (
           <View style={styles.pillsWrap}>
             {scrollTiles ? (
               <ScrollView
@@ -448,6 +461,7 @@ function PersistentAppChrome() {
               </View>
             )}
           </View>
+          )}
         </>
       ) : null}
 
@@ -753,6 +767,84 @@ function QuickAddTile({
   );
 }
 
+function RetroCoachNav({
+  pathname,
+  isDay,
+  isIndic,
+  fontFamily,
+  chatLabel,
+  voiceLabel,
+  onNavigate,
+}: {
+  pathname: string;
+  isDay: boolean;
+  isIndic: boolean;
+  fontFamily?: string;
+  chatLabel: string;
+  voiceLabel: string;
+  onNavigate: (route: string) => void;
+}) {
+  const [pressedKey, setPressedKey] = useState<'chat' | 'voice' | null>(null);
+  const bg = isDay ? '#EAF6FF' : '#0B1030';
+  const border = isDay ? '#111827' : '#050814';
+  const shadow = isDay ? '#111827' : '#04060F';
+  const isChat = pathname === '/coach';
+  const isVoice = pathname === '/voicecoach';
+
+  const items: { key: 'chat' | 'voice'; route: string; label: string; active: boolean }[] = [
+    { key: 'chat', route: '/coach', label: chatLabel, active: isChat },
+    { key: 'voice', route: '/voicecoach', label: voiceLabel, active: isVoice },
+  ];
+
+  return (
+    <View style={[styles.retroNavWrap, { backgroundColor: bg }]}>
+      {items.map((item) => {
+        const down = pressedKey === item.key;
+        return (
+          <Pressable
+            key={item.key}
+            onPress={() => onNavigate(item.route)}
+            onPressIn={() => setPressedKey(item.key)}
+            onPressOut={() => setPressedKey(null)}
+            accessibilityRole="tab"
+            accessibilityLabel={item.label}
+            accessibilityState={{ selected: item.active }}
+            style={styles.retroTileOuter}>
+            <View style={[styles.retroTileShadow, { backgroundColor: shadow }]} />
+            <View
+              style={[
+                styles.retroTileFace,
+                {
+                  backgroundColor: item.active ? '#FFD12E' : '#FFFFFF',
+                  borderColor: border,
+                  transform: [{ translateX: down ? 3 : 0 }, { translateY: down ? 3 : 0 }],
+                },
+              ]}>
+              <PixelIcon
+                name={item.key === 'chat' ? 'bubble' : 'speaker'}
+                size={19}
+                color="#111827"
+              />
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.retroTileText,
+                  {
+                    color: '#111827',
+                    fontFamily: isIndic ? fontFamily : PixelFonts.pixel,
+                    fontSize: isIndic ? 12 : 9,
+                  },
+                ]}>
+                {item.label}
+              </Text>
+            </View>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 const TAB_ORDER: { key: TabKey; icon: AppIconName }[] = [
   { key: 'train', icon: 'dumbbell' },
   { key: 'food', icon: 'food' },
@@ -1051,6 +1143,45 @@ const styles = StyleSheet.create({
   },
   subTileFixed: {
     width: 72,
+  },
+  retroNavWrap: {
+    flexDirection: 'row',
+    gap: 10,
+    maxWidth: 480,
+    width: '100%',
+    alignSelf: 'center',
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    paddingBottom: 6,
+  },
+  retroTileOuter: {
+    flex: 1,
+    position: 'relative',
+    paddingRight: 4,
+    paddingBottom: 4,
+  },
+  retroTileShadow: {
+    position: 'absolute',
+    top: 4,
+    left: 4,
+    right: 0,
+    bottom: 0,
+    borderRadius: 6,
+  },
+  retroTileFace: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    minHeight: 44,
+    borderWidth: 3,
+    borderRadius: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  retroTileText: {
+    fontSize: 9,
+    letterSpacing: 0.5,
   },
   subTileText: {
     fontSize: 12,
