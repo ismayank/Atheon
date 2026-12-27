@@ -14,19 +14,14 @@ import {
   ScreenTopRow,
   StepperControl,
 } from '@/components/journey-ui';
-import { JourneyColors, JourneyRadii } from '@/constants/journey-theme';
+import { JourneyRadii } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
+import { useTheme } from '@/context/theme-context';
 
 export default function SleepRecoveryScreen() {
   const router = useRouter();
+  const { palette } = useTheme();
   const { sleepHours, setSleepHours, soreness, setSoreness, readinessScore } = useJourney();
-
-  const scoreColor =
-    readinessScore >= 70
-      ? JourneyColors.emerald
-      : readinessScore >= 45
-        ? JourneyColors.amber
-        : JourneyColors.coral;
 
   const deepMin = Math.round(sleepHours * 60 * 0.22);
   const remMin = Math.round(sleepHours * 60 * 0.2);
@@ -40,14 +35,14 @@ export default function SleepRecoveryScreen() {
         score={readinessScore}
         label="Readiness"
         sub={readinessScore >= 70 ? 'Peak to push' : readinessScore >= 45 ? 'Train steady' : 'Recover today'}
-        color={scoreColor}
+        color={palette.accent}
       />
 
       <View style={styles.sleepBar}>
-        <View style={[styles.sleepSeg, { flex: 3, backgroundColor: JourneyColors.sleepDeep }]} />
-        <View style={[styles.sleepSeg, { flex: 5, backgroundColor: JourneyColors.sleepLight }]} />
-        <View style={[styles.sleepSeg, { flex: 2, backgroundColor: JourneyColors.sleepRem }]} />
-        <View style={[styles.sleepSeg, { flex: 1, backgroundColor: JourneyColors.sleepAwake }]} />
+        <View style={[styles.sleepSeg, { flex: 3, backgroundColor: palette.textPrimary }]} />
+        <View style={[styles.sleepSeg, { flex: 5, backgroundColor: palette.textSecondary }]} />
+        <View style={[styles.sleepSeg, { flex: 2, backgroundColor: palette.borderStrong }]} />
+        <View style={[styles.sleepSeg, { flex: 1, backgroundColor: palette.border }]} />
       </View>
 
       <ScreenCard style={{ gap: 6 }}>
@@ -56,7 +51,7 @@ export default function SleepRecoveryScreen() {
           value={`${sleepHours.toFixed(1)} h`}
           onDec={() => setSleepHours(sleepHours - 0.5)}
           onInc={() => setSleepHours(sleepHours + 0.5)}
-          accent={JourneyColors.violet}
+          accent={palette.textPrimary}
         />
         <ScreenLabel>Muscle soreness check-in</ScreenLabel>
         <View style={styles.chips}>
@@ -65,7 +60,6 @@ export default function SleepRecoveryScreen() {
               key={lvl}
               label={lvl}
               active={soreness === lvl}
-              color={lvl === 'Low' ? JourneyColors.emerald : lvl === 'Moderate' ? JourneyColors.amber : JourneyColors.coral}
               onPress={() => setSoreness(lvl)}
             />
           ))}

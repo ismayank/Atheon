@@ -2,14 +2,20 @@ export type ThemeMode = 'night' | 'day';
 
 export type PixelPalette = {
   mode: ThemeMode;
+  background: string;
   canvas: string;
   card: string;
   cardSoft: string;
   border: string;
   borderStrong: string;
+  textPrimary: string;
+  textSecondary: string;
   text: string;
   muted: string;
   subtle: string;
+  accent: string;
+  accentDark: string;
+  accentSoft: string;
   grass: string;
   grassDark: string;
   grassSoft: string;
@@ -30,64 +36,81 @@ export type PixelPalette = {
 };
 
 /**
- * Pure monochrome black & white themes (Night = Black canvas, Day = White canvas).
+ * Black + electric lime themes (Night default, Day toggle supported).
+ * Electric lime accent is reserved strictly for primary CTAs, active nav/sub-pill,
+ * centre Coach button, floating +, progress/XP bars, readiness ring, live waveform,
+ * and selected chart day.
  */
 export const NIGHT_PALETTE: PixelPalette = {
   mode: 'night',
-  canvas: '#000000',
-  card: '#0D0D0D',
-  cardSoft: '#1A1A1A',
-  border: 'rgba(255, 255, 255, 0.16)',
-  borderStrong: 'rgba(255, 255, 255, 0.34)',
-  text: '#FFFFFF',
-  muted: '#A3A3A3',
-  subtle: '#737373',
-  grass: '#FFFFFF',
-  grassDark: '#B3B3B3',
-  grassSoft: 'rgba(255, 255, 255, 0.10)',
-  berry: '#FFFFFF',
-  berryDark: '#B3B3B3',
-  berrySoft: 'rgba(255, 255, 255, 0.10)',
-  coin: '#FFFFFF',
-  coinDark: '#B3B3B3',
-  coinSoft: 'rgba(255, 255, 255, 0.10)',
-  sky: '#E5E5E5',
-  skyDark: '#A3A3A3',
-  skySoft: 'rgba(255, 255, 255, 0.08)',
-  dusk: '#D4D4D4',
-  duskDark: '#8F8F8F',
-  duskSoft: 'rgba(255, 255, 255, 0.08)',
-  onAccent: '#000000',
-  scrim: 'rgba(0, 0, 0, 0.80)',
+  background: '#0B0D0A',
+  canvas: '#0B0D0A',
+  card: '#151912',
+  cardSoft: '#1D2318',
+  border: '#2A3124',
+  borderStrong: '#3B4533',
+  textPrimary: '#F4F7EE',
+  textSecondary: '#A3AD96',
+  text: '#F4F7EE',
+  muted: '#A3AD96',
+  subtle: '#A3AD96',
+  accent: '#C6F432',
+  accentDark: '#96BA1C',
+  accentSoft: 'rgba(198, 244, 50, 0.14)',
+  // Neutral semantic aliases so non-accent UI never bleeds lime.
+  grass: '#F4F7EE',
+  grassDark: '#A3AD96',
+  grassSoft: 'rgba(244, 247, 238, 0.08)',
+  berry: '#F4F7EE',
+  berryDark: '#A3AD96',
+  berrySoft: 'rgba(244, 247, 238, 0.08)',
+  coin: '#F4F7EE',
+  coinDark: '#A3AD96',
+  coinSoft: 'rgba(244, 247, 238, 0.08)',
+  sky: '#F4F7EE',
+  skyDark: '#A3AD96',
+  skySoft: 'rgba(244, 247, 238, 0.08)',
+  dusk: '#F4F7EE',
+  duskDark: '#A3AD96',
+  duskSoft: 'rgba(244, 247, 238, 0.08)',
+  onAccent: '#0B0D0A',
+  scrim: 'rgba(11, 13, 10, 0.82)',
 };
 
 export const DAY_PALETTE: PixelPalette = {
   mode: 'day',
-  canvas: '#FFFFFF',
-  card: '#FAFAFA',
-  cardSoft: '#F0F0F0',
-  border: 'rgba(0, 0, 0, 0.14)',
-  borderStrong: 'rgba(0, 0, 0, 0.30)',
-  text: '#000000',
-  muted: '#525252',
-  subtle: '#737373',
-  grass: '#000000',
-  grassDark: '#404040',
-  grassSoft: 'rgba(0, 0, 0, 0.06)',
-  berry: '#000000',
-  berryDark: '#404040',
-  berrySoft: 'rgba(0, 0, 0, 0.06)',
-  coin: '#000000',
-  coinDark: '#404040',
-  coinSoft: 'rgba(0, 0, 0, 0.06)',
-  sky: '#171717',
-  skyDark: '#525252',
-  skySoft: 'rgba(0, 0, 0, 0.06)',
-  dusk: '#262626',
-  duskDark: '#525252',
-  duskSoft: 'rgba(0, 0, 0, 0.06)',
+  background: '#FAFBF7',
+  canvas: '#FAFBF7',
+  card: '#FFFFFF',
+  cardSoft: '#F1F4EC',
+  border: '#DDE3D3',
+  borderStrong: '#C2CCB4',
+  textPrimary: '#11140E',
+  textSecondary: '#56604A',
+  text: '#11140E',
+  muted: '#56604A',
+  subtle: '#56604A',
+  accent: '#4D7C0F',
+  accentDark: '#36580A',
+  accentSoft: 'rgba(77, 124, 15, 0.12)',
+  // Neutral semantic aliases so non-accent UI stays crisp in Day mode.
+  grass: '#11140E',
+  grassDark: '#56604A',
+  grassSoft: 'rgba(17, 20, 14, 0.06)',
+  berry: '#11140E',
+  berryDark: '#56604A',
+  berrySoft: 'rgba(17, 20, 14, 0.06)',
+  coin: '#11140E',
+  coinDark: '#56604A',
+  coinSoft: 'rgba(17, 20, 14, 0.06)',
+  sky: '#11140E',
+  skyDark: '#56604A',
+  skySoft: 'rgba(17, 20, 14, 0.06)',
+  dusk: '#11140E',
+  duskDark: '#56604A',
+  duskSoft: 'rgba(17, 20, 14, 0.06)',
   onAccent: '#FFFFFF',
-  scrim: 'rgba(0, 0, 0, 0.45)',
+  scrim: 'rgba(17, 20, 14, 0.48)',
 };
 
 export function getPalette(mode: ThemeMode): PixelPalette {
@@ -118,40 +141,40 @@ export const PixelFonts = {
   bodyBold: 'Inter_600SemiBold',
 } as const;
 
-// Legacy alias mapped strictly to monochrome black & white.
+// Legacy alias mapped to NIGHT_PALETTE tokens (prefer useTheme().palette in components).
 export const JourneyColors = {
-  bg: NIGHT_PALETTE.canvas,
-  bgElevated: NIGHT_PALETTE.canvas,
+  bg: NIGHT_PALETTE.background,
+  bgElevated: NIGHT_PALETTE.background,
   card: NIGHT_PALETTE.card,
   cardSoft: NIGHT_PALETTE.cardSoft,
   cardHover: NIGHT_PALETTE.cardSoft,
   border: NIGHT_PALETTE.border,
   borderStrong: NIGHT_PALETTE.borderStrong,
-  text: NIGHT_PALETTE.text,
-  textMuted: NIGHT_PALETTE.muted,
-  textSubtle: NIGHT_PALETTE.subtle,
-  emerald: '#FFFFFF',
-  emeraldSoft: 'rgba(255, 255, 255, 0.10)',
-  emeraldBorder: 'rgba(255, 255, 255, 0.30)',
-  coral: '#FFFFFF',
-  coralSoft: 'rgba(255, 255, 255, 0.10)',
-  amber: '#E5E5E5',
-  amberSoft: 'rgba(255, 255, 255, 0.08)',
-  cyan: '#E5E5E5',
-  cyanSoft: 'rgba(255, 255, 255, 0.08)',
-  violet: '#D4D4D4',
-  violetSoft: 'rgba(255, 255, 255, 0.08)',
-  accent: '#FFFFFF',
-  accentSoft: 'rgba(255, 255, 255, 0.10)',
-  ink: '#FFFFFF',
-  dim: '#A3A3A3',
-  line: 'rgba(255, 255, 255, 0.16)',
-  carbs: '#A3A3A3',
-  fat: '#737373',
-  sleepDeep: '#FFFFFF',
-  sleepLight: '#A3A3A3',
-  sleepRem: '#737373',
-  sleepAwake: '#404040',
+  text: NIGHT_PALETTE.textPrimary,
+  textMuted: NIGHT_PALETTE.textSecondary,
+  textSubtle: NIGHT_PALETTE.textSecondary,
+  emerald: NIGHT_PALETTE.accent,
+  emeraldSoft: NIGHT_PALETTE.accentSoft,
+  emeraldBorder: NIGHT_PALETTE.borderStrong,
+  coral: NIGHT_PALETTE.textPrimary,
+  coralSoft: NIGHT_PALETTE.cardSoft,
+  amber: NIGHT_PALETTE.textPrimary,
+  amberSoft: NIGHT_PALETTE.cardSoft,
+  cyan: NIGHT_PALETTE.textPrimary,
+  cyanSoft: NIGHT_PALETTE.cardSoft,
+  violet: NIGHT_PALETTE.textSecondary,
+  violetSoft: NIGHT_PALETTE.cardSoft,
+  accent: NIGHT_PALETTE.accent,
+  accentSoft: NIGHT_PALETTE.accentSoft,
+  ink: NIGHT_PALETTE.textPrimary,
+  dim: NIGHT_PALETTE.textSecondary,
+  line: NIGHT_PALETTE.border,
+  carbs: NIGHT_PALETTE.textSecondary,
+  fat: NIGHT_PALETTE.borderStrong,
+  sleepDeep: NIGHT_PALETTE.textPrimary,
+  sleepLight: NIGHT_PALETTE.textSecondary,
+  sleepRem: NIGHT_PALETTE.borderStrong,
+  sleepAwake: NIGHT_PALETTE.cardSoft,
 } as const;
 
 export const JourneyRadii = {

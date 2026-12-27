@@ -470,7 +470,14 @@ export class AiService {
       }),
     );
     let sets: { exercise: string; reps: number; weightKg: number | null }[] = [];
-    const match = String(out.output ?? '').match(/\[[\s\S]*\]/);
+    const outputObj = out.output as string | { text?: string } | null | undefined;
+    const rawOut =
+      typeof outputObj === 'string'
+        ? outputObj
+        : typeof outputObj?.text === 'string'
+          ? outputObj.text
+          : '';
+    const match = rawOut.match(/\[[\s\S]*\]/);
     if (match) {
       try {
         const parsed = JSON.parse(match[0]) as Record<string, unknown>[];

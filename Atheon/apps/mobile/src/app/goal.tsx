@@ -4,14 +4,16 @@ import { useRouter } from 'expo-router';
 
 import { JourneyShell } from '@/components/journey-shell';
 import { JourneyButton, ScreenSub, ScreenTitle, ScreenTopRow } from '@/components/journey-ui';
-import { JourneyColors, JourneyFonts, JourneyRadii } from '@/constants/journey-theme';
+import { JourneyFonts, JourneyRadii } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
+import { useTheme } from '@/context/theme-context';
 import { GOAL_PRESETS, GoalKey } from '@/data/mock-data';
 
 const GOAL_KEYS: GoalKey[] = ['bulking', 'cutting', 'maintenance'];
 
 export default function GoalOnboardingScreen() {
   const router = useRouter();
+  const { palette } = useTheme();
   const { goal, setGoal } = useJourney();
 
   return (
@@ -30,18 +32,32 @@ export default function GoalOnboardingScreen() {
             <Pressable
               key={key}
               onPress={() => setGoal(key)}
-              style={({ pressed }) => [styles.opt, isOn && styles.optOn, pressed && styles.pressed]}>
+              style={({ pressed }) => [
+                styles.opt,
+                {
+                  backgroundColor: isOn ? palette.cardSoft : palette.card,
+                  borderColor: isOn ? palette.borderStrong : palette.border,
+                },
+                pressed && styles.pressed,
+              ]}>
               <View style={styles.optTop}>
-                <View style={[styles.dot, isOn && styles.dotOn]}>
-                  {isOn ? <View style={styles.dotInner} /> : null}
+                <View
+                  style={[
+                    styles.dot,
+                    {
+                      borderColor: isOn ? palette.textPrimary : palette.borderStrong,
+                      backgroundColor: isOn ? palette.textPrimary : 'transparent',
+                    },
+                  ]}>
+                  {isOn ? <View style={[styles.dotInner, { backgroundColor: palette.background }]} /> : null}
                 </View>
-                <Text style={styles.optTitle}>{item.name}</Text>
-                <Text style={[styles.kcalPill, isOn && { color: JourneyColors.emerald }]}>
+                <Text style={[styles.optTitle, { color: palette.textPrimary }]}>{item.name}</Text>
+                <Text style={[styles.kcalPill, { color: isOn ? palette.textPrimary : palette.textSecondary }]}>
                   {item.kcal.toLocaleString('en-IN')} kcal
                 </Text>
               </View>
-              <Text style={styles.optSub}>{item.desc}</Text>
-              <Text style={styles.optMeta}>
+              <Text style={[styles.optSub, { color: palette.textSecondary }]}>{item.desc}</Text>
+              <Text style={[styles.optMeta, { color: palette.textSecondary }]}>
                 P {item.p}g · C {item.c}g · F {item.f}g · {item.workoutDays}d/wk
               </Text>
             </Pressable>
@@ -65,13 +81,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 15,
     paddingVertical: 15,
     borderRadius: JourneyRadii.m,
-    backgroundColor: JourneyColors.card,
     borderWidth: 1.5,
-    borderColor: JourneyColors.border,
-  },
-  optOn: {
-    borderColor: JourneyColors.emerald,
-    backgroundColor: JourneyColors.emeraldSoft,
   },
   optTop: {
     flexDirection: 'row',
@@ -83,43 +93,33 @@ const styles = StyleSheet.create({
     height: 18,
     borderRadius: 9,
     borderWidth: 1.5,
-    borderColor: JourneyColors.borderStrong,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  dotOn: {
-    borderColor: JourneyColors.emerald,
-    backgroundColor: JourneyColors.emerald,
   },
   dotInner: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#0E1230',
   },
   optTitle: {
     flex: 1,
     fontSize: 16,
     fontWeight: '700',
-    color: JourneyColors.text,
     fontFamily: JourneyFonts.sans,
   },
   kcalPill: {
     fontSize: 12.5,
     fontWeight: '700',
-    color: JourneyColors.textMuted,
     fontFamily: JourneyFonts.mono,
   },
   optSub: {
     fontSize: 12.5,
-    color: JourneyColors.textMuted,
     paddingLeft: 28,
     fontFamily: JourneyFonts.sans,
   },
   optMeta: {
     fontSize: 11,
     fontWeight: '600',
-    color: JourneyColors.textSubtle,
     paddingLeft: 28,
     fontFamily: JourneyFonts.mono,
   },

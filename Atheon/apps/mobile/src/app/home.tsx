@@ -125,9 +125,9 @@ export default function QuestHomeScreen() {
             <View
               style={[
                 styles.callBadge,
-                { backgroundColor: palette.text, borderColor: palette.text },
+                { backgroundColor: palette.cardSoft, borderColor: palette.borderStrong },
               ]}>
-              <Text style={[styles.callBadgeText, { color: palette.canvas }]}>
+              <Text style={[styles.callBadgeText, { color: palette.textPrimary }]}>
                 {callResult.decision.toUpperCase()} · {Math.round(callResult.confidence * 100)}%
               </Text>
             </View>
@@ -156,7 +156,7 @@ export default function QuestHomeScreen() {
                       <View
                         style={[
                           styles.probFill,
-                          { width: `${pct}%`, backgroundColor: palette.text },
+                          { width: `${pct}%`, backgroundColor: palette.accent },
                         ]}
                       />
                     </View>
@@ -250,7 +250,7 @@ export default function QuestHomeScreen() {
       {/* Rest day toggle protecting streaks */}
       <GameButton
         label={restDayActive ? 'End Rest Day (Streak Safe)' : 'Take a Rest Day (Keeps Streak)'}
-        tone={restDayActive ? 'dusk' : 'neutral'}
+        tone="neutral"
         onPress={toggleRestDay}
       />
 

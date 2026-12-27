@@ -11,8 +11,9 @@ import {
   ScreenTitle,
   ScreenTopRow,
 } from '@/components/journey-ui';
-import { JourneyColors, JourneyFonts, JourneyRadii } from '@/constants/journey-theme';
+import { JourneyFonts, JourneyRadii } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
+import { useTheme } from '@/context/theme-context';
 import { MuscleGroup } from '@/data/mock-data';
 import { useLiveAudio } from '@/hooks/use-live-audio';
 import { sarvamAi } from '@/services/sarvam-ai';
@@ -25,6 +26,7 @@ function fmtTimer(sec: number) {
 
 export default function PushDayScreen() {
   const router = useRouter();
+  const { palette } = useTheme();
   const {
     exercises,
     addExercise,
@@ -36,7 +38,7 @@ export default function PushDayScreen() {
     finishWorkout,
     appLanguage,
   } = useJourney();
-  const { isRecording, durationSec, startRecording, stopRecording } = useLiveAudio(12);
+  const { isRecording, durationSec, error: micError, peakLevel, startRecording, stopRecording } = useLiveAudio(12);
 
   const [dictateStatus, setDictateStatus] = useState<string | null>(null);
   const [dictatedSets, setDictatedSets] = useState<
@@ -47,6 +49,10 @@ export default function PushDayScreen() {
     if (isRecording) {
       setDictateStatus('Parsing via Sarvam Dictate...');
       const uri = await stopRecording();
+      if (!uri) {
+        setDictateStatus('No audio captured. Check microphone access and try again.');
+        return;
+      }
       const res = await sarvamAi.dictateWorkout(uri, appLanguage);
       if (res.error) {
         setDictateStatus(res.error);
@@ -69,6 +75,7 @@ export default function PushDayScreen() {
     } else {
       const ok = await startRecording();
       if (ok) setDictateStatus('Listening... e.g. "Bench press 60 kg 8 reps"');
+      else setDictateStatus('Could not start microphone.');
     }
   };
 
@@ -133,19 +140,24 @@ export default function PushDayScreen() {
       {/* Item 4: Sarvam Dictate — Speak Workout Sets */}
       <ScreenCard style={styles.exCard}>
         <View style={styles.exHead}>
-          <Text style={styles.exTitle}>Dictate Workout Set</Text>
+          <Text style={[styles.exTitle, { color: palette.textPrimary }]}>Dictate Workout Set</Text>
           <ScreenChip
             label={isRecording ? `Stop (${durationSec}s)` : 'Speak Set'}
             active={isRecording}
-            color={isRecording ? JourneyColors.coral : JourneyColors.emerald}
             onPress={handleDictateSet}
           />
         </View>
-        {dictateStatus ? <Text style={styles.exMuscle}>{dictateStatus}</Text> : null}
+        {micError ? <Text style={[styles.exMuscle, { color: palette.textPrimary }]}>{micError}</Text> : null}
+        {dictateStatus ? (
+          <Text style={[styles.exMuscle, { color: palette.textSecondary }]}>
+            {dictateStatus}
+            {isRecording ? ` · Peak: ${peakLevel}%` : ''}
+          </Text>
+        ) : null}
         {dictatedSets.map((s, idx) => (
           <View key={idx} style={{ flexDirection: 'row', gap: 6, marginTop: 4 }}>
             <TextInput
-              style={[styles.input, { flex: 2 }]}
+              style={[styles.input, { flex: 2, backgroundColor: palette.cardSoft, borderColor: palette.border, color: palette.textPrimary }]}
               value={s.exercise}
               onChangeText={(v) =>
                 setDictatedSets((prev) =>
@@ -153,10 +165,10 @@ export default function PushDayScreen() {
                 )
               }
               placeholder="Exercise"
-              placeholderTextColor={JourneyColors.textSubtle}
+              placeholderTextColor={palette.textSecondary}
             />
             <TextInput
-              style={[styles.input, { flex: 1 }]}
+              style={[styles.input, { flex: 1, backgroundColor: palette.cardSoft, borderColor: palette.border, color: palette.textPrimary }]}
               value={s.weightKg}
               keyboardType="numeric"
               onChangeText={(v) =>
@@ -165,10 +177,10 @@ export default function PushDayScreen() {
                 )
               }
               placeholder="kg"
-              placeholderTextColor={JourneyColors.textSubtle}
+              placeholderTextColor={palette.textSecondary}
             />
             <TextInput
-              style={[styles.input, { flex: 1 }]}
+              style={[styles.input, { flex: 1, backgroundColor: palette.cardSoft, borderColor: palette.border, color: palette.textPrimary }]}
               value={s.reps}
               keyboardType="numeric"
               onChangeText={(v) =>
@@ -177,7 +189,7 @@ export default function PushDayScreen() {
                 )
               }
               placeholder="reps"
-              placeholderTextColor={JourneyColors.textSubtle}
+              placeholderTextColor={palette.textSecondary}
             />
           </View>
         ))}
@@ -192,10 +204,10 @@ export default function PushDayScreen() {
           <ScreenCard key={ex.id} style={styles.exCard}>
             <View style={styles.exHead}>
               <View>
-                <Text style={styles.exTitle}>{ex.name}</Text>
-                <Text style={styles.exMuscle}>{ex.muscle.toUpperCase()}</Text>
+                <Text style={[styles.exTitle, { color: palette.textPrimary }]}>{ex.name}</Text>
+                <Text style={[styles.exMuscle, { color: palette.textSecondary }]}>{ex.muscle.toUpperCase()}</Text>
               </View>
-              <Text style={styles.exDone}>
+              <Text style={[styles.exDone, { color: palette.textPrimary }]}>
                 {doneCount} / {ex.sets.length}
               </Text>
             </View>
@@ -205,8 +217,16 @@ export default function PushDayScreen() {
                   key={s.id}
                   onPress={() => toggleSetDone(ex.id, s.id)}
                   onLongPress={() => removeSet(ex.id, s.id)}
-                  style={[styles.setPill, s.done && styles.setDone]}>
-                  <Text style={[styles.setText, s.done && styles.setDoneText]}>
+                  style={[
+                    styles.setPill,
+                    { backgroundColor: palette.cardSoft, borderColor: palette.border },
+                    s.done && { borderColor: palette.textPrimary, backgroundColor: palette.card },
+                  ]}>
+                  <Text
+                    style={[
+                      styles.setText,
+                      { color: s.done ? palette.textPrimary : palette.textSecondary },
+                    ]}>
                     {s.weightKg} kg × {s.reps}
                   </Text>
                 </Pressable>
@@ -216,8 +236,8 @@ export default function PushDayScreen() {
                   const last = ex.sets[ex.sets.length - 1];
                   addSet(ex.id, last ? last.weightKg : 20, last ? last.reps : 10);
                 }}
-                style={styles.setAdd}>
-                <Text style={styles.setAddText}>+ set</Text>
+                style={[styles.setAdd, { borderColor: palette.borderStrong }]}>
+                <Text style={[styles.setAddText, { color: palette.textSecondary }]}>+ set</Text>
               </Pressable>
             </View>
           </ScreenCard>
@@ -227,11 +247,11 @@ export default function PushDayScreen() {
       {addingEx ? (
         <ScreenCard style={styles.addCard}>
           <TextInput
-            style={styles.input}
+            style={[styles.input, { backgroundColor: palette.cardSoft, borderColor: palette.border, color: palette.textPrimary }]}
             value={newExName}
             onChangeText={setNewExName}
             placeholder="Exercise name (e.g. Cable Fly)"
-            placeholderTextColor={JourneyColors.textSubtle}
+            placeholderTextColor={palette.textSecondary}
           />
           <View style={styles.chips}>
             {(['Chest', 'Shoulders', 'Arms', 'Back', 'Legs'] as MuscleGroup[]).map((m) => (
@@ -239,47 +259,56 @@ export default function PushDayScreen() {
                 key={m}
                 label={m}
                 active={newExMuscle === m}
-                color={JourneyColors.coral}
                 onPress={() => setNewExMuscle(m)}
               />
             ))}
           </View>
           <View style={styles.addActions}>
-            <Pressable onPress={() => setAddingEx(false)} style={styles.cancelBtn}>
-              <Text style={styles.cancelText}>Cancel</Text>
+            <Pressable
+              onPress={() => setAddingEx(false)}
+              style={[styles.cancelBtn, { borderColor: palette.border }]}>
+              <Text style={[styles.cancelText, { color: palette.textSecondary }]}>Cancel</Text>
             </Pressable>
-            <Pressable onPress={handleCreateExercise} style={styles.saveBtn}>
-              <Text style={styles.saveText}>Add Exercise</Text>
+            <Pressable
+              onPress={handleCreateExercise}
+              style={[styles.saveBtn, { backgroundColor: palette.accent }]}>
+              <Text style={[styles.saveText, { color: palette.onAccent }]}>Add Exercise</Text>
             </Pressable>
           </View>
         </ScreenCard>
       ) : (
-        <Pressable onPress={() => setAddingEx(true)} style={styles.addExBtn}>
-          <Text style={styles.addExText}>+ Add exercise</Text>
+        <Pressable
+          onPress={() => setAddingEx(true)}
+          style={[styles.addExBtn, { borderColor: palette.borderStrong }]}>
+          <Text style={[styles.addExText, { color: palette.textSecondary }]}>+ Add exercise</Text>
         </Pressable>
       )}
 
       {/* Live Rest Timer */}
-      <View style={styles.restBar}>
-        <Text style={styles.restLabel}>REST TIMER</Text>
-        <Text style={styles.restTime}>{fmtTimer(restSec)}</Text>
+      <View
+        style={[
+          styles.restBar,
+          { backgroundColor: palette.cardSoft, borderColor: palette.borderStrong },
+        ]}>
+        <Text style={[styles.restLabel, { color: palette.textSecondary }]}>REST TIMER</Text>
+        <Text style={[styles.restTime, { color: palette.textPrimary }]}>{fmtTimer(restSec)}</Text>
         <View style={styles.restBtns}>
           <Pressable
             onPress={() => {
               if (restSec === 0) setRestSec(90);
               setRestRunning((r) => !r);
             }}>
-            <Text style={styles.restAction}>{restRunning ? 'Pause' : 'Start'}</Text>
+            <Text style={[styles.restAction, { color: palette.textPrimary }]}>{restRunning ? 'Pause' : 'Start'}</Text>
           </Pressable>
           <Pressable onPress={() => setRestSec((s) => s + 30)}>
-            <Text style={styles.restAction}>+30s</Text>
+            <Text style={[styles.restAction, { color: palette.textPrimary }]}>+30s</Text>
           </Pressable>
           <Pressable
             onPress={() => {
               setRestRunning(false);
               setRestSec(90);
             }}>
-            <Text style={styles.restSkip}>Reset</Text>
+            <Text style={[styles.restSkip, { color: palette.textSecondary }]}>Reset</Text>
           </Pressable>
         </View>
       </View>
@@ -287,7 +316,7 @@ export default function PushDayScreen() {
       <View style={styles.spacer} />
       <JourneyButton
         label={workoutDone ? 'Workout Logged · View Overload' : 'Finish Workout'}
-        variant={workoutDone ? 'accent' : 'coral'}
+        variant="accent"
         done={workoutDone}
         onPress={() => {
           finishWorkout();
@@ -310,21 +339,18 @@ const styles = StyleSheet.create({
   exTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: JourneyColors.text,
     fontFamily: JourneyFonts.sans,
   },
   exMuscle: {
     fontSize: 9.5,
     fontWeight: '600',
     letterSpacing: 0.8,
-    color: JourneyColors.textSubtle,
     fontFamily: JourneyFonts.mono,
     marginTop: 2,
   },
   exDone: {
     fontSize: 12,
     fontWeight: '700',
-    color: JourneyColors.emerald,
     fontFamily: JourneyFonts.mono,
   },
   sets: {
@@ -336,22 +362,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: JourneyRadii.s,
-    backgroundColor: JourneyColors.cardSoft,
     borderWidth: 1,
-    borderColor: JourneyColors.border,
-  },
-  setDone: {
-    backgroundColor: JourneyColors.emeraldSoft,
-    borderColor: JourneyColors.emeraldBorder,
   },
   setText: {
     fontSize: 12,
     fontWeight: '600',
-    color: JourneyColors.textMuted,
     fontFamily: JourneyFonts.mono,
-  },
-  setDoneText: {
-    color: JourneyColors.emerald,
   },
   setAdd: {
     paddingHorizontal: 10,
@@ -359,12 +375,10 @@ const styles = StyleSheet.create({
     borderRadius: JourneyRadii.s,
     borderWidth: 1,
     borderStyle: 'dashed',
-    borderColor: JourneyColors.borderStrong,
   },
   setAddText: {
     fontSize: 12,
     fontWeight: '600',
-    color: JourneyColors.textMuted,
     fontFamily: JourneyFonts.mono,
   },
   addCard: {
@@ -374,10 +388,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderRadius: JourneyRadii.s,
-    backgroundColor: JourneyColors.cardSoft,
     borderWidth: 1,
-    borderColor: JourneyColors.border,
-    color: JourneyColors.text,
     fontSize: 13.5,
     fontFamily: JourneyFonts.sans,
   },
@@ -396,22 +407,18 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: JourneyRadii.pill,
     borderWidth: 1,
-    borderColor: JourneyColors.border,
   },
   cancelText: {
     fontSize: 12.5,
-    color: JourneyColors.textMuted,
     fontWeight: '600',
   },
   saveBtn: {
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: JourneyRadii.pill,
-    backgroundColor: JourneyColors.coral,
   },
   saveText: {
     fontSize: 12.5,
-    color: '#0E1230',
     fontWeight: '700',
   },
   addExBtn: {
@@ -419,13 +426,11 @@ const styles = StyleSheet.create({
     borderRadius: JourneyRadii.m,
     borderWidth: 1,
     borderStyle: 'dashed',
-    borderColor: JourneyColors.borderStrong,
     alignItems: 'center',
   },
   addExText: {
     fontSize: 13,
     fontWeight: '600',
-    color: JourneyColors.textMuted,
     fontFamily: JourneyFonts.sans,
   },
   restBar: {
@@ -435,21 +440,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 15,
     paddingVertical: 12,
     borderRadius: JourneyRadii.m,
-    backgroundColor: JourneyColors.cardSoft,
     borderWidth: 1,
-    borderColor: JourneyColors.borderStrong,
   },
   restLabel: {
     fontSize: 10,
     fontWeight: '700',
     letterSpacing: 0.8,
-    color: JourneyColors.textSubtle,
     fontFamily: JourneyFonts.mono,
   },
   restTime: {
     fontSize: 18,
     fontWeight: '700',
-    color: JourneyColors.amber,
     fontFamily: JourneyFonts.mono,
   },
   restBtns: {
@@ -459,13 +460,11 @@ const styles = StyleSheet.create({
   restAction: {
     fontSize: 12.5,
     fontWeight: '700',
-    color: JourneyColors.emerald,
     fontFamily: JourneyFonts.sans,
   },
   restSkip: {
     fontSize: 12.5,
     fontWeight: '600',
-    color: JourneyColors.textMuted,
     fontFamily: JourneyFonts.sans,
   },
   spacer: {

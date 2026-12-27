@@ -1,5 +1,6 @@
 import React from 'react';
 import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
+import { useTheme } from '@/context/theme-context';
 
 export type AppIconName =
   | 'dumbbell'
@@ -25,15 +26,17 @@ export type AppIconName =
 export function AppIcon({
   name,
   size = 20,
-  color = '#FFF8E7',
+  color,
 }: {
   name: AppIconName;
   size?: number;
   color?: string;
 }) {
+  const { palette } = useTheme();
+  const strokeColor = color ?? palette.textPrimary;
   const stroke = 2;
   const props = {
-    stroke: color,
+    stroke: strokeColor,
     strokeWidth: stroke,
     strokeLinecap: 'round' as const,
     strokeLinejoin: 'round' as const,
@@ -96,7 +99,7 @@ export function AppIcon({
         <>
           <Circle cx="12" cy="12" r="9" {...props} />
           <Path d="M9.5 9.2a2.5 2.5 0 1 1 3.7 2.2c-.8.4-1.2 1-1.2 1.9" {...props} />
-          <Circle cx="12" cy="17" r="0.7" fill={color} />
+          <Circle cx="12" cy="17" r="0.7" fill={strokeColor} />
         </>
       )}
       {name === 'sliders' && (
@@ -111,14 +114,14 @@ export function AppIcon({
         <>
           <Circle cx="12" cy="12" r="8.5" {...props} />
           <Circle cx="12" cy="12" r="4.5" {...props} />
-          <Circle cx="12" cy="12" r="1.2" fill={color} />
+          <Circle cx="12" cy="12" r="1.2" fill={strokeColor} />
         </>
       )}
       {name === 'gauge' && (
         <>
           <Path d="M4.5 16.5a8.5 8.5 0 1 1 15 0" {...props} />
           <Path d="M12 13l4-4" {...props} />
-          <Circle cx="12" cy="13" r="1.4" fill={color} />
+          <Circle cx="12" cy="13" r="1.4" fill={strokeColor} />
         </>
       )}
       {name === 'trend' && (

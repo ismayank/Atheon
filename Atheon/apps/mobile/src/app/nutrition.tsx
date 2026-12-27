@@ -13,12 +13,14 @@ import {
   ScreenTopRow,
   StatHero,
 } from '@/components/journey-ui';
-import { JourneyColors, JourneyFonts, JourneyRadii } from '@/constants/journey-theme';
+import { JourneyFonts } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
+import { useTheme } from '@/context/theme-context';
 import { sarvamAi } from '@/services/sarvam-ai';
 
 export default function DailyNutritionScreen() {
   const router = useRouter();
+  const { palette } = useTheme();
   const { targets, loggedMeals, removeMealItem, nutritionTotals, coachSnapshot, appLanguage } =
     useJourney();
   const left = Math.max(0, targets.kcal - nutritionTotals.kcal);
@@ -59,70 +61,77 @@ export default function DailyNutritionScreen() {
       <StatHero
         value={nutritionTotals.kcal.toLocaleString('en-IN')}
         unit={`of ${targets.kcal.toLocaleString('en-IN')} kcal`}
-        color={JourneyColors.emerald}
+        color={palette.textPrimary}
       />
-      <ProgressBar pct={(nutritionTotals.kcal / Math.max(1, targets.kcal)) * 100} large color={JourneyColors.emerald} />
+      <ProgressBar pct={(nutritionTotals.kcal / Math.max(1, targets.kcal)) * 100} large color={palette.accent} />
 
       <ScreenCard style={{ gap: 10 }}>
         <MacroRow
           label="Protein"
           value={`${nutritionTotals.p} / ${targets.p} g`}
           pct={(nutritionTotals.p / Math.max(1, targets.p)) * 100}
-          color={JourneyColors.emerald}
+          color={palette.accent}
         />
         <MacroRow
           label="Carbs"
           value={`${nutritionTotals.c} / ${targets.c} g`}
           pct={(nutritionTotals.c / Math.max(1, targets.c)) * 100}
-          color={JourneyColors.amber}
+          color={palette.accent}
         />
         <MacroRow
           label="Fat"
           value={`${nutritionTotals.f} / ${targets.f} g`}
           pct={(nutritionTotals.f / Math.max(1, targets.f)) * 100}
-          color={JourneyColors.cyan}
+          color={palette.accent}
         />
       </ScreenCard>
 
       <ScreenCard style={{ gap: 2 }}>
         <ScreenLabel>Logged meals (tap × to remove)</ScreenLabel>
         {loggedMeals.length === 0 ? (
-          <Text style={styles.empty}>No meals logged yet today.</Text>
+          <Text style={[styles.empty, { color: palette.textSecondary }]}>No meals logged yet today.</Text>
         ) : (
           loggedMeals.map((m, idx) => (
-            <View key={m.id} style={[styles.mealRow, idx > 0 && styles.mealBorder]}>
+            <View
+              key={m.id}
+              style={[
+                styles.mealRow,
+                idx > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.border },
+              ]}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.mealName}>{m.name}</Text>
-                <Text style={styles.mealMeta}>
+                <Text style={[styles.mealName, { color: palette.textPrimary }]}>{m.name}</Text>
+                <Text style={[styles.mealMeta, { color: palette.textSecondary }]}>
                   {m.category} · P {m.p}g · C {m.c}g · F {m.f}g
                 </Text>
               </View>
-              <Text style={styles.mealKcal}>{m.kcal}</Text>
-              <Pressable onPress={() => removeMealItem(m.id)} style={styles.delBtn}>
-                <Text style={styles.delText}>×</Text>
+              <Text style={[styles.mealKcal, { color: palette.textPrimary }]}>{m.kcal}</Text>
+              <Pressable
+                onPress={() => removeMealItem(m.id)}
+                style={[styles.delBtn, { backgroundColor: palette.cardSoft }]}>
+                <Text style={[styles.delText, { color: palette.textPrimary }]}>×</Text>
               </Pressable>
             </View>
           ))
         )}
-        <View style={styles.totalRow}>
-          <Text style={styles.totalLabel}>Budget left</Text>
-          <Text style={styles.totalVal}>{left.toLocaleString('en-IN')} kcal</Text>
+        <View style={[styles.totalRow, { borderTopColor: palette.borderStrong }]}>
+          <Text style={[styles.totalLabel, { color: palette.textSecondary }]}>Budget left</Text>
+          <Text style={[styles.totalVal, { color: palette.textPrimary }]}>{left.toLocaleString('en-IN')} kcal</Text>
         </View>
       </ScreenCard>
 
-      <ScreenCard style={styles.suggestCard}>
+      <ScreenCard style={{ gap: 6, borderColor: palette.borderStrong, backgroundColor: palette.cardSoft }}>
         <ScreenLabel>AI Diet Suggestion (LLM hook)</ScreenLabel>
-        <Text style={styles.suggestTitle}>{suggestion}</Text>
+        <Text style={[styles.suggestTitle, { color: palette.textPrimary }]}>{suggestion}</Text>
       </ScreenCard>
 
       {/* Item 6: Sarvam Document AI — Upload Gym or Diet Plan PDF */}
       <ScreenCard style={{ gap: 8 }}>
         <ScreenLabel>Upload Diet / Gym Plan PDF (Document AI)</ScreenLabel>
         <ScreenChip label="Upload PDF · sarvam-vision-v1" active onPress={handleUploadPlanPdf} />
-        {pdfStatus ? <Text style={styles.mealMeta}>{pdfStatus}</Text> : null}
+        {pdfStatus ? <Text style={[styles.mealMeta, { color: palette.textSecondary }]}>{pdfStatus}</Text> : null}
         {pdfPreview ? (
           <View style={{ gap: 6 }}>
-            <Text style={styles.mealMeta} numberOfLines={8}>
+            <Text style={[styles.mealMeta, { color: palette.textSecondary }]} numberOfLines={8}>
               {pdfPreview}
             </Text>
             <ScreenChip
@@ -146,7 +155,6 @@ export default function DailyNutritionScreen() {
 const styles = StyleSheet.create({
   empty: {
     fontSize: 13,
-    color: JourneyColors.textSubtle,
     paddingVertical: 10,
   },
   mealRow: {
@@ -155,38 +163,29 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingVertical: 9,
   },
-  mealBorder: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: JourneyColors.border,
-  },
   mealName: {
     fontSize: 13.5,
     fontWeight: '600',
-    color: JourneyColors.text,
     fontFamily: JourneyFonts.sans,
   },
   mealMeta: {
     fontSize: 11,
-    color: JourneyColors.textSubtle,
     marginTop: 2,
     fontFamily: JourneyFonts.mono,
   },
   mealKcal: {
     fontSize: 13,
     fontWeight: '700',
-    color: JourneyColors.text,
     fontFamily: JourneyFonts.mono,
   },
   delBtn: {
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: JourneyColors.coralSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
   delText: {
-    color: JourneyColors.coral,
     fontSize: 15,
     fontWeight: '700',
   },
@@ -196,28 +195,19 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     marginTop: 4,
     borderTopWidth: 1,
-    borderTopColor: JourneyColors.borderStrong,
   },
   totalLabel: {
     fontSize: 13,
-    color: JourneyColors.textMuted,
     fontWeight: '600',
   },
   totalVal: {
     fontSize: 15,
-    color: JourneyColors.emerald,
     fontWeight: '700',
     fontFamily: JourneyFonts.mono,
-  },
-  suggestCard: {
-    gap: 6,
-    borderColor: JourneyColors.emeraldBorder,
-    backgroundColor: JourneyColors.emeraldSoft,
   },
   suggestTitle: {
     fontSize: 13.5,
     lineHeight: 19,
-    color: JourneyColors.text,
     fontWeight: '600',
     fontFamily: JourneyFonts.sans,
   },

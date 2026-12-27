@@ -3,8 +3,8 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 
+import { BrandMark } from '@/components/brand-mark';
 import { JourneyShell } from '@/components/journey-shell';
-import { PipMascot } from '@/components/pip-mascot';
 import { GameButton } from '@/components/pixel-ui';
 import { TEST_ACCOUNT } from '@/config/test-account.local';
 import { PixelFonts, Radii, Space } from '@/constants/journey-theme';
@@ -75,9 +75,8 @@ export default function SignInScreen() {
   return (
     <JourneyShell stepNumber="01">
       <View style={styles.hero}>
-        <PipMascot mood="cheering" size={88} />
-        <Text style={[styles.brand, { color: palette.text }]}>ATEHON</Text>
-        <Text style={[styles.kicker, { color: palette.grass }]}>PIXEL QUEST FITNESS</Text>
+        <BrandMark variant="wordmark" width={196} />
+        <Text style={[styles.kicker, { color: palette.textSecondary }]}>PIXEL QUEST FITNESS</Text>
       </View>
 
       <Text style={[styles.title, { color: palette.text }]}>Ready for your quest?</Text>
@@ -141,7 +140,7 @@ export default function SignInScreen() {
           accessibilityLabel="Continue with Google"
           style={({ pressed }) => [
             styles.googleBtn,
-            { backgroundColor: '#FFFFFF', borderColor: palette.borderStrong },
+            { backgroundColor: palette.card, borderColor: palette.border },
             pressed && styles.pressed,
           ]}>
           <Image
@@ -149,7 +148,9 @@ export default function SignInScreen() {
             style={styles.googleLogo}
             contentFit="contain"
           />
-          <Text style={styles.googleText}>Continue with Google</Text>
+          <Text style={[styles.googleText, { color: palette.textPrimary }]}>
+            Continue with Google
+          </Text>
         </Pressable>
 
         {oauthMsg ? (
@@ -167,7 +168,7 @@ export default function SignInScreen() {
           <Text style={[styles.devLine, { color: palette.muted }]}>
             {TEST_ACCOUNT.email} / {TEST_ACCOUNT.password}
           </Text>
-          <GameButton label="Auto-fill dev account" tone="coin" onPress={fillDevAccount} />
+          <GameButton label="Auto-fill dev account" tone="neutral" onPress={fillDevAccount} />
         </View>
       ) : null}
 
@@ -254,7 +255,6 @@ const styles = StyleSheet.create({
   googleText: {
     fontSize: 15,
     fontFamily: PixelFonts.displayBold,
-    color: '#171B3A',
   },
   oauthMsg: {
     fontSize: 12,

@@ -9,14 +9,16 @@ import {
   ScreenChip,
   ScreenTopRow,
 } from '@/components/journey-ui';
-import { JourneyColors, JourneyFonts, JourneyRadii } from '@/constants/journey-theme';
+import { JourneyFonts, JourneyRadii } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
+import { useTheme } from '@/context/theme-context';
 import { MealCategory } from '@/data/mock-data';
 
 const CATEGORIES: MealCategory[] = ['Breakfast', 'Lunch', 'Evening snack', 'Dinner', 'Post-workout'];
 
 export default function IndianFoodSearchScreen() {
   const router = useRouter();
+  const { palette } = useTheme();
   const { foodDb, addCustomFood, addMealItem } = useJourney();
 
   const [query, setQuery] = useState('');
@@ -52,14 +54,14 @@ export default function IndianFoodSearchScreen() {
     <JourneyShell stepNumber="10">
       <ScreenTopRow left="Indian food DB" right={category} />
 
-      <View style={styles.field}>
-        <AppIcon name="search" size={16} color={JourneyColors.textMuted} />
+      <View style={[styles.field, { borderColor: palette.border, backgroundColor: palette.card }]}>
+        <AppIcon name="search" size={16} color={palette.textSecondary} />
         <TextInput
-          style={styles.input}
+          style={[styles.input, { color: palette.textPrimary }]}
           value={query}
           onChangeText={setQuery}
           placeholder="Search paneer, roti, dal, eggs..."
-          placeholderTextColor={JourneyColors.textSubtle}
+          placeholderTextColor={palette.textSecondary}
           autoCapitalize="none"
           autoCorrect={false}
         />
@@ -71,7 +73,6 @@ export default function IndianFoodSearchScreen() {
             key={tag}
             label={tag}
             active={category === tag}
-            color={JourneyColors.amber}
             onPress={() => setCategory(tag)}
           />
         ))}
@@ -80,42 +81,48 @@ export default function IndianFoodSearchScreen() {
       {creating ? (
         <ScreenCard style={{ gap: 8 }}>
           <TextInput
-            style={styles.formInput}
+            style={[styles.formInput, { backgroundColor: palette.cardSoft, borderColor: palette.border, color: palette.textPrimary }]}
             value={customName}
             onChangeText={setCustomName}
             placeholder="Custom food name"
-            placeholderTextColor={JourneyColors.textSubtle}
+            placeholderTextColor={palette.textSecondary}
           />
           <View style={styles.formRow}>
             <TextInput
-              style={[styles.formInput, { flex: 1 }]}
+              style={[styles.formInput, { flex: 1, backgroundColor: palette.cardSoft, borderColor: palette.border, color: palette.textPrimary }]}
               value={customKcal}
               onChangeText={setCustomKcal}
               placeholder="kcal (e.g. 280)"
-              placeholderTextColor={JourneyColors.textSubtle}
+              placeholderTextColor={palette.textSecondary}
               keyboardType="number-pad"
             />
             <TextInput
-              style={[styles.formInput, { flex: 1 }]}
+              style={[styles.formInput, { flex: 1, backgroundColor: palette.cardSoft, borderColor: palette.border, color: palette.textPrimary }]}
               value={customProtein}
               onChangeText={setCustomProtein}
               placeholder="Protein g (e.g. 18)"
-              placeholderTextColor={JourneyColors.textSubtle}
+              placeholderTextColor={palette.textSecondary}
               keyboardType="number-pad"
             />
           </View>
           <View style={styles.formBtns}>
-            <Pressable onPress={() => setCreating(false)} style={styles.cancelBtn}>
-              <Text style={styles.cancelText}>Cancel</Text>
+            <Pressable
+              onPress={() => setCreating(false)}
+              style={[styles.cancelBtn, { borderColor: palette.border }]}>
+              <Text style={[styles.cancelText, { color: palette.textSecondary }]}>Cancel</Text>
             </Pressable>
-            <Pressable onPress={handleSaveCustom} style={styles.saveBtn}>
-              <Text style={styles.saveText}>Add & Log</Text>
+            <Pressable
+              onPress={handleSaveCustom}
+              style={[styles.saveBtn, { backgroundColor: palette.accent }]}>
+              <Text style={[styles.saveText, { color: palette.onAccent }]}>Add &amp; Log</Text>
             </Pressable>
           </View>
         </ScreenCard>
       ) : (
-        <Pressable onPress={() => setCreating(true)} style={styles.addCustomBtn}>
-          <Text style={styles.addCustomText}>+ Create custom food</Text>
+        <Pressable
+          onPress={() => setCreating(true)}
+          style={[styles.addCustomBtn, { borderColor: palette.borderStrong }]}>
+          <Text style={[styles.addCustomText, { color: palette.textPrimary }]}>+ Create custom food</Text>
         </Pressable>
       )}
 
@@ -138,21 +145,21 @@ export default function IndianFoodSearchScreen() {
             }}
             style={({ pressed }) => [
               styles.resRow,
-              idx > 0 && styles.resBorder,
+              idx > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.border },
               pressed && styles.pressed,
             ]}>
             <View>
-              <Text style={styles.resName}>{item.name}</Text>
-              <Text style={styles.resServing}>
+              <Text style={[styles.resName, { color: palette.textPrimary }]}>{item.name}</Text>
+              <Text style={[styles.resServing, { color: palette.textSecondary }]}>
                 {item.serving} · P {item.p}g · C {item.c}g · F {item.f}g
               </Text>
             </View>
             <View style={styles.resRight}>
-              <Text style={styles.resKcal}>{item.kcal} kcal</Text>
+              <Text style={[styles.resKcal, { color: palette.textPrimary }]}>{item.kcal} kcal</Text>
               {lastAdded === item.name ? (
-                <Text style={styles.addedTag}>Added to {category}</Text>
+                <Text style={[styles.addedTag, { color: palette.textPrimary }]}>Added to {category}</Text>
               ) : (
-                <Text style={styles.tapTag}>+ Add</Text>
+                <Text style={[styles.tapTag, { color: palette.textSecondary }]}>+ Add</Text>
               )}
             </View>
           </Pressable>
@@ -173,14 +180,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 12,
     borderWidth: 1,
-    borderColor: JourneyColors.border,
     borderRadius: JourneyRadii.pill,
-    backgroundColor: JourneyColors.card,
   },
   input: {
     flex: 1,
     fontSize: 13.5,
-    color: JourneyColors.text,
     fontFamily: JourneyFonts.sans,
     padding: 0,
   },
@@ -194,22 +198,17 @@ const styles = StyleSheet.create({
     borderRadius: JourneyRadii.m,
     borderWidth: 1,
     borderStyle: 'dashed',
-    borderColor: JourneyColors.borderStrong,
     alignItems: 'center',
   },
   addCustomText: {
     fontSize: 12.5,
     fontWeight: '600',
-    color: JourneyColors.amber,
   },
   formInput: {
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderRadius: JourneyRadii.s,
-    backgroundColor: JourneyColors.cardSoft,
     borderWidth: 1,
-    borderColor: JourneyColors.border,
-    color: JourneyColors.text,
     fontSize: 13,
   },
   formRow: {
@@ -226,10 +225,8 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: JourneyRadii.pill,
     borderWidth: 1,
-    borderColor: JourneyColors.border,
   },
   cancelText: {
-    color: JourneyColors.textMuted,
     fontSize: 12,
     fontWeight: '600',
   },
@@ -237,10 +234,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: JourneyRadii.pill,
-    backgroundColor: JourneyColors.amber,
   },
   saveText: {
-    color: '#0E1230',
     fontSize: 12,
     fontWeight: '700',
   },
@@ -250,19 +245,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 11,
   },
-  resBorder: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: JourneyColors.border,
-  },
   resName: {
     fontSize: 14,
     fontWeight: '600',
-    color: JourneyColors.text,
     fontFamily: JourneyFonts.sans,
   },
   resServing: {
     fontSize: 11,
-    color: JourneyColors.textSubtle,
     marginTop: 2,
     fontFamily: JourneyFonts.mono,
   },
@@ -272,18 +261,15 @@ const styles = StyleSheet.create({
   resKcal: {
     fontSize: 13.5,
     fontWeight: '700',
-    color: JourneyColors.text,
     fontFamily: JourneyFonts.mono,
   },
   addedTag: {
     fontSize: 10,
-    color: JourneyColors.emerald,
     fontFamily: JourneyFonts.mono,
     marginTop: 2,
   },
   tapTag: {
     fontSize: 10.5,
-    color: JourneyColors.amber,
     fontWeight: '600',
     marginTop: 2,
   },

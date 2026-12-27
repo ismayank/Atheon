@@ -34,33 +34,10 @@ export function GameButton({
   const { palette, hapticsEnabled } = useTheme();
   const [pressed, setPressed] = useState(false);
 
-  const bg =
-    tone === 'berry'
-      ? palette.berry
-      : tone === 'coin'
-        ? palette.coin
-        : tone === 'sky'
-          ? palette.sky
-          : tone === 'dusk'
-            ? palette.dusk
-            : tone === 'neutral'
-              ? palette.cardSoft
-              : palette.grass;
-
-  const ledge =
-    tone === 'berry'
-      ? palette.berryDark
-      : tone === 'coin'
-        ? palette.coinDark
-        : tone === 'sky'
-          ? palette.skyDark
-          : tone === 'dusk'
-            ? palette.duskDark
-            : tone === 'neutral'
-              ? palette.borderStrong
-              : palette.grassDark;
-
-  const textColor = tone === 'neutral' ? palette.text : palette.onAccent;
+  const isPrimary = tone === 'grass' || tone === 'berry';
+  const bg = isPrimary ? palette.accent : palette.cardSoft;
+  const ledge = isPrimary ? palette.accentDark : palette.borderStrong;
+  const textColor = isPrimary ? palette.onAccent : palette.textPrimary;
 
   const handlePress = () => {
     if (disabled) return;
@@ -89,7 +66,7 @@ export function GameButton({
           styles.btnFace,
           {
             backgroundColor: bg,
-            borderColor: palette.borderStrong,
+            borderColor: isPrimary ? palette.accentDark : palette.borderStrong,
             transform: [{ translateY: pressed ? 3 : 0 }],
             marginBottom: pressed ? 1 : 4,
           },
@@ -190,7 +167,7 @@ export function XPBar({
         <View
           style={[
             styles.xpFill,
-            { width: `${pct}%`, backgroundColor: palette.grass },
+            { width: `${pct}%`, backgroundColor: palette.accent },
           ]}
         />
       </View>
@@ -230,9 +207,7 @@ export function ReadinessRing({
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference * (1 - clamped / 100);
-  const ringColor =
-    color ??
-    (clamped >= 70 ? palette.grass : clamped >= 45 ? palette.coin : palette.berry);
+  const ringColor = color ?? palette.accent;
 
   return (
     <View
@@ -261,8 +236,8 @@ export function ReadinessRing({
         />
       </Svg>
       <View style={styles.ringCenter}>
-        <Text style={[styles.ringNum, { color: ringColor }]}>{clamped}%</Text>
-        <Text style={[styles.pixelTag, { color: palette.muted }]}>{label}</Text>
+        <Text style={[styles.ringNum, { color: palette.textPrimary }]}>{clamped}%</Text>
+        <Text style={[styles.pixelTag, { color: palette.textSecondary }]}>{label}</Text>
       </View>
     </View>
   );

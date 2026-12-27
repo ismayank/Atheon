@@ -1,5 +1,5 @@
 import React from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { JourneyShell } from '@/components/journey-shell';
@@ -14,12 +14,14 @@ import {
   StatHero,
   VerticalBars,
 } from '@/components/journey-ui';
-import { JourneyColors, JourneyFonts, JourneyRadii } from '@/constants/journey-theme';
+import { JourneyFonts, JourneyRadii } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
+import { useTheme } from '@/context/theme-context';
 import { WEEKLY_STEP_HISTORY } from '@/data/mock-data';
 
 export default function StepTrackingScreen() {
   const router = useRouter();
+  const { palette } = useTheme();
   const { steps, addSteps, targets, healthSummary } = useJourney();
   const pct = Math.min(100, Math.round((steps / Math.max(1, targets.stepGoal)) * 100));
   const distanceKm = (steps * 0.00072).toFixed(1);
@@ -29,9 +31,7 @@ export default function StepTrackingScreen() {
       ? 'Apple Health'
       : healthSummary?.source === 'health-connect'
         ? 'Health Connect'
-        : Platform.OS === 'ios'
-          ? 'Live Mock · Editable'
-          : 'Live Mock · Editable';
+        : 'SAMPLE DATA · EDITABLE';
 
   const maxSteps = Math.max(targets.stepGoal, steps, ...WEEKLY_STEP_HISTORY.map((d) => d.steps));
   const bars = [
@@ -45,21 +45,27 @@ export default function StepTrackingScreen() {
   return (
     <JourneyShell stepNumber="07">
       <ScreenTopRow left="Today" right={sourceLabel} />
-      <StatHero value={steps.toLocaleString('en-IN')} unit="steps" color={JourneyColors.cyan} />
-      <ProgressBar pct={pct} large color={JourneyColors.cyan} />
+      <StatHero value={steps.toLocaleString('en-IN')} unit="steps" color={palette.textPrimary} />
+      <ProgressBar pct={pct} large color={palette.accent} />
       <ScreenSub>
         {pct}% of your {targets.stepGoal.toLocaleString('en-IN')} step goal
       </ScreenSub>
 
       <View style={styles.quickRow}>
-        <Pressable onPress={() => addSteps(-500)} style={styles.quickBtn}>
-          <Text style={styles.quickText}>−500</Text>
+        <Pressable
+          onPress={() => addSteps(-500)}
+          style={[styles.quickBtn, { backgroundColor: palette.card, borderColor: palette.border }]}>
+          <Text style={[styles.quickText, { color: palette.textSecondary }]}>−500</Text>
         </Pressable>
-        <Pressable onPress={() => addSteps(500)} style={[styles.quickBtn, styles.quickBtnHi]}>
-          <Text style={[styles.quickText, { color: JourneyColors.cyan }]}>+500</Text>
+        <Pressable
+          onPress={() => addSteps(500)}
+          style={[styles.quickBtn, { backgroundColor: palette.cardSoft, borderColor: palette.borderStrong }]}>
+          <Text style={[styles.quickText, { color: palette.textPrimary }]}>+500</Text>
         </Pressable>
-        <Pressable onPress={() => addSteps(1000)} style={[styles.quickBtn, styles.quickBtnHi]}>
-          <Text style={[styles.quickText, { color: JourneyColors.cyan }]}>+1,000</Text>
+        <Pressable
+          onPress={() => addSteps(1000)}
+          style={[styles.quickBtn, { backgroundColor: palette.cardSoft, borderColor: palette.borderStrong }]}>
+          <Text style={[styles.quickText, { color: palette.textPrimary }]}>+1,000</Text>
         </Pressable>
       </View>
 
@@ -71,7 +77,7 @@ export default function StepTrackingScreen() {
 
       <ScreenCard style={{ gap: 10 }}>
         <ScreenLabel>This week</ScreenLabel>
-        <VerticalBars bars={bars} height={92} activeColor={JourneyColors.cyan} />
+        <VerticalBars bars={bars} height={92} activeColor={palette.accent} />
       </ScreenCard>
 
       <View style={styles.spacer} />
@@ -89,19 +95,12 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 10,
     borderRadius: JourneyRadii.pill,
-    backgroundColor: JourneyColors.card,
     borderWidth: 1,
-    borderColor: JourneyColors.border,
     alignItems: 'center',
-  },
-  quickBtnHi: {
-    backgroundColor: JourneyColors.cyanSoft,
-    borderColor: 'rgba(56,189,248,0.35)',
   },
   quickText: {
     fontSize: 13,
     fontWeight: '700',
-    color: JourneyColors.textMuted,
     fontFamily: JourneyFonts.mono,
   },
   spacer: {

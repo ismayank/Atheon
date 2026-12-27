@@ -348,6 +348,11 @@ const server = http.createServer(async (req, res) => {
         ? String(audioBase64).split(',')[1]
         : String(audioBase64);
       const buffer = Buffer.from(clean, 'base64');
+      if (buffer.length < 100) {
+        return sendJson(res, 400, {
+          message: 'Recorded audio is empty or too short. Please speak for at least 1 second.',
+        });
+      }
 
       // Detect actual container format from magic bytes first
       let ext = 'webm';
@@ -385,12 +390,16 @@ const server = http.createServer(async (req, res) => {
       }
 
       const file = new File([buffer], `recording.${ext}`, { type: cleanMime });
+      console.log(
+        `[STT] bytes=${buffer.length} detected=${ext} mime=${cleanMime} head=${buffer.subarray(0, 12).toString('hex')} lang=${language}`,
+      );
 
       const out = await client.speechToText.transcribe({
         file,
         model: 'saaras:v4',
         language_code: language,
       });
+      console.log(`[STT] transcript=${JSON.stringify(out.transcript ?? '')} langOut=${out.language_code ?? ''}`);
 
       return sendJson(res, 200, {
         transcript: out.transcript ?? '',
@@ -401,6 +410,10 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'POST' && url === '/api/v1/ai/parse-meal') {
       const { transcript = '' } = await readJson(req);
+      const trimmed = String(transcript).trim();
+      if (!trimmed) {
+        return sendJson(res, 400, { message: 'transcript is required', items: [] });
+      }
       const response = await client.chat.completions({
         model: 'sarvam-105b-conversations',
         messages: [
@@ -409,9 +422,9 @@ const server = http.createServer(async (req, res) => {
             content:
               'Extract food items from the user meal description. Return ONLY a raw JSON array (no markdown fences) where each object has keys: name (string), serving (string), kcal (integer), p (integer protein grams), c (integer carb grams), f (integer fat grams). Use accurate Indian nutrition estimates.',
           },
-          { role: 'user', content: String(transcript) },
+          { role: 'user', content: trimmed },
         ],
-        max_tokens: 400,
+        max_tokens: 800,
         temperature: 0.2,
       });
 
@@ -419,16 +432,27 @@ const server = http.createServer(async (req, res) => {
       const match = raw.match(/\[[\s\S]*\]/);
       let items = [];
       if (match) {
-        const parsed = JSON.parse(match[0]);
-        items = parsed.map((x) => ({
-          name: String(x.name ?? 'Food item'),
-          serving: String(x.serving ?? '1 serving'),
-          kcal: Math.max(0, Math.round(Number(x.kcal) || 0)),
-          p: Math.max(0, Math.round(Number(x.p) || 0)),
-          c: Math.max(0, Math.round(Number(x.c) || 0)),
-          f: Math.max(0, Math.round(Number(x.f) || 0)),
-        }));
+        try {
+          const parsed = JSON.parse(match[0]);
+          if (Array.isArray(parsed)) {
+            items = parsed.map((x) => ({
+              name: String(x.name ?? 'Food item'),
+              serving: String(x.serving ?? '1 serving'),
+              kcal: Math.max(0, Math.round(Number(x.kcal) || 0)),
+              p: Math.max(0, Math.round(Number(x.p) || 0)),
+              c: Math.max(0, Math.round(Number(x.c) || 0)),
+              f: Math.max(0, Math.round(Number(x.f) || 0)),
+            }));
+          }
+        } catch (parseErr) {
+          console.error('[PARSE-MEAL] JSON parse error:', parseErr?.message, 'raw=', raw);
+          return sendJson(res, 502, {
+            message: 'Model returned malformed JSON while parsing meal.',
+            items: [],
+          });
+        }
       }
+      console.log(`[PARSE-MEAL] items=${items.length} transcript=${JSON.stringify(trimmed.slice(0, 120))}`);
       return sendJson(res, 200, { items, provider: 'sarvam-backend' });
     }
 
@@ -438,6 +462,11 @@ const server = http.createServer(async (req, res) => {
         ? String(audioBase64).split(',')[1]
         : String(audioBase64);
       const buffer = Buffer.from(clean, 'base64');
+      if (buffer.length < 100) {
+        return sendJson(res, 400, {
+          message: 'Recorded audio is empty or too short. Please speak for at least 1 second.',
+        });
+      }
       let ext = 'm4a';
       let cleanMime = String(mimeType).split(';')[0].trim().toLowerCase();
       if (buffer.length >= 12 && buffer.subarray(4, 8).toString('ascii') === 'ftyp') {
@@ -460,20 +489,29 @@ const server = http.createServer(async (req, res) => {
           'Return ONLY a JSON array of strength sets: [{"exercise": string, "reps": integer, "weightKg": number | null}]. Use null if weight was not spoken. Return [] if no sets were mentioned.',
       });
       let sets = [];
-      const rawOut = String(out.output ?? '').trim();
+      const rawOut = (
+        typeof out.output === 'string'
+          ? out.output
+          : typeof out.output?.text === 'string'
+            ? out.output.text
+            : ''
+      ).trim();
       const match = rawOut.match(/\[[\s\S]*\]/);
       if (match) {
         try {
           const parsed = JSON.parse(match[0]);
-          sets = parsed.map((s) => ({
-            exercise: String(s.exercise ?? 'Exercise'),
-            reps: Math.max(1, Math.round(Number(s.reps) || 1)),
-            weightKg: s.weightKg === null || s.weightKg === undefined ? null : Math.max(0, Number(s.weightKg) || 0),
-          }));
+          if (Array.isArray(parsed)) {
+            sets = parsed.map((s) => ({
+              exercise: String(s.exercise ?? 'Exercise'),
+              reps: Math.max(1, Math.round(Number(s.reps) || 1)),
+              weightKg: s.weightKg === null || s.weightKg === undefined ? null : Math.max(0, Number(s.weightKg) || 0),
+            }));
+          }
         } catch {
           sets = [];
         }
       }
+      console.log(`[DICTATE] sets=${sets.length} transcript=${JSON.stringify(out.transcript ?? '')} rawOut=${JSON.stringify(rawOut.slice(0, 160))}`);
       return sendJson(res, 200, {
         transcript: out.transcript ?? '',
         text: out.text ?? out.transcript ?? '',

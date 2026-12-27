@@ -11,7 +11,7 @@ import {
   ScreenTitle,
   ScreenTopRow,
 } from '@/components/journey-ui';
-import { PixelFonts, JourneyColors, JourneyFonts, JourneyRadii } from '@/constants/journey-theme';
+import { PixelFonts, JourneyFonts, JourneyRadii } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
 import { LoggedMealItem, SAMPLE_VOICE_PARSE } from '@/data/mock-data';
 import { useLiveAudio } from '@/hooks/use-live-audio';
@@ -26,7 +26,7 @@ function PixelWaveform({
   active: boolean;
 }) {
   const { palette } = useTheme();
-  const maxBlocks = 7;
+  const maxBlocks = 6;
 
   return (
     <View style={styles.pxWaveOuter}>
@@ -37,7 +37,7 @@ function PixelWaveform({
         {levels.map((lvl, idx) => {
           const lit = active
             ? Math.max(1, Math.round((Math.min(100, Math.max(0, lvl)) / 100) * maxBlocks))
-            : Math.max(1, Math.round((Math.sin(idx * 0.55) * 0.5 + 0.5) * 3));
+            : Math.max(1, Math.round((Math.sin(idx * 0.55) * 0.5 + 0.5) * 2) + 1);
 
           return (
             <View key={idx} style={styles.pxCol}>
@@ -49,8 +49,8 @@ function PixelWaveform({
                     style={[
                       styles.pxDot,
                       {
-                        backgroundColor: active ? palette.text : palette.muted,
-                        opacity: active ? 1 - b * 0.08 : 0.45,
+                        backgroundColor: active ? palette.accent : palette.textSecondary,
+                        opacity: active ? Math.max(0.45, 1 - b * 0.08) : 0.65,
                       },
                     ]}
                   />
@@ -64,8 +64,8 @@ function PixelWaveform({
                     style={[
                       styles.pxDot,
                       {
-                        backgroundColor: active ? palette.text : palette.muted,
-                        opacity: active ? 0.85 - b * 0.1 : 0.28,
+                        backgroundColor: active ? palette.accent : palette.textSecondary,
+                        opacity: active ? Math.max(0.35, 0.85 - b * 0.09) : 0.4,
                       },
                     ]}
                   />
@@ -81,18 +81,105 @@ function PixelWaveform({
 
 export default function VoiceFoodLogScreen() {
   const router = useRouter();
-  const { addVoiceMeals } = useJourney();
-  const { isRecording, levels, durationSec, error, startRecording, stopRecording } = useLiveAudio(34);
+  const { addVoiceMeals, appLanguage } = useJourney();
+  const {
+    isRecording,
+    levels,
+    durationSec,
+    error,
+    activeMicLabel,
+    peakLevel,
+    micMuted,
+    audioDevices,
+    startRecording,
+    stopRecording,
+    cancelRecording,
+  } = useLiveAudio(30);
   const { palette } = useTheme();
+  const [selectedMicId, setSelectedMicId] = useState<string | undefined>(undefined);
+  const [micMenuOpen, setMicMenuOpen] = useState(false);
 
   const [transcript, setTranscript] = useState(
     'Tap the mic and say what you ate — e.g. "I had two rotis, one bowl of dal and 150 grams of paneer."',
   );
   const [providerLabel, setProviderLabel] = useState('Saaras ready');
+  const [parseError, setParseError] = useState<string | null>(null);
   const [parsedItems, setParsedItems] = useState<LoggedMealItem[]>(SAMPLE_VOICE_PARSE);
   const [processing, setProcessing] = useState(false);
   const [logged, setLogged] = useState(false);
-  const [lang, setLang] = useState<'en-IN' | 'hi-IN'>('en-IN');
+  const [lang, setLang] = useState<'en-IN' | 'hi-IN'>(() =>
+    appLanguage === 'hi-IN' ? 'hi-IN' : 'en-IN',
+  );
+
+  const runParseTranscript = async (text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed) {
+      setParseError('Say or type what you ate first.');
+      setProviderLabel('Parse · empty');
+      return;
+    }
+    setParseError(null);
+    setProviderLabel('Parsing meal...');
+    const parsed = await sarvamAi.parseMeal(trimmed);
+    if (parsed.provider === 'error') {
+      setParseError(parsed.error ?? 'Could not parse meal items.');
+      setProviderLabel('Parse · error');
+      return;
+    }
+    if (parsed.items.length > 0) {
+      setParsedItems(
+        parsed.items.map((it, idx) => ({
+          id: `v-${Date.now()}-${idx}`,
+          category: 'Dinner',
+          name: it.name,
+          serving: it.serving,
+          kcal: it.kcal,
+          p: it.p,
+          c: it.c,
+          f: it.f,
+          source: 'voice',
+        })),
+      );
+      setLogged(false);
+      setProviderLabel('Saaras · live');
+    } else {
+      setParseError('No food items detected in that text. Mention foods like "2 rotis and dal".');
+      setProviderLabel('Transcribed · no items');
+    }
+  };
+
+  const handleParseText = async () => {
+    if (processing || isRecording) return;
+    setProcessing(true);
+    try {
+      await runParseTranscript(transcript);
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  const builtInMic = audioDevices.find((d) =>
+    /macbook|built-in|internal/i.test(d.label),
+  );
+  const showSilenceHint =
+    isRecording && (micMuted || (durationSec >= 2 && peakLevel < 5));
+
+  const handleSelectMic = async (deviceId: string) => {
+    setSelectedMicId(deviceId);
+    setMicMenuOpen(false);
+    if (isRecording && !processing) {
+      setProviderLabel('Switching mic...');
+      await cancelRecording();
+      const ok = await startRecording(deviceId);
+      setProviderLabel(ok ? 'Recording live' : 'Mic blocked / error');
+    }
+  };
+
+  const selectedMicLabel =
+    audioDevices.find((d) => d.id === selectedMicId)?.label ||
+    activeMicLabel ||
+    audioDevices[0]?.label ||
+    'Default microphone';
 
   const handleSnapThaliWeb = () => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') {
@@ -144,9 +231,17 @@ export default function VoiceFoodLogScreen() {
   };
 
   const handleToggleMic = async () => {
+    if (processing) return;
     if (isRecording) {
       setProcessing(true);
+      setProviderLabel('Transcribing · Saaras');
       const uri = await stopRecording();
+      if (!uri) {
+        setTranscript('No audio was captured. Please check microphone permission and try speaking for at least 1 second.');
+        setProviderLabel('Mic · empty');
+        setProcessing(false);
+        return;
+      }
       const res = await sarvamAi.transcribeAudio(uri, lang);
       if (res.provider === 'error') {
         setTranscript(res.error ?? 'Could not transcribe audio.');
@@ -155,33 +250,22 @@ export default function VoiceFoodLogScreen() {
         return;
       }
       if (!res.transcript) {
-        setTranscript('No speech detected. Tap Start Listening and speak clearly.');
+        setTranscript('No speech detected. Speak clearly closer to the mic or switch to your built-in microphone below.');
         setProviderLabel('Saaras · empty');
         setProcessing(false);
         return;
       }
       setTranscript(res.transcript);
-      const parsed = await sarvamAi.parseMeal(res.transcript);
-      if (parsed.items.length > 0) {
-        setParsedItems(
-          parsed.items.map((it, idx) => ({
-            id: `v-${Date.now()}-${idx}`,
-            category: 'Dinner',
-            name: it.name,
-            serving: it.serving,
-            kcal: it.kcal,
-            p: it.p,
-            c: it.c,
-            f: it.f,
-            source: 'voice',
-          })),
-        );
-      }
-      setProviderLabel('Saaras · live');
-      setLogged(false);
+      await runParseTranscript(res.transcript);
       setProcessing(false);
     } else {
-      await startRecording();
+      setProviderLabel('Requesting mic...');
+      const ok = await startRecording(selectedMicId);
+      if (ok) {
+        setProviderLabel('Recording live');
+      } else {
+        setProviderLabel('Mic blocked / error');
+      }
     }
   };
 
@@ -207,7 +291,6 @@ export default function VoiceFoodLogScreen() {
         <ScreenChip
           label="Snap your thali · Gemma4"
           active
-          color={JourneyColors.emerald}
           onPress={handleSnapThaliWeb}
         />
       </View>
@@ -216,7 +299,7 @@ export default function VoiceFoodLogScreen() {
       <ScreenCard
         style={
           isRecording
-            ? { ...styles.waveCard, borderColor: palette.text }
+            ? { ...styles.waveCard, borderColor: palette.accent }
             : styles.waveCard
         }>
         <View style={styles.pxHeader}>
@@ -224,14 +307,14 @@ export default function VoiceFoodLogScreen() {
             <View
               style={[
                 styles.pxStatusDot,
-                { backgroundColor: isRecording ? palette.text : palette.subtle },
+                { backgroundColor: isRecording ? palette.accent : palette.textSecondary },
               ]}
             />
-            <Text style={[styles.pxStatusText, { color: isRecording ? palette.text : palette.muted }]}>
+            <Text style={[styles.pxStatusText, { color: isRecording ? palette.textPrimary : palette.textSecondary }]}>
               {isRecording ? 'LISTENING' : 'STANDBY'}
             </Text>
           </View>
-          <Text style={[styles.pxTimer, { color: palette.muted }]}>
+          <Text style={[styles.pxTimer, { color: palette.textSecondary }]}>
             {String(Math.floor(durationSec / 60)).padStart(2, '0')}:
             {String(durationSec % 60).padStart(2, '0')}
           </Text>
@@ -242,18 +325,20 @@ export default function VoiceFoodLogScreen() {
         <View style={styles.micControls}>
           <Pressable
             onPress={handleToggleMic}
+            disabled={processing}
             style={({ pressed }) => [
               styles.micBtn,
               {
-                backgroundColor: isRecording ? palette.cardSoft : palette.text,
-                borderColor: palette.text,
+                backgroundColor: isRecording ? palette.cardSoft : palette.accent,
+                borderColor: isRecording ? palette.accent : palette.accentDark,
+                opacity: processing ? 0.6 : 1,
               },
               pressed && styles.pressed,
             ]}>
             <Text
               style={[
                 styles.micBtnText,
-                { color: isRecording ? palette.text : palette.onAccent },
+                { color: isRecording ? palette.textPrimary : palette.onAccent },
               ]}>
               {processing
                 ? 'Transcribing...'
@@ -265,48 +350,158 @@ export default function VoiceFoodLogScreen() {
           <ScreenChip
             label={lang === 'en-IN' ? 'English' : 'Hindi'}
             active
-            color={palette.text}
             onPress={() => setLang((l) => (l === 'en-IN' ? 'hi-IN' : 'en-IN'))}
           />
         </View>
-        {error ? <Text style={styles.errorText}>{error}</Text> : null}
+        {error ? <Text style={[styles.errorText, { color: palette.textPrimary }]}>{error}</Text> : null}
+        {activeMicLabel ? (
+          <Text style={[styles.foodServing, { color: palette.textSecondary }]}>
+            Mic: {activeMicLabel} · Peak: {peakLevel}%
+            {micMuted
+              ? ' (muted by system/Bluetooth)'
+              : showSilenceHint
+                ? ' (silence detected — switch mic below)'
+                : ''}
+          </Text>
+        ) : null}
+        {showSilenceHint && builtInMic && selectedMicId !== builtInMic.id ? (
+          <ScreenChip
+            label={`Switch to ${builtInMic.label}`}
+            active
+            onPress={() => handleSelectMic(builtInMic.id)}
+          />
+        ) : null}
+        {audioDevices.length > 0 ? (
+          <View style={styles.dropdownWrap}>
+            <Pressable
+              onPress={() => setMicMenuOpen((o) => !o)}
+              accessibilityRole="button"
+              accessibilityLabel="Select microphone"
+              accessibilityState={{ expanded: micMenuOpen }}
+              style={({ pressed }) => [
+                styles.dropdownTrigger,
+                {
+                  backgroundColor: palette.cardSoft,
+                  borderColor: micMenuOpen ? palette.borderStrong : palette.border,
+                },
+                pressed && styles.pressed,
+              ]}>
+              <Text style={[styles.dropdownLabel, { color: palette.textSecondary }]}>
+                Microphone
+              </Text>
+              <Text
+                style={[styles.dropdownValue, { color: palette.textPrimary }]}
+                numberOfLines={1}>
+                {selectedMicLabel}
+              </Text>
+              <Text style={[styles.dropdownChev, { color: palette.textSecondary }]}>
+                {micMenuOpen ? '▴' : '▾'}
+              </Text>
+            </Pressable>
+            {micMenuOpen ? (
+              <View
+                style={[
+                  styles.dropdownList,
+                  { backgroundColor: palette.card, borderColor: palette.borderStrong },
+                ]}>
+                {audioDevices.map((d, idx) => {
+                  const isSelected =
+                    selectedMicId === d.id || (!selectedMicId && activeMicLabel === d.label);
+                  return (
+                    <Pressable
+                      key={d.id}
+                      onPress={() => handleSelectMic(d.id)}
+                      accessibilityRole="button"
+                      style={({ pressed }) => [
+                        styles.dropdownItem,
+                        idx > 0 && { borderTopWidth: 1, borderTopColor: palette.border },
+                        isSelected && { backgroundColor: palette.cardSoft },
+                        pressed && styles.pressed,
+                      ]}>
+                      <Text
+                        style={[
+                          styles.dropdownItemText,
+                          {
+                            color: isSelected ? palette.textPrimary : palette.textSecondary,
+                            fontWeight: isSelected ? '600' : '400',
+                          },
+                        ]}
+                        numberOfLines={1}>
+                        {d.label}
+                      </Text>
+                      {isSelected ? (
+                        <Text style={{ color: palette.textPrimary, fontSize: 12 }}>✓</Text>
+                      ) : null}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : null}
+          </View>
+        ) : null}
       </ScreenCard>
 
       <TextInput
-        style={styles.quoteInput}
+        style={[
+          styles.quoteInput,
+          {
+            backgroundColor: palette.card,
+            borderColor: palette.border,
+            color: palette.textPrimary,
+          },
+        ]}
         value={transcript}
         onChangeText={setTranscript}
         multiline
         placeholder="Transcript appears here — edit anytime..."
-        placeholderTextColor={JourneyColors.textSubtle}
+        placeholderTextColor={palette.textSecondary}
       />
 
-      <ScreenSub>Edit calories or remove items before logging:</ScreenSub>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <ScreenSub>Edit calories or remove items before logging:</ScreenSub>
+        <ScreenChip
+          label={processing ? 'Parsing...' : 'Parse meal'}
+          active
+          onPress={handleParseText}
+        />
+      </View>
+      {parseError ? <Text style={[styles.errorText, { color: palette.textPrimary }]}>{parseError}</Text> : null}
 
       <ScreenCard style={{ gap: 2 }}>
         {parsedItems.map((item, idx) => (
-          <View key={item.id} style={[styles.foodRow, idx > 0 && styles.foodBorder]}>
+          <View
+            key={item.id}
+            style={[
+              styles.foodRow,
+              idx > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.border },
+            ]}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.foodName}>{item.name}</Text>
-              <Text style={styles.foodServing}>{item.serving}</Text>
+              <Text style={[styles.foodName, { color: palette.textPrimary }]}>{item.name}</Text>
+              <Text style={[styles.foodServing, { color: palette.textSecondary }]}>{item.serving}</Text>
             </View>
             <View style={styles.foodActions}>
-              <Pressable onPress={() => adjustKcal(item.id, -20)} style={styles.miniBtn}>
-                <Text style={styles.miniText}>−</Text>
+              <Pressable
+                onPress={() => adjustKcal(item.id, -20)}
+                style={[styles.miniBtn, { backgroundColor: palette.cardSoft }]}>
+                <Text style={[styles.miniText, { color: palette.textPrimary }]}>−</Text>
               </Pressable>
-              <Text style={styles.foodKcal}>{item.kcal}</Text>
-              <Pressable onPress={() => adjustKcal(item.id, 20)} style={styles.miniBtn}>
-                <Text style={styles.miniText}>+</Text>
+              <Text style={[styles.foodKcal, { color: palette.textPrimary }]}>{item.kcal}</Text>
+              <Pressable
+                onPress={() => adjustKcal(item.id, 20)}
+                style={[styles.miniBtn, { backgroundColor: palette.cardSoft }]}>
+                <Text style={[styles.miniText, { color: palette.textPrimary }]}>+</Text>
               </Pressable>
-              <Pressable onPress={() => removeItem(item.id)} style={styles.delBtn}>
-                <Text style={styles.delText}>×</Text>
+              <Pressable
+                onPress={() => removeItem(item.id)}
+                style={[styles.delBtn, { backgroundColor: palette.cardSoft }]}>
+                <Text style={[styles.delText, { color: palette.textPrimary }]}>×</Text>
               </Pressable>
             </View>
           </View>
         ))}
-        <View style={styles.totalRow}>
-          <Text style={styles.totalLabel}>Total</Text>
-          <Text style={styles.totalVal}>{totalKcal} kcal</Text>
+        <View style={[styles.totalRow, { borderTopColor: palette.borderStrong }]}>
+          <Text style={[styles.totalLabel, { color: palette.textSecondary }]}>Total</Text>
+          <Text style={[styles.totalVal, { color: palette.textPrimary }]}>{totalKcal} kcal</Text>
         </View>
       </ScreenCard>
 
@@ -354,10 +549,12 @@ const styles = StyleSheet.create({
     fontFamily: PixelFonts.pixel,
   },
   pxWaveOuter: {
-    height: 64,
+    height: 76,
+    width: '100%',
     justifyContent: 'center',
     position: 'relative',
     paddingHorizontal: 2,
+    overflow: 'hidden',
   },
   pxBaseline: {
     position: 'absolute',
@@ -370,29 +567,30 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    width: '100%',
     height: '100%',
   },
   pxCol: {
     alignItems: 'center',
     justifyContent: 'center',
-    width: 4,
-    gap: 3,
+    width: 6,
+    gap: 4,
   },
   pxHalfUp: {
-    height: 28,
+    height: 34,
     flexDirection: 'column-reverse',
     alignItems: 'center',
     gap: 2,
   },
   pxHalfDown: {
-    height: 28,
+    height: 34,
     flexDirection: 'column',
     alignItems: 'center',
     gap: 2,
   },
   pxDot: {
-    width: 3,
-    height: 3,
+    width: 4,
+    height: 4,
   },
   micControls: {
     flexDirection: 'row',
@@ -414,17 +612,59 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontFamily: JourneyFonts.sans,
   },
+  dropdownWrap: {
+    gap: 6,
+  },
+  dropdownTrigger: {
+    minHeight: 42,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: JourneyRadii.m,
+    borderWidth: 1,
+  },
+  dropdownLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    fontFamily: JourneyFonts.mono,
+  },
+  dropdownValue: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: '600',
+    fontFamily: JourneyFonts.sans,
+  },
+  dropdownChev: {
+    fontSize: 13,
+  },
+  dropdownList: {
+    borderRadius: JourneyRadii.m,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  dropdownItem: {
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  dropdownItemText: {
+    flex: 1,
+    fontSize: 12.5,
+    fontFamily: JourneyFonts.sans,
+  },
   errorText: {
     fontSize: 12,
-    color: JourneyColors.coral,
   },
   quoteInput: {
     padding: 13,
     borderRadius: JourneyRadii.m,
-    backgroundColor: JourneyColors.card,
     borderWidth: 1,
-    borderColor: JourneyColors.border,
-    color: JourneyColors.text,
     fontSize: 14,
     lineHeight: 20,
     fontFamily: JourneyFonts.sans,
@@ -436,19 +676,13 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     gap: 8,
   },
-  foodBorder: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: JourneyColors.border,
-  },
   foodName: {
     fontSize: 13.5,
     fontWeight: '600',
-    color: JourneyColors.text,
     fontFamily: JourneyFonts.sans,
   },
   foodServing: {
     fontSize: 11,
-    color: JourneyColors.textSubtle,
   },
   foodActions: {
     flexDirection: 'row',
@@ -459,12 +693,10 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: JourneyColors.cardSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
   miniText: {
-    color: JourneyColors.text,
     fontSize: 14,
     fontWeight: '700',
   },
@@ -473,19 +705,16 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontSize: 13,
     fontWeight: '700',
-    color: JourneyColors.text,
     fontFamily: JourneyFonts.mono,
   },
   delBtn: {
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: JourneyColors.coralSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
   delText: {
-    color: JourneyColors.coral,
     fontSize: 15,
     fontWeight: '700',
   },
@@ -495,16 +724,13 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     marginTop: 4,
     borderTopWidth: 1,
-    borderTopColor: JourneyColors.borderStrong,
   },
   totalLabel: {
     fontSize: 13,
-    color: JourneyColors.textMuted,
     fontWeight: '600',
   },
   totalVal: {
     fontSize: 15,
-    color: JourneyColors.emerald,
     fontWeight: '700',
     fontFamily: JourneyFonts.mono,
   },

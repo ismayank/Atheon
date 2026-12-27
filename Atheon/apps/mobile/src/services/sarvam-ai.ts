@@ -1,5 +1,4 @@
 import { Platform } from 'react-native';
-import { createAudioPlayer } from 'expo-audio';
 import { API_BASE_URL } from '@/services/api-hooks';
 
 export const SARVAM_LANGUAGES = [
@@ -30,18 +29,45 @@ export type TodaysCallResult = {
 };
 
 let activeWebAudio: HTMLAudioElement | null = null;
-let activeNativePlayer: ReturnType<typeof createAudioPlayer> | null = null;
+let activeNativePlayer: { play: () => void; remove: () => void } | null = null;
+const SILENT_WAV_URI =
+  'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+
+/**
+ * Unlocks web HTMLAudioElement playback inside a user click gesture so
+ * async coach replies (STT -> LLM -> TTS) can autoplay without browser blocking.
+ */
+export function unlockAudioPlayback(): void {
+  if (Platform.OS !== 'web' || typeof window === 'undefined' || typeof Audio === 'undefined') {
+    return;
+  }
+  try {
+    if (!activeWebAudio) {
+      activeWebAudio = new Audio(SILENT_WAV_URI);
+    } else {
+      activeWebAudio.pause();
+      activeWebAudio.src = SILENT_WAV_URI;
+    }
+    const p = activeWebAudio.play();
+    if (p && typeof p.catch === 'function') {
+      p.catch(() => {});
+    }
+  } catch {
+    // Ignore unlock errors; user can still tap Listen manually
+  }
+}
 
 export async function playWavBase64(audioBase64: string): Promise<boolean> {
   const dataUri = `data:audio/wav;base64,${audioBase64}`;
   if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof Audio !== 'undefined') {
-    if (activeWebAudio) {
+    if (!activeWebAudio) {
+      activeWebAudio = new Audio();
+    } else {
       activeWebAudio.pause();
-      activeWebAudio = null;
     }
-    const audio = new Audio(dataUri);
-    activeWebAudio = audio;
-    await audio.play();
+    activeWebAudio.src = dataUri;
+    activeWebAudio.currentTime = 0;
+    await activeWebAudio.play();
     return true;
   }
 
@@ -50,6 +76,7 @@ export async function playWavBase64(audioBase64: string): Promise<boolean> {
       activeNativePlayer.remove();
       activeNativePlayer = null;
     }
+    const { createAudioPlayer } = await import('expo-audio');
     const player = createAudioPlayer({ uri: dataUri });
     activeNativePlayer = player;
     player.play();
@@ -179,34 +206,55 @@ export const sarvamAi = {
 
   async parseMeal(transcript: string): Promise<{
     items: ParsedMealItem[];
-    provider: 'sarvam-backend' | 'mock';
+    provider: 'sarvam-backend' | 'error';
+    error?: string;
   }> {
+    const trimmed = transcript.trim();
+    if (!trimmed) {
+      return { items: [], provider: 'error', error: 'Transcript is empty.' };
+    }
     try {
       const res = await fetch(`${API_BASE_URL}/ai/parse-meal`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ transcript }),
+        body: JSON.stringify({ transcript: trimmed }),
       });
-      if (res.ok) {
-        const data = (await res.json()) as { items?: ParsedMealItem[] };
-        if (Array.isArray(data.items) && data.items.length > 0) {
-          return { items: data.items, provider: 'sarvam-backend' };
-        }
+      if (!res.ok) {
+        const errBody = await res.text();
+        return {
+          items: [],
+          provider: 'error',
+          error: `Meal parse failed (${res.status}): ${errBody}`,
+        };
       }
+      const data = (await res.json()) as { items?: ParsedMealItem[] };
+      return {
+        items: Array.isArray(data.items) ? data.items : [],
+        provider: 'sarvam-backend',
+      };
     } catch {
-      // Fall through to empty (caller keeps default sample items)
+      return {
+        items: [],
+        provider: 'error',
+        error: `Cannot reach Sarvam AI server at ${API_BASE_URL}.`,
+      };
     }
-    return { items: [], provider: 'mock' };
   },
 
   async speakText(
     text: string,
     language: SarvamLanguageCode = 'en-IN',
-  ): Promise<{ spoke: boolean; provider: 'bulbul:v3' | 'error'; error?: string }> {
+  ): Promise<{
+    spoke: boolean;
+    audioBase64?: string;
+    provider: 'bulbul:v3' | 'error';
+    error?: string;
+  }> {
     const trimmed = text.trim();
     if (!trimmed) {
       return { spoke: false, provider: 'error', error: 'Nothing to speak.' };
     }
+    let data: { audioBase64?: string };
     try {
       const res = await fetch(`${API_BASE_URL}/ai/text-to-speech`, {
         method: 'POST',
@@ -221,24 +269,40 @@ export const sarvamAi = {
           error: `Bulbul TTS failed (${res.status}): ${errBody}`,
         };
       }
-      const data = (await res.json()) as { audioBase64?: string };
-      if (!data.audioBase64) {
-        return { spoke: false, provider: 'error', error: 'Bulbul returned no audio.' };
-      }
-      const played = await playWavBase64(data.audioBase64);
-      if (!played) {
-        return {
-          spoke: false,
-          provider: 'error',
-          error: 'Could not play synthesized audio on this device.',
-        };
-      }
-      return { spoke: true, provider: 'bulbul:v3' };
+      data = (await res.json()) as { audioBase64?: string };
     } catch {
       return {
         spoke: false,
         provider: 'error',
         error: `Cannot reach Sarvam AI server at ${API_BASE_URL}.`,
+      };
+    }
+
+    if (!data.audioBase64) {
+      return { spoke: false, provider: 'error', error: 'Bulbul returned no audio.' };
+    }
+
+    try {
+      const played = await playWavBase64(data.audioBase64);
+      if (!played) {
+        return {
+          spoke: false,
+          audioBase64: data.audioBase64,
+          provider: 'error',
+          error: 'Could not play synthesized audio on this device.',
+        };
+      }
+      return { spoke: true, audioBase64: data.audioBase64, provider: 'bulbul:v3' };
+    } catch (playErr) {
+      const isAutoplay =
+        playErr instanceof Error && playErr.name === 'NotAllowedError';
+      return {
+        spoke: false,
+        audioBase64: data.audioBase64,
+        provider: 'error',
+        error: isAutoplay
+          ? 'Browser blocked autoplay — tap "Listen · Bulbul" to play the reply.'
+          : 'Could not play reply audio. Tap "Listen · Bulbul" to retry.',
       };
     }
   },

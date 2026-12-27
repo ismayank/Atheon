@@ -13,12 +13,13 @@ import {
   StatHero,
   StepperControl,
 } from '@/components/journey-ui';
-import { JourneyColors } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
+import { useTheme } from '@/context/theme-context';
 import { GOAL_PRESETS } from '@/data/mock-data';
 
 export default function DailyTargetsScreen() {
   const router = useRouter();
+  const { palette } = useTheme();
   const { goal, targets, updateTarget } = useJourney();
   const macroTotal = Math.max(1, targets.p * 4 + targets.c * 4 + targets.f * 9);
 
@@ -29,7 +30,7 @@ export default function DailyTargetsScreen() {
       <StatHero
         value={targets.kcal.toLocaleString('en-IN')}
         unit="kcal / day"
-        color={JourneyColors.emerald}
+        color={palette.textPrimary}
       />
 
       <ScreenCard style={styles.cardGap}>
@@ -37,19 +38,19 @@ export default function DailyTargetsScreen() {
           label="Protein"
           value={`${targets.p} g (${Math.round(((targets.p * 4) / macroTotal) * 100)}%)`}
           pct={((targets.p * 4) / macroTotal) * 100}
-          color={JourneyColors.emerald}
+          color={palette.accent}
         />
         <MacroRow
           label="Carbs"
           value={`${targets.c} g (${Math.round(((targets.c * 4) / macroTotal) * 100)}%)`}
           pct={((targets.c * 4) / macroTotal) * 100}
-          color={JourneyColors.amber}
+          color={palette.accent}
         />
         <MacroRow
           label="Fat"
           value={`${targets.f} g (${Math.round(((targets.f * 9) / macroTotal) * 100)}%)`}
           pct={((targets.f * 9) / macroTotal) * 100}
-          color={JourneyColors.cyan}
+          color={palette.accent}
         />
       </ScreenCard>
 
@@ -59,42 +60,42 @@ export default function DailyTargetsScreen() {
           value={`${targets.kcal}`}
           onDec={() => updateTarget('kcal', Math.max(1200, targets.kcal - 50))}
           onInc={() => updateTarget('kcal', targets.kcal + 50)}
-          accent={JourneyColors.emerald}
+          accent={palette.textPrimary}
         />
         <StepperControl
           label="Protein"
           value={`${targets.p} g`}
           onDec={() => updateTarget('p', Math.max(40, targets.p - 5))}
           onInc={() => updateTarget('p', targets.p + 5)}
-          accent={JourneyColors.emerald}
+          accent={palette.textPrimary}
         />
         <StepperControl
           label="Carbs"
           value={`${targets.c} g`}
           onDec={() => updateTarget('c', Math.max(20, targets.c - 10))}
           onInc={() => updateTarget('c', targets.c + 10)}
-          accent={JourneyColors.amber}
+          accent={palette.textPrimary}
         />
         <StepperControl
           label="Fat"
           value={`${targets.f} g`}
           onDec={() => updateTarget('f', Math.max(20, targets.f - 5))}
           onInc={() => updateTarget('f', targets.f + 5)}
-          accent={JourneyColors.cyan}
+          accent={palette.textPrimary}
         />
         <StepperControl
           label="Step goal"
           value={targets.stepGoal.toLocaleString('en-IN')}
           onDec={() => updateTarget('stepGoal', Math.max(2000, targets.stepGoal - 500))}
           onInc={() => updateTarget('stepGoal', targets.stepGoal + 500)}
-          accent={JourneyColors.cyan}
+          accent={palette.textPrimary}
         />
         <StepperControl
           label="Water goal"
           value={`${targets.waterGoalL.toFixed(1)} L`}
           onDec={() => updateTarget('waterGoalL', Math.max(1, Math.round((targets.waterGoalL - 0.25) * 100) / 100))}
           onInc={() => updateTarget('waterGoalL', Math.min(6, Math.round((targets.waterGoalL + 0.25) * 100) / 100))}
-          accent={JourneyColors.cyan}
+          accent={palette.textPrimary}
         />
       </ScreenCard>
 

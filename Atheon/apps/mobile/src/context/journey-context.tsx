@@ -152,26 +152,39 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>(INITIAL_CHAT_MESSAGES);
   const [chatLoading, setChatLoading] = useState(false);
 
-  // Restore saved session & offline logs on startup.
+  // Restore saved session & offline logs in a single parallel batch on startup.
   useEffect(() => {
-    secureAuthStorage.loadSession().then((raw) => {
-      if (!raw) return;
-      try {
-        const parsed = JSON.parse(raw) as { user: AuthUser; tokens: AuthTokens };
-        if (parsed?.user?.email && parsed?.tokens?.accessToken) {
-          setAuthUser(parsed.user);
-          setAuthTokens(parsed.tokens);
-          setEmail(parsed.user.email);
+    let active = true;
+    Promise.all([
+      secureAuthStorage.loadSession(),
+      offlineStorage.getItem<number>('waterL', 2.4),
+      offlineStorage.getItem<number>('steps', 8420),
+      offlineStorage.getItem<number>('sleepHours', 7.3),
+      offlineStorage.getItem<LoggedMealItem[]>('loggedMeals', INITIAL_LOGGED_MEALS),
+      offlineStorage.getItem<SarvamLanguageCode>('appLanguage', 'en-IN'),
+    ]).then(([rawSession, savedWater, savedSteps, savedSleep, savedMeals, savedLang]) => {
+      if (!active) return;
+      if (rawSession) {
+        try {
+          const parsed = JSON.parse(rawSession) as { user: AuthUser; tokens: AuthTokens };
+          if (parsed?.user?.email && parsed?.tokens?.accessToken) {
+            setAuthUser(parsed.user);
+            setAuthTokens(parsed.tokens);
+            setEmail(parsed.user.email);
+          }
+        } catch {
+          // Ignore corrupt session
         }
-      } catch {
-        // Ignore corrupt session
       }
+      setWaterL(savedWater);
+      setSteps(savedSteps);
+      setSleepHours(savedSleep);
+      setLoggedMeals(savedMeals);
+      setAppLanguageState(savedLang);
     });
-    offlineStorage.getItem<number>('waterL', 2.4).then(setWaterL);
-    offlineStorage.getItem<number>('steps', 8420).then(setSteps);
-    offlineStorage.getItem<number>('sleepHours', 7.3).then(setSleepHours);
-    offlineStorage.getItem<LoggedMealItem[]>('loggedMeals', INITIAL_LOGGED_MEALS).then(setLoggedMeals);
-    offlineStorage.getItem<SarvamLanguageCode>('appLanguage', 'en-IN').then(setAppLanguageState);
+    return () => {
+      active = false;
+    };
   }, []);
 
   const setAppLanguage = (lang: SarvamLanguageCode) => {
@@ -180,19 +193,23 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
   };
 
   useEffect(() => {
-    offlineStorage.setItem('waterL', waterL);
+    const t = setTimeout(() => offlineStorage.setItem('waterL', waterL), 250);
+    return () => clearTimeout(t);
   }, [waterL]);
 
   useEffect(() => {
-    offlineStorage.setItem('steps', steps);
+    const t = setTimeout(() => offlineStorage.setItem('steps', steps), 250);
+    return () => clearTimeout(t);
   }, [steps]);
 
   useEffect(() => {
-    offlineStorage.setItem('sleepHours', sleepHours);
+    const t = setTimeout(() => offlineStorage.setItem('sleepHours', sleepHours), 250);
+    return () => clearTimeout(t);
   }, [sleepHours]);
 
   useEffect(() => {
-    offlineStorage.setItem('loggedMeals', loggedMeals);
+    const t = setTimeout(() => offlineStorage.setItem('loggedMeals', loggedMeals), 250);
+    return () => clearTimeout(t);
   }, [loggedMeals]);
 
   const setGoal = (g: GoalKey) => {

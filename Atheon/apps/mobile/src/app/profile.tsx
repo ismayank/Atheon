@@ -120,8 +120,8 @@ export default function ProfileScreen() {
           <Switch
             value={hapticsEnabled}
             onValueChange={setHapticsEnabled}
-            trackColor={{ false: palette.cardSoft, true: palette.grass }}
-            thumbColor="#FFFFFF"
+            trackColor={{ false: palette.border, true: palette.textSecondary }}
+            thumbColor={palette.textPrimary}
           />
         </View>
         <View style={styles.toggleRow}>
@@ -129,8 +129,8 @@ export default function ProfileScreen() {
           <Switch
             value={soundEnabled}
             onValueChange={setSoundEnabled}
-            trackColor={{ false: palette.cardSoft, true: palette.coin }}
-            thumbColor="#FFFFFF"
+            trackColor={{ false: palette.border, true: palette.textSecondary }}
+            thumbColor={palette.textPrimary}
           />
         </View>
       </ScreenCard>
@@ -178,15 +178,15 @@ export default function ProfileScreen() {
         <ScreenLabel>Optional Reminders</ScreenLabel>
         <View style={styles.toggleRow}>
           <Text style={[styles.toggleLabel, { color: palette.text }]}>Water reminders</Text>
-          <Switch value={waterReminder} onValueChange={setWaterReminder} trackColor={{ false: palette.cardSoft, true: palette.sky }} thumbColor="#FFFFFF" />
+          <Switch value={waterReminder} onValueChange={setWaterReminder} trackColor={{ false: palette.border, true: palette.textSecondary }} thumbColor={palette.textPrimary} />
         </View>
         <View style={styles.toggleRow}>
           <Text style={[styles.toggleLabel, { color: palette.text }]}>Workout reminders</Text>
-          <Switch value={workoutReminder} onValueChange={setWorkoutReminder} trackColor={{ false: palette.cardSoft, true: palette.berry }} thumbColor="#FFFFFF" />
+          <Switch value={workoutReminder} onValueChange={setWorkoutReminder} trackColor={{ false: palette.border, true: palette.textSecondary }} thumbColor={palette.textPrimary} />
         </View>
         <View style={styles.toggleRow}>
           <Text style={[styles.toggleLabel, { color: palette.text }]}>Bedtime reminders</Text>
-          <Switch value={bedtimeReminder} onValueChange={setBedtimeReminder} trackColor={{ false: palette.cardSoft, true: palette.dusk }} thumbColor="#FFFFFF" />
+          <Switch value={bedtimeReminder} onValueChange={setBedtimeReminder} trackColor={{ false: palette.border, true: palette.textSecondary }} thumbColor={palette.textPrimary} />
         </View>
       </ScreenCard>
 
@@ -212,9 +212,9 @@ export default function ProfileScreen() {
       </ScreenCard>
 
       <GameButton label="Save Profile" tone="grass" onPress={() => showToast('Profile saved locally')} />
-      <GameButton label="Export My Data" tone="sky" onPress={handleExport} />
+      <GameButton label="Export My Data" tone="neutral" onPress={handleExport} />
       <GameButton label="Sign Out" tone="neutral" onPress={handleConfirmSignOut} />
-      <GameButton label="Delete Account Data" tone="berry" onPress={handleDeleteAccount} />
+      <GameButton label="Delete Account Data" tone="neutral" onPress={handleDeleteAccount} />
 
       <ScreenSub center>
         ATEHON tracks fitness estimates for personal wellness only and does not provide medical advice.

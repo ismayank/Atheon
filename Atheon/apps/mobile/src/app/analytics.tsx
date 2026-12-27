@@ -15,14 +15,16 @@ import {
   StatHero,
   VerticalBars,
 } from '@/components/journey-ui';
-import { JourneyColors, JourneyFonts } from '@/constants/journey-theme';
+import { JourneyFonts } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
+import { useTheme } from '@/context/theme-context';
 import { WEEKLY_VOLUME_HISTORY } from '@/data/mock-data';
 import { useLiveAudio } from '@/hooks/use-live-audio';
 import { playWavBase64, sarvamAi } from '@/services/sarvam-ai';
 
 export default function WeeklyAnalyticsScreen() {
   const router = useRouter();
+  const { palette } = useTheme();
   const {
     todayVolumeKg,
     totalWeeklyVolumeKg,
@@ -99,7 +101,7 @@ export default function WeeklyAnalyticsScreen() {
       <StatHero
         value={totalWeeklyVolumeKg.toLocaleString('en-IN')}
         unit="kg lifted"
-        color={JourneyColors.coral}
+        color={palette.textPrimary}
       />
       <ScreenSub>
         Today&apos;s Push Day contributed {todayVolumeKg.toLocaleString('en-IN')} kg live.
@@ -107,12 +109,12 @@ export default function WeeklyAnalyticsScreen() {
 
       <ScreenCard style={{ gap: 10 }}>
         <ScreenLabel>Volume by day</ScreenLabel>
-        <VerticalBars bars={bars} height={96} activeColor={JourneyColors.coral} />
+        <VerticalBars bars={bars} height={96} activeColor={palette.accent} />
       </ScreenCard>
 
       <ScreenCard>
         <KeyValueRow label="Sessions" value={String(sessionsCount)} first />
-        <KeyValueRow label="Personal records" value={overloadAccepted ? '4' : '3'} accent={JourneyColors.emerald} />
+        <KeyValueRow label="Personal records" value={overloadAccepted ? '4' : '3'} accent={palette.textPrimary} />
         <KeyValueRow label="Today volume" value={`${todayVolumeKg.toLocaleString('en-IN')} kg`} />
       </ScreenCard>
 
@@ -124,7 +126,7 @@ export default function WeeklyAnalyticsScreen() {
             label={m.label}
             value={`${m.pct}%`}
             pct={m.pct}
-            color={m.label === 'Chest' ? JourneyColors.coral : JourneyColors.emerald}
+            color={palette.accent}
           />
         ))}
       </ScreenCard>
@@ -135,7 +137,7 @@ export default function WeeklyAnalyticsScreen() {
         <Pressable
           onPress={() => setConsent((c) => !c)}
           style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Text style={{ color: JourneyColors.text, fontFamily: JourneyFonts.mono, fontSize: 12 }}>
+          <Text style={{ color: palette.textPrimary, fontFamily: JourneyFonts.mono, fontSize: 12 }}>
             {consent ? '[x]' : '[ ]'} I consent to clone my voice for this pep talk.
           </Text>
         </Pressable>
@@ -149,16 +151,16 @@ export default function WeeklyAnalyticsScreen() {
             <ScreenChip label="Replay" onPress={() => playWavBase64(pepAudio)} />
           ) : null}
           {voiceId ? (
-            <ScreenChip label="Delete Voice Clone" color={JourneyColors.coral} onPress={handleDeleteVoice} />
+            <ScreenChip label="Delete Voice Clone" onPress={handleDeleteVoice} />
           ) : null}
         </View>
         {pepStatus ? (
-          <Text style={{ color: JourneyColors.textMuted, fontSize: 11.5, fontFamily: JourneyFonts.mono }}>
+          <Text style={{ color: palette.textSecondary, fontSize: 11.5, fontFamily: JourneyFonts.mono }}>
             {pepStatus}
           </Text>
         ) : null}
         {pepTalk ? (
-          <Text style={{ color: JourneyColors.text, fontSize: 13, lineHeight: 19, fontFamily: JourneyFonts.sans }}>
+          <Text style={{ color: palette.textPrimary, fontSize: 13, lineHeight: 19, fontFamily: JourneyFonts.sans }}>
             “{pepTalk}”
           </Text>
         ) : null}

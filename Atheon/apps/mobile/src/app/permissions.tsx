@@ -18,8 +18,9 @@ import {
   ScreenTitle,
   ScreenTopRow,
 } from '@/components/journey-ui';
-import { JourneyColors, JourneyFonts, JourneyRadii } from '@/constants/journey-theme';
+import { JourneyFonts, JourneyRadii } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
+import { useTheme } from '@/context/theme-context';
 import {
   getHealthStatus,
   getMicrophoneStatus,
@@ -43,6 +44,7 @@ function pillLabel(state: PermissionState) {
 
 export default function PermissionsScreen() {
   const router = useRouter();
+  const { palette } = useTheme();
   const {
     authUser,
     logout,
@@ -144,10 +146,10 @@ export default function PermissionsScreen() {
       </ScreenSub>
 
       {authUser ? (
-        <ScreenCard style={styles.sessionCard}>
+        <ScreenCard style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
           <View style={styles.sessionText}>
-            <Text style={styles.sessionLabel}>ACTIVE ACCOUNT</Text>
-            <Text style={styles.sessionEmail} numberOfLines={1}>
+            <Text style={[styles.sessionLabel, { color: palette.textSecondary }]}>ACTIVE ACCOUNT</Text>
+            <Text style={[styles.sessionEmail, { color: palette.textPrimary }]} numberOfLines={1}>
               {authUser.displayName
                 ? `${authUser.displayName} · ${authUser.email}`
                 : authUser.email}
@@ -155,8 +157,12 @@ export default function PermissionsScreen() {
           </View>
           <Pressable
             onPress={handleLogout}
-            style={({ pressed }) => [styles.signOutBtn, pressed && styles.pressed]}>
-            <Text style={styles.signOutText}>Sign out</Text>
+            style={({ pressed }) => [
+              styles.signOutBtn,
+              { backgroundColor: palette.cardSoft, borderColor: palette.borderStrong },
+              pressed && styles.pressed,
+            ]}>
+            <Text style={[styles.signOutText, { color: palette.textPrimary }]}>Sign out</Text>
           </Pressable>
         </ScreenCard>
       ) : null}
@@ -165,79 +171,89 @@ export default function PermissionsScreen() {
         <Pressable
           onPress={handleHealthPress}
           disabled={healthBusy}
-          style={({ pressed }) => [styles.permCard, pressed && styles.pressed]}>
-          <View style={[styles.permIcon, { backgroundColor: JourneyColors.cyanSoft }]}>
-            <AppIcon name="heart" size={18} color={JourneyColors.cyan} />
+          style={({ pressed }) => [
+            styles.permCard,
+            { backgroundColor: palette.card, borderColor: palette.border },
+            pressed && styles.pressed,
+          ]}>
+          <View style={[styles.permIcon, { backgroundColor: palette.cardSoft }]}>
+            <AppIcon name="heart" size={18} color={palette.textPrimary} />
           </View>
           <View style={styles.permText}>
-            <Text style={styles.permTitle}>{healthTitle}</Text>
-            <Text style={styles.permSub}>
+            <Text style={[styles.permTitle, { color: palette.textPrimary }]}>{healthTitle}</Text>
+            <Text style={[styles.permSub, { color: palette.textSecondary }]}>
               {healthSummary?.steps != null
                 ? `${healthSummary.steps.toLocaleString('en-IN')} steps synced today`
                 : 'Steps, active calories, sleep'}
             </Text>
           </View>
           {healthBusy ? (
-            <ActivityIndicator size="small" color={JourneyColors.cyan} />
+            <ActivityIndicator size="small" color={palette.textPrimary} />
           ) : (
             <View
               style={[
                 styles.statePill,
-                healthState === 'granted' && styles.stateOn,
-                healthState === 'denied' && styles.stateDenied,
+                {
+                  backgroundColor: palette.cardSoft,
+                  borderColor: healthState === 'granted' ? palette.borderStrong : palette.border,
+                },
               ]}>
               <Text
                 style={[
                   styles.stateText,
-                  healthState === 'granted' && styles.stateTextOn,
-                  healthState === 'denied' && styles.stateTextDenied,
+                  { color: healthState === 'granted' ? palette.textPrimary : palette.textSecondary },
                 ]}>
                 {pillLabel(healthState)}
               </Text>
             </View>
           )}
         </Pressable>
-        {healthMsg ? <Text style={styles.noteText}>{healthMsg}</Text> : null}
+        {healthMsg ? <Text style={[styles.noteText, { color: palette.textSecondary }]}>{healthMsg}</Text> : null}
       </View>
 
       <View style={styles.group}>
         <Pressable
           onPress={handleMicPress}
           disabled={micBusy}
-          style={({ pressed }) => [styles.permCard, pressed && styles.pressed]}>
-          <View style={[styles.permIcon, { backgroundColor: JourneyColors.emeraldSoft }]}>
-            <AppIcon name="mic" size={18} color={JourneyColors.emerald} />
+          style={({ pressed }) => [
+            styles.permCard,
+            { backgroundColor: palette.card, borderColor: palette.border },
+            pressed && styles.pressed,
+          ]}>
+          <View style={[styles.permIcon, { backgroundColor: palette.cardSoft }]}>
+            <AppIcon name="mic" size={18} color={palette.textPrimary} />
           </View>
           <View style={styles.permText}>
-            <Text style={styles.permTitle}>Microphone</Text>
-            <Text style={styles.permSub}>Live audio waves · Saaras STT · Bulbul TTS</Text>
+            <Text style={[styles.permTitle, { color: palette.textPrimary }]}>Microphone</Text>
+            <Text style={[styles.permSub, { color: palette.textSecondary }]}>Live audio waves · Saaras STT · Bulbul TTS</Text>
           </View>
           {micBusy ? (
-            <ActivityIndicator size="small" color={JourneyColors.emerald} />
+            <ActivityIndicator size="small" color={palette.textPrimary} />
           ) : (
             <View
               style={[
                 styles.statePill,
-                micState === 'granted' && styles.stateOn,
-                micState === 'denied' && styles.stateDenied,
+                {
+                  backgroundColor: palette.cardSoft,
+                  borderColor: micState === 'granted' ? palette.borderStrong : palette.border,
+                },
               ]}>
               <Text
                 style={[
                   styles.stateText,
-                  micState === 'granted' && styles.stateTextOn,
-                  micState === 'denied' && styles.stateTextDenied,
+                  { color: micState === 'granted' ? palette.textPrimary : palette.textSecondary },
                 ]}>
                 {pillLabel(micState)}
               </Text>
             </View>
           )}
         </Pressable>
-        {micMsg ? <Text style={styles.noteText}>{micMsg}</Text> : null}
+        {micMsg ? <Text style={[styles.noteText, { color: palette.textSecondary }]}>{micMsg}</Text> : null}
       </View>
 
       <View style={styles.chips}>
-        <ScreenChip label="Saaras STT" active color={JourneyColors.emerald} />
-        <ScreenChip label="Bulbul TTS" active color={JourneyColors.cyan} />
+        <ScreenChip label="Saaras STT" active />
+        <ScreenChip label="Bulbul TTS" active />
       </View>
 
       <View style={styles.spacer} />
@@ -247,14 +263,6 @@ export default function PermissionsScreen() {
 }
 
 const styles = StyleSheet.create({
-  sessionCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-    backgroundColor: JourneyColors.emeraldSoft,
-    borderColor: JourneyColors.emeraldBorder,
-  },
   sessionText: {
     flex: 1,
     minWidth: 0,
@@ -263,13 +271,11 @@ const styles = StyleSheet.create({
     fontSize: 9.5,
     fontWeight: '700',
     letterSpacing: 0.9,
-    color: JourneyColors.emerald,
     fontFamily: JourneyFonts.mono,
   },
   sessionEmail: {
     fontSize: 13,
     fontWeight: '600',
-    color: JourneyColors.text,
     marginTop: 2,
     fontFamily: JourneyFonts.sans,
   },
@@ -277,14 +283,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 11,
     paddingVertical: 6,
     borderRadius: JourneyRadii.pill,
-    backgroundColor: JourneyColors.card,
     borderWidth: 1,
-    borderColor: JourneyColors.borderStrong,
   },
   signOutText: {
     fontSize: 11.5,
     fontWeight: '600',
-    color: JourneyColors.text,
     fontFamily: JourneyFonts.sans,
   },
   group: {
@@ -297,9 +300,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 14,
     borderRadius: JourneyRadii.m,
-    backgroundColor: JourneyColors.card,
     borderWidth: 1,
-    borderColor: JourneyColors.border,
   },
   permIcon: {
     width: 38,
@@ -314,12 +315,10 @@ const styles = StyleSheet.create({
   permTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: JourneyColors.text,
     fontFamily: JourneyFonts.sans,
   },
   permSub: {
     fontSize: 12,
-    color: JourneyColors.textMuted,
     marginTop: 2,
     fontFamily: JourneyFonts.sans,
   },
@@ -327,34 +326,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: JourneyRadii.pill,
-    backgroundColor: JourneyColors.cardSoft,
     borderWidth: 1,
-    borderColor: JourneyColors.border,
-  },
-  stateOn: {
-    backgroundColor: JourneyColors.emeraldSoft,
-    borderColor: JourneyColors.emeraldBorder,
-  },
-  stateDenied: {
-    backgroundColor: JourneyColors.coralSoft,
-    borderColor: 'rgba(255,90,95,0.4)',
   },
   stateText: {
     fontSize: 11,
     fontWeight: '700',
-    color: JourneyColors.textMuted,
     fontFamily: JourneyFonts.mono,
-  },
-  stateTextOn: {
-    color: JourneyColors.emerald,
-  },
-  stateTextDenied: {
-    color: JourneyColors.coral,
   },
   noteText: {
     fontSize: 11.5,
     lineHeight: 16,
-    color: JourneyColors.textSubtle,
     paddingHorizontal: 4,
     fontFamily: JourneyFonts.sans,
   },

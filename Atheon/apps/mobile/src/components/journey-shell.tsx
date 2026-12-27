@@ -42,7 +42,7 @@ const styles = StyleSheet.create({
   content: {
     flexGrow: 1,
     paddingHorizontal: Space.md,
-    paddingBottom: 92,
+    paddingBottom: 140,
     gap: Space.sm + 4,
     maxWidth: 480,
     width: '100%',

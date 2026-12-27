@@ -25,11 +25,10 @@ import {
   Inter_400Regular,
   Inter_500Medium,
   Inter_600SemiBold,
-  Inter_700Bold,
 } from '@expo-google-fonts/inter';
 
 import { AppIcon, AppIconName } from '@/components/app-icon';
-import { PipMascot } from '@/components/pip-mascot';
+import { BrandMark } from '@/components/brand-mark';
 import { Toast } from '@/components/pixel-ui';
 import { PixelFonts, Radii, Space } from '@/constants/journey-theme';
 import { JourneyProvider, useJourney } from '@/context/journey-context';
@@ -151,7 +150,7 @@ function PersistentAppChrome() {
         <>
           <View style={[styles.header, { borderBottomColor: palette.border }]}>
             <View style={styles.headerLeft}>
-              <PipMascot mood={restDayActive ? 'sleeping' : 'idle'} size={34} />
+              <BrandMark variant="emblem" width={40} />
               <View>
                 <Text style={[styles.greeting, { color: palette.text }]}>
                   {authUser?.displayName ? `Hi, ${authUser.displayName}` : 'ATEHON'}
@@ -225,14 +224,14 @@ function PersistentAppChrome() {
                     style={[
                       styles.subPill,
                       {
-                        backgroundColor: isOn ? palette.text : palette.card,
-                        borderColor: isOn ? palette.text : palette.border,
+                        backgroundColor: isOn ? palette.accent : palette.card,
+                        borderColor: isOn ? palette.accent : palette.border,
                       },
                     ]}>
                     <Text
                       style={[
                         styles.subPillText,
-                        { color: isOn ? palette.canvas : palette.muted },
+                        { color: isOn ? palette.onAccent : palette.textSecondary },
                       ]}>
                       {p.label}
                     </Text>
@@ -282,7 +281,7 @@ function PersistentAppChrome() {
             accessibilityLabel="Quick add log"
             style={({ pressed }) => [
               styles.fab,
-              { backgroundColor: palette.coin, borderColor: palette.text },
+              { backgroundColor: palette.accent, borderColor: palette.accentDark },
               pressed && styles.pressed,
             ]}>
             <Text style={[styles.fabText, { color: palette.onAccent }]}>+</Text>
@@ -296,7 +295,6 @@ function PersistentAppChrome() {
             <TabButton
               label="Train"
               active={activeTab === 'train'}
-              color={palette.berry}
               icon="dumbbell"
               onPress={() => {
                 if (pathname !== '/home') router.navigate('/home' as never);
@@ -305,7 +303,6 @@ function PersistentAppChrome() {
             <TabButton
               label="Food"
               active={activeTab === 'food'}
-              color={palette.coin}
               icon="food"
               onPress={() => {
                 if (pathname !== '/nutrition') router.navigate('/nutrition' as never);
@@ -314,7 +311,6 @@ function PersistentAppChrome() {
             <TabButton
               label="Coach"
               active={activeTab === 'coach'}
-              color={palette.grass}
               icon="sparkles"
               center
               onPress={() => {
@@ -324,7 +320,6 @@ function PersistentAppChrome() {
             <TabButton
               label="Recover"
               active={activeTab === 'recover'}
-              color={palette.sky}
               icon="moon"
               onPress={() => {
                 if (pathname !== '/sleep') router.navigate('/sleep' as never);
@@ -333,7 +328,6 @@ function PersistentAppChrome() {
             <TabButton
               label="Me"
               active={activeTab === 'me'}
-              color={palette.dusk}
               icon="person"
               onPress={() => {
                 if (pathname !== '/profile') router.navigate('/profile' as never);
@@ -481,14 +475,12 @@ function QuickAddTile({
 function TabButton({
   label,
   active,
-  color,
   icon,
   center = false,
   onPress,
 }: {
   label: string;
   active: boolean;
-  color: string;
   icon: AppIconName;
   center?: boolean;
   onPress: () => void;
@@ -505,17 +497,21 @@ function TabButton({
           styles.tabIconWrap,
           center && [
             styles.tabIconCenter,
-            { backgroundColor: color, borderColor: palette.text },
+            { backgroundColor: palette.accent, borderColor: palette.accentDark },
           ],
-          active && !center && { backgroundColor: `${color}22`, borderColor: color },
+          active &&
+            !center && {
+              backgroundColor: palette.accentSoft,
+              borderColor: palette.accent,
+            },
         ]}>
         <AppIcon
           name={icon}
           size={center ? 22 : 18}
-          color={center ? palette.onAccent : active ? color : palette.muted}
+          color={center ? palette.onAccent : active ? palette.accent : palette.textSecondary}
         />
       </View>
-      <Text style={[styles.tabLabel, { color: active ? color : palette.muted }]}>
+      <Text style={[styles.tabLabel, { color: active ? palette.accent : palette.textSecondary }]}>
         {label}
       </Text>
     </Pressable>
@@ -523,24 +519,30 @@ function TabButton({
 }
 
 export default function RootLayout() {
-  const [fontsLoaded] = useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     PressStart2P_400Regular,
     Newsreader_500Medium,
     Newsreader_600SemiBold,
     Inter_400Regular,
     Inter_500Medium,
     Inter_600SemiBold,
-    Inter_700Bold,
   });
 
   useEffect(() => {
-    if (fontsLoaded) {
+    if (fontsLoaded || fontError) {
       SplashScreen.hideAsync().catch(() => {});
     }
-  }, [fontsLoaded]);
+  }, [fontsLoaded, fontError]);
 
-  if (!fontsLoaded) return null;
+  useEffect(() => {
+    // Safety fallback so splash never stalls if a font is slow or blocked.
+    const t = setTimeout(() => {
+      SplashScreen.hideAsync().catch(() => {});
+    }, 1200);
+    return () => clearTimeout(t);
+  }, []);
 
+  // Render immediately with system fallbacks; custom fonts swap in seamlessly.
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <PixelThemeProvider>

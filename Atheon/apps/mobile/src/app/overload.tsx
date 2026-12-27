@@ -12,12 +12,14 @@ import {
   ScreenTopRow,
   StepperControl,
 } from '@/components/journey-ui';
-import { JourneyColors, JourneyFonts, JourneyRadii } from '@/constants/journey-theme';
+import { JourneyFonts, JourneyRadii } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
+import { useTheme } from '@/context/theme-context';
 import { PREVIOUS_BENCH_BEST } from '@/data/mock-data';
 
 export default function ProgressiveOverloadScreen() {
   const router = useRouter();
+  const { palette } = useTheme();
   const {
     exercises,
     nextBenchWeightKg,
@@ -42,15 +44,15 @@ export default function ProgressiveOverloadScreen() {
       </ScreenTitle>
 
       <View style={styles.cmpRow}>
-        <View style={styles.cmpBox}>
-          <Text style={styles.cmpLabel}>LAST SESSION</Text>
-          <Text style={styles.cmpVal}>
+        <View style={[styles.cmpBox, { backgroundColor: palette.card, borderColor: palette.border }]}>
+          <Text style={[styles.cmpLabel, { color: palette.textSecondary }]}>LAST SESSION</Text>
+          <Text style={[styles.cmpVal, { color: palette.textPrimary }]}>
             {PREVIOUS_BENCH_BEST.weightKg} kg × {PREVIOUS_BENCH_BEST.reps}
           </Text>
         </View>
-        <View style={[styles.cmpBox, styles.cmpBoxOn]}>
-          <Text style={[styles.cmpLabel, { color: JourneyColors.emerald }]}>TODAY</Text>
-          <Text style={styles.cmpVal}>
+        <View style={[styles.cmpBox, { backgroundColor: palette.cardSoft, borderColor: palette.borderStrong }]}>
+          <Text style={[styles.cmpLabel, { color: palette.textPrimary }]}>TODAY</Text>
+          <Text style={[styles.cmpVal, { color: palette.textPrimary }]}>
             {bestToday.weightKg} kg × {bestToday.reps}
           </Text>
         </View>
@@ -60,12 +62,18 @@ export default function ProgressiveOverloadScreen() {
         <ScreenLabel>Last 3 sessions</ScreenLabel>
         <View style={styles.trendRow}>
           {PREVIOUS_BENCH_BEST.history.map((h) => (
-            <View key={h.label} style={styles.trendItem}>
-              <Text style={styles.trendText}>{h.label}</Text>
+            <View
+              key={h.label}
+              style={[styles.trendItem, { backgroundColor: palette.card, borderColor: palette.border }]}>
+              <Text style={[styles.trendText, { color: palette.textSecondary }]}>{h.label}</Text>
             </View>
           ))}
-          <View style={[styles.trendItem, styles.trendOn]}>
-            <Text style={[styles.trendText, styles.trendOnText]}>
+          <View
+            style={[
+              styles.trendItem,
+              { backgroundColor: palette.textPrimary, borderColor: palette.textPrimary },
+            ]}>
+            <Text style={[styles.trendText, { color: palette.background, fontWeight: '700' }]}>
               {bestToday.weightKg} × {bestToday.reps}
             </Text>
           </View>
@@ -73,7 +81,7 @@ export default function ProgressiveOverloadScreen() {
       </View>
 
       <ScreenCard style={styles.cardGap}>
-        <Text style={styles.tipText}>
+        <Text style={[styles.tipText, { color: palette.textSecondary }]}>
           Adjust your next working weight below if technique and effort feel solid.
         </Text>
         <StepperControl
@@ -81,12 +89,12 @@ export default function ProgressiveOverloadScreen() {
           value={`${nextBenchWeightKg} kg`}
           onDec={() => setNextBenchWeightKg(nextBenchWeightKg - 2.5)}
           onInc={() => setNextBenchWeightKg(nextBenchWeightKg + 2.5)}
-          accent={JourneyColors.amber}
+          accent={palette.textPrimary}
         />
       </ScreenCard>
 
       <View style={styles.chips}>
-        <ScreenChip label="get_workout_history" active color={JourneyColors.amber} />
+        <ScreenChip label="get_workout_history" active />
       </View>
 
       <View style={styles.spacer} />
@@ -117,25 +125,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 14,
     borderRadius: JourneyRadii.m,
-    backgroundColor: JourneyColors.card,
     borderWidth: 1.5,
-    borderColor: JourneyColors.border,
-  },
-  cmpBoxOn: {
-    borderColor: JourneyColors.emerald,
-    backgroundColor: JourneyColors.emeraldSoft,
   },
   cmpLabel: {
     fontSize: 10,
     fontWeight: '700',
     letterSpacing: 0.7,
-    color: JourneyColors.textSubtle,
     fontFamily: JourneyFonts.mono,
   },
   cmpVal: {
     fontSize: 18,
     fontWeight: '700',
-    color: JourneyColors.text,
     fontFamily: JourneyFonts.sans,
   },
   trendWrap: {
@@ -149,24 +149,13 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 10,
     borderRadius: JourneyRadii.s,
-    backgroundColor: JourneyColors.card,
     borderWidth: 1,
-    borderColor: JourneyColors.border,
     alignItems: 'center',
-  },
-  trendOn: {
-    backgroundColor: JourneyColors.emerald,
-    borderColor: JourneyColors.emerald,
   },
   trendText: {
     fontSize: 12,
     fontWeight: '600',
-    color: JourneyColors.textMuted,
     fontFamily: JourneyFonts.mono,
-  },
-  trendOnText: {
-    color: '#0E1230',
-    fontWeight: '700',
   },
   cardGap: {
     gap: 8,
@@ -174,7 +163,6 @@ const styles = StyleSheet.create({
   tipText: {
     fontSize: 13,
     lineHeight: 18,
-    color: JourneyColors.textMuted,
     fontFamily: JourneyFonts.sans,
   },
   chips: {

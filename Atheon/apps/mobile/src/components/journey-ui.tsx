@@ -67,12 +67,12 @@ export function ScoreBadge({
   color?: string;
 }) {
   const { palette } = useTheme();
-  const ring = color ?? palette.grass;
+  const ring = color ?? palette.accent;
   return (
     <View style={[styles.scoreRing, { borderColor: ring, backgroundColor: palette.card }]}>
-      <Text style={[styles.scoreValue, { color: ring }]}>{score}%</Text>
-      <Text style={[styles.scoreLabel, { color: palette.muted }]}>{label}</Text>
-      {sub ? <Text style={[styles.scoreSub, { color: palette.subtle }]}>{sub}</Text> : null}
+      <Text style={[styles.scoreValue, { color: palette.textPrimary }]}>{score}%</Text>
+      <Text style={[styles.scoreLabel, { color: palette.textSecondary }]}>{label}</Text>
+      {sub ? <Text style={[styles.scoreSub, { color: palette.textSecondary }]}>{sub}</Text> : null}
     </View>
   );
 }
@@ -99,7 +99,7 @@ export function ProgressBar({
       <View
         style={[
           styles.barFill,
-          { width: `${clamped}%`, backgroundColor: color ?? palette.grass },
+          { width: `${clamped}%`, backgroundColor: color ?? palette.accent },
         ]}
       />
     </View>
@@ -125,7 +125,7 @@ export function MacroRow({
         <Text style={[styles.macroLabel, { color: palette.muted }]}>{label}</Text>
         <Text style={[styles.macroValue, { color: palette.text }]}>{value}</Text>
       </View>
-      <ProgressBar pct={pct} color={color ?? palette.grass} />
+      <ProgressBar pct={pct} color={color ?? palette.accent} />
     </View>
   );
 }
@@ -190,13 +190,13 @@ export function ScreenChip({
   onPress?: () => void;
 }) {
   const { palette } = useTheme();
-  const accent = color ?? palette.grass;
+  const accent = color ?? palette.borderStrong;
   const chipStyle = [
     styles.chip,
     { backgroundColor: palette.cardSoft, borderColor: palette.border },
-    active && { backgroundColor: `${accent}22`, borderColor: accent },
+    active && { backgroundColor: palette.card, borderColor: palette.borderStrong },
   ];
-  const textStyle = [styles.chipText, { color: active ? accent : palette.muted }];
+  const textStyle = [styles.chipText, { color: active ? palette.textPrimary : palette.textSecondary }];
   if (onPress) {
     return (
       <Pressable
@@ -208,7 +208,7 @@ export function ScreenChip({
     );
   }
   return (
-    <View style={chipStyle}>
+    <View style={[...chipStyle, color ? { borderColor: accent } : undefined]}>
       <Text style={textStyle}>{label}</Text>
     </View>
   );
@@ -294,7 +294,7 @@ export function VerticalBars({
   activeColor?: string;
 }) {
   const { palette } = useTheme();
-  const accent = activeColor ?? palette.grass;
+  const accent = activeColor ?? palette.accent;
   return (
     <View style={[styles.vbars, { height }]}>
       {bars.map((b, i) => (
@@ -305,12 +305,12 @@ export function VerticalBars({
                 styles.vbarFill,
                 {
                   height: `${Math.max(8, Math.min(100, b.pct))}%`,
-                  backgroundColor: b.hi ? accent : palette.cardSoft,
+                  backgroundColor: b.hi ? accent : palette.border,
                 },
               ]}
             />
           </View>
-          <Text style={[styles.vbarLabel, { color: b.hi ? accent : palette.subtle }]}>
+          <Text style={[styles.vbarLabel, { color: b.hi ? accent : palette.textSecondary }]}>
             {b.label}
           </Text>
         </View>
@@ -329,7 +329,7 @@ export function Waveform({
   height?: number;
 }) {
   const { palette } = useTheme();
-  const barColor = color ?? palette.grass;
+  const barColor = color ?? palette.textSecondary;
   return (
     <View style={[styles.wave, { height }]}>
       {heights.map((h, i) => (
@@ -539,12 +539,14 @@ const styles = StyleSheet.create({
     fontFamily: PixelFonts.pixel,
   },
   wave: {
+    width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
   },
   waveBar: {
     flex: 1,
+    minWidth: 3,
     borderRadius: 3,
     opacity: 0.92,
   },

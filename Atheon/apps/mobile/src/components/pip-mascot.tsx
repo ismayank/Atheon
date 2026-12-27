@@ -41,7 +41,7 @@ export function PipMascot({
       <Circle cx="40" cy="44" r="24" fill={bodyColor} stroke={palette.text} strokeWidth="2.5" />
 
       {/* Inner highlight */}
-      <Ellipse cx="31" cy="34" rx="7" ry="4" fill="rgba(255,255,255,0.28)" />
+      <Ellipse cx="31" cy="34" rx="7" ry="4" fill={palette.cardSoft} opacity={0.4} />
 
       {/* Cheeks */}
       <Circle cx="26" cy="49" r="3.5" fill={cheekColor} opacity={0.65} />
