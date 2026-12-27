@@ -374,98 +374,17 @@ function PersistentAppChrome() {
               }}
             />
           ) : (
-          <View style={styles.pillsWrap}>
-            {scrollTiles ? (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.subTilesScroll}>
-                {tiles.map((tile) => {
-                  const isOn = pathname === tile.route;
-                  const label = t(tile.labelKey);
-                  return (
-                    <Pressable
-                      key={tile.route}
-                      onPress={() => {
-                        if (!isOn) router.navigate(tile.route as never);
-                      }}
-                      accessibilityRole="tab"
-                      accessibilityLabel={label}
-                      accessibilityState={{ selected: isOn }}
-                      style={({ pressed }) => [
-                        styles.subTile,
-                        styles.subTileFixed,
-                        {
-                          backgroundColor: isOn ? palette.accent : palette.card,
-                          borderColor: isOn ? palette.accent : palette.border,
-                        },
-                        pressed && styles.pressed,
-                      ]}>
-                      <AppIcon
-                        name={tile.icon}
-                        size={20}
-                        color={isOn ? palette.onAccent : palette.textPrimary}
-                      />
-                      <Text
-                        numberOfLines={2}
-                        style={[
-                          styles.subTileText,
-                          {
-                            color: isOn ? palette.onAccent : palette.textSecondary,
-                            fontFamily: font('bold'),
-                          },
-                        ]}>
-                        {label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-            ) : (
-              <View style={styles.subTilesRow}>
-                {tiles.map((tile) => {
-                  const isOn = pathname === tile.route;
-                  const label = t(tile.labelKey);
-                  return (
-                    <Pressable
-                      key={tile.route}
-                      onPress={() => {
-                        if (!isOn) router.navigate(tile.route as never);
-                      }}
-                      accessibilityRole="tab"
-                      accessibilityLabel={label}
-                      accessibilityState={{ selected: isOn }}
-                      style={({ pressed }) => [
-                        styles.subTile,
-                        styles.subTileFlex,
-                        {
-                          backgroundColor: isOn ? palette.accent : palette.card,
-                          borderColor: isOn ? palette.accent : palette.border,
-                        },
-                        pressed && styles.pressed,
-                      ]}>
-                      <AppIcon
-                        name={tile.icon}
-                        size={20}
-                        color={isOn ? palette.onAccent : palette.textPrimary}
-                      />
-                      <Text
-                        numberOfLines={2}
-                        style={[
-                          styles.subTileText,
-                          {
-                            color: isOn ? palette.onAccent : palette.textSecondary,
-                            fontFamily: font('bold'),
-                          },
-                        ]}>
-                        {label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            )}
-          </View>
+            <RetroSubNav
+              tiles={tiles}
+              scrollTiles={scrollTiles}
+              pathname={pathname}
+              isDay={mode === 'day'}
+              fontFamily={font('bold')}
+              labelFor={(key) => t(key)}
+              onNavigate={(route) => {
+                if (pathname !== route) router.navigate(route as never);
+              }}
+            />
           )}
         </>
       ) : null}
@@ -900,6 +819,90 @@ function QuickAddTile({
   );
 }
 
+function RetroSubNav({
+  tiles,
+  scrollTiles,
+  pathname,
+  isDay,
+  fontFamily,
+  labelFor,
+  onNavigate,
+}: {
+  tiles: TileDef[];
+  scrollTiles: boolean;
+  pathname: string;
+  isDay: boolean;
+  fontFamily: string;
+  labelFor: (key: TranslationKey) => string;
+  onNavigate: (route: string) => void;
+}) {
+  const [pressedRoute, setPressedRoute] = useState<string | null>(null);
+  const border = isDay ? '#111827' : '#050814';
+  const shadow = isDay ? '#111827' : '#04060F';
+
+  const renderTile = (tile: TileDef) => {
+    const isOn = pathname === tile.route;
+    const down = pressedRoute === tile.route;
+    const label = labelFor(tile.labelKey);
+    return (
+      <Pressable
+        key={tile.route}
+        onPress={() => onNavigate(tile.route)}
+        onPressIn={() => setPressedRoute(tile.route)}
+        onPressOut={() => setPressedRoute(null)}
+        accessibilityRole="tab"
+        accessibilityLabel={label}
+        accessibilityState={{ selected: isOn }}
+        style={[
+          styles.retroSubOuter,
+          scrollTiles ? styles.subTileFixed : styles.subTileFlex,
+        ]}>
+        <View
+          pointerEvents="none"
+          style={[styles.retroTileShadow, { backgroundColor: shadow }]}
+        />
+        <View
+          style={[
+            styles.retroSubFace,
+            {
+              backgroundColor: isOn ? '#FFD12E' : '#FFFFFF',
+              borderColor: border,
+              transform: [{ translateX: down ? 3 : 0 }, { translateY: down ? 3 : 0 }],
+            },
+          ]}>
+          <AppIcon name={tile.icon} size={19} color="#111827" />
+          <Text
+            numberOfLines={2}
+            style={[
+              styles.subTileText,
+              {
+                color: '#111827',
+                fontFamily,
+              },
+            ]}>
+            {label}
+          </Text>
+        </View>
+      </Pressable>
+    );
+  };
+
+  return (
+    <View style={styles.pillsWrap}>
+      {scrollTiles ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.subTilesScroll}>
+          {tiles.map(renderTile)}
+        </ScrollView>
+      ) : (
+        <View style={styles.subTilesRow}>{tiles.map(renderTile)}</View>
+      )}
+    </View>
+  );
+}
+
 function RetroCoachNav({
   pathname,
   isDay,
@@ -1312,11 +1315,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: Space.md,
     gap: 8,
   },
-  subTile: {
-    minHeight: 68,
-    borderRadius: Radii.md,
-    borderWidth: 1,
-    paddingHorizontal: 6,
+  retroSubOuter: {
+    position: 'relative',
+    paddingRight: 4,
+    paddingBottom: 4,
+  },
+  retroSubFace: {
+    minHeight: 64,
+    borderRadius: 6,
+    borderWidth: 3,
+    paddingHorizontal: 4,
     paddingVertical: 8,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1327,7 +1335,7 @@ const styles = StyleSheet.create({
     flexBasis: 0,
   },
   subTileFixed: {
-    width: 72,
+    width: 76,
   },
   retroNavWrap: {
     flexDirection: 'row',
