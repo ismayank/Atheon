@@ -25,7 +25,11 @@ export type AppIconName =
   | 'message'
   | 'steps'
   | 'droplet'
-  | 'globe';
+  | 'globe'
+  | 'feelFresh'
+  | 'feelOkay'
+  | 'feelSore'
+  | 'feelPain';
 
 /**
  * Reliable cross-platform crisp SVG icon set (renders identically on iOS, Android & Web).
@@ -192,6 +196,37 @@ export function AppIcon({
         <>
           <Circle cx="12" cy="12" r="8.5" {...props} />
           <Path d="M3.8 12h16.4M12 3.5a13 13 0 0 1 0 17M12 3.5a13 13 0 0 0 0 17" {...props} />
+        </>
+      )}
+      {name === 'feelFresh' && (
+        <>
+          <Circle cx="12" cy="12" r="8.5" {...props} />
+          <Circle cx="9" cy="10" r="0.9" fill={strokeColor} stroke="none" />
+          <Circle cx="15" cy="10" r="0.9" fill={strokeColor} stroke="none" />
+          <Path d="M8.5 14a4.2 4.2 0 0 0 7 0" {...props} />
+        </>
+      )}
+      {name === 'feelOkay' && (
+        <>
+          <Circle cx="12" cy="12" r="8.5" {...props} />
+          <Circle cx="9" cy="10" r="0.9" fill={strokeColor} stroke="none" />
+          <Circle cx="15" cy="10" r="0.9" fill={strokeColor} stroke="none" />
+          <Line x1="8.8" y1="14.5" x2="15.2" y2="14.5" {...props} />
+        </>
+      )}
+      {name === 'feelSore' && (
+        <>
+          <Circle cx="12" cy="12" r="8.5" {...props} />
+          <Line x1="8" y1="9.8" x2="10.2" y2="10.6" {...props} />
+          <Line x1="16" y1="9.8" x2="13.8" y2="10.6" {...props} />
+          <Path d="M8.5 15.2q1.75-1.5 3.5 0t3.5 0" {...props} />
+        </>
+      )}
+      {name === 'feelPain' && (
+        <>
+          <Path d="M12 3.8l9 15.7a1 1 0 0 1-.87 1.5H3.87a1 1 0 0 1-.87-1.5L12 3.8z" {...props} />
+          <Line x1="12" y1="9.5" x2="12" y2="13.8" {...props} />
+          <Circle cx="12" cy="17.2" r="0.9" fill={strokeColor} stroke="none" />
         </>
       )}
     </Svg>

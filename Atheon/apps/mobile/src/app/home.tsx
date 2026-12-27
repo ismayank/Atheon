@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
+import { AppIcon, AppIconName } from '@/components/app-icon';
 import { GlassSurface } from '@/components/glass-surface';
 import { JourneyShell } from '@/components/journey-shell';
 import { PixelLoader } from '@/components/motion-ui';
@@ -109,6 +110,20 @@ export default function QuestHomeScreen() {
     if (f === 'Okay') return t('call.feeling.okay');
     if (f === 'Sore') return t('call.feeling.sore');
     return t('call.feeling.pain');
+  };
+
+  const feelingIcon = (f: FeelingOption): AppIconName => {
+    if (f === 'Fresh') return 'feelFresh';
+    if (f === 'Okay') return 'feelOkay';
+    if (f === 'Sore') return 'feelSore';
+    return 'feelPain';
+  };
+
+  const feelingAccent = (f: FeelingOption) => {
+    if (f === 'Fresh') return palette.metrics.readiness;
+    if (f === 'Okay') return palette.metrics.water;
+    if (f === 'Sore') return palette.metrics.streak;
+    return palette.metrics.workout;
   };
 
   const decisionLabel = (decision: string) => {
@@ -528,6 +543,7 @@ export default function QuestHomeScreen() {
               {FEELINGS.map((f) => {
                 const active = selectedFeeling === f;
                 const isPain = f === 'Pain';
+                const fColor = feelingAccent(f);
                 return (
                   <Pressable
                     key={f}
@@ -536,9 +552,10 @@ export default function QuestHomeScreen() {
                       setFeelingError(false);
                     }}
                     accessibilityRole="button"
+                    accessibilityLabel={feelingLabel(f)}
                     accessibilityState={{ selected: active }}
-                    style={[
-                      styles.feelingChip,
+                    style={({ pressed }) => [
+                      styles.feelingTile,
                       {
                         backgroundColor: active
                           ? isPain
@@ -551,16 +568,22 @@ export default function QuestHomeScreen() {
                             : palette.accent
                           : palette.borderStrong,
                       },
+                      pressed && { opacity: 0.8 },
                     ]}>
+                    <AppIcon
+                      name={feelingIcon(f)}
+                      size={22}
+                      color={active ? palette.onAccent : fColor}
+                    />
                     <Text
                       style={[
-                        styles.feelingChipText,
+                        styles.feelingTileText,
                         {
                           color: active ? palette.onAccent : palette.textPrimary,
                           fontFamily: font('bold'),
                         },
                       ]}
-                      numberOfLines={1}>
+                      numberOfLines={2}>
                       {feelingLabel(f)}
                     </Text>
                   </Pressable>
@@ -843,17 +866,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 8,
   },
-  feelingChip: {
+  feelingTile: {
     flex: 1,
-    minHeight: 40,
-    borderRadius: Radii.pill,
+    flexBasis: 0,
+    minHeight: 68,
+    aspectRatio: 1,
+    borderRadius: Radii.md,
     borderWidth: 1,
-    paddingHorizontal: 6,
+    paddingHorizontal: 4,
+    paddingVertical: 8,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 6,
   },
-  feelingChipText: {
-    fontSize: 12.5,
+  feelingTileText: {
+    fontSize: 12,
+    lineHeight: 14,
+    textAlign: 'center',
   },
   safetyBox: {
     borderRadius: Radii.md,
