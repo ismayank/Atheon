@@ -101,7 +101,7 @@ export default function WeeklyAnalyticsScreen() {
       <ScreenTopRow
         left="This week"
         right="Live strain"
-        icon={<PixelIcon name="completed" size={13} color={palette.textSecondary} />}
+        icon={<PixelIcon name="completed" size={13} color={palette.metrics.completed} />}
       />
       <StatHero
         value={totalWeeklyVolumeKg.toLocaleString('en-IN')}
@@ -114,7 +114,7 @@ export default function WeeklyAnalyticsScreen() {
 
       <ScreenCard style={{ gap: 10 }}>
         <ScreenLabel>Volume by day</ScreenLabel>
-        <VerticalBars bars={bars} height={96} activeColor={palette.accent} />
+        <VerticalBars bars={bars} height={96} activeColor={palette.metrics.workout} />
       </ScreenCard>
 
       <ScreenCard>
@@ -131,7 +131,7 @@ export default function WeeklyAnalyticsScreen() {
             label={m.label}
             value={`${m.pct}%`}
             pct={m.pct}
-            color={palette.accent}
+            color={palette.metrics.workout}
           />
         ))}
       </ScreenCard>

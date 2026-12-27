@@ -17,6 +17,7 @@ import Reanimated, {
 } from 'react-native-reanimated';
 import Svg, { Circle } from 'react-native-svg';
 
+import { GlassSurface } from '@/components/glass-surface';
 import { triggerHaptic } from '@/components/motion-ui';
 import { PixelIcon, PixelIconName } from '@/components/pixel-icon';
 import { PixelFonts, Radii, Space } from '@/constants/journey-theme';
@@ -203,7 +204,13 @@ export function QuestCard({
               <PixelIcon
                 name={done ? 'completed' : iconName}
                 size={14}
-                color={done ? palette.textSecondary : palette.textPrimary}
+                color={
+                  done
+                    ? palette.metrics.completed
+                    : (iconName in palette.metrics
+                        ? palette.metrics[iconName as keyof typeof palette.metrics]
+                        : palette.accent)
+                }
               />
             ) : null}
             <Text
@@ -216,8 +223,8 @@ export function QuestCard({
             </Text>
           </View>
           <View style={styles.inlineRow}>
-            <PixelIcon name="xp" size={11} color={palette.textSecondary} />
-            <Text style={[styles.questReward, { color: palette.coin }]}>
+            <PixelIcon name="xp" size={11} color={palette.metrics.xp} />
+            <Text style={[styles.questReward, { color: palette.textSecondary }]}>
               +{xp} XP · +{coins} COINS
             </Text>
           </View>
@@ -270,8 +277,8 @@ export function XPBar({
       accessibilityLabel={`Level ${level}, ${current} of ${max} XP`}>
       <View style={styles.xpRow}>
         <View style={styles.inlineRow}>
-          <PixelIcon name="xp" size={12} color={palette.textPrimary} />
-          <Text style={[styles.pixelTag, { color: palette.grass }]}>LV {level}</Text>
+          <PixelIcon name="xp" size={12} color={palette.metrics.xp} />
+          <Text style={[styles.pixelTag, { color: palette.textPrimary }]}>LV {level}</Text>
         </View>
         <Text style={[styles.pixelTag, { color: palette.muted }]}>
           {current}/{max} XP
@@ -285,7 +292,7 @@ export function XPBar({
         <Reanimated.View
           style={[
             styles.xpFill,
-            { backgroundColor: palette.accent },
+            { backgroundColor: palette.metrics.xp },
             fillStyle,
           ]}
         />
@@ -300,11 +307,11 @@ export function CoinBadge({ coins }: { coins: number }) {
     <View
       style={[
         styles.coinBadge,
-        { backgroundColor: palette.coinSoft, borderColor: palette.coin },
+        { backgroundColor: palette.coinSoft, borderColor: palette.metrics.streak },
       ]}
       accessibilityLabel={`${coins} coins`}>
-      <View style={[styles.coinDot, { backgroundColor: palette.coin }]} />
-      <Text style={[styles.pixelTag, { color: palette.coin }]}>{coins}</Text>
+      <View style={[styles.coinDot, { backgroundColor: palette.metrics.streak }]} />
+      <Text style={[styles.pixelTag, { color: palette.textPrimary }]}>{coins}</Text>
     </View>
   );
 }
@@ -325,7 +332,7 @@ export function ReadinessRing({
   const stroke = 12;
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
-  const ringColor = color ?? palette.accent;
+  const ringColor = color ?? palette.metrics.readiness;
 
   const progress = useSharedValue(reduceMotion ? clamped / 100 : 0);
   const [displayScore, setDisplayScore] = useState(reduceMotion ? clamped : 0);
@@ -402,7 +409,7 @@ export function ReadinessRing({
             name="readiness"
             size={14}
             fill={clamped / 100}
-            color={palette.textSecondary}
+            color={ringColor}
           />
           <Text style={[styles.pixelTag, { color: palette.textSecondary }]}>{label}</Text>
         </View>
@@ -427,20 +434,21 @@ export function StatTile({
   onPress?: () => void;
 }) {
   const { palette } = useTheme();
-  const accent = color ?? palette.grass;
+  const metricColor = color ?? palette.metrics.readiness;
   const content = (
-    <View
-      style={[
-        styles.statTile,
-        { backgroundColor: palette.card, borderColor: palette.border },
-      ]}>
+    <GlassSurface
+      radius={Radii.card}
+      intensity={22}
+      blurPx={14}
+      contentStyle={styles.statTile}>
       <View style={styles.inlineRow}>
         {icon}
-        <Text style={[styles.pixelTag, { color: accent }]}>{label}</Text>
+        <Text style={[styles.pixelTag, { color: palette.textSecondary }]}>{label}</Text>
+        <View style={[styles.metricDot, { backgroundColor: metricColor }]} />
       </View>
       <Text style={[styles.statTileVal, { color: palette.text }]}>{value}</Text>
       {sub ? <Text style={[styles.statTileSub, { color: palette.muted }]}>{sub}</Text> : null}
-    </View>
+    </GlassSurface>
   );
 
   if (onPress) {
@@ -470,17 +478,17 @@ export function EmptyState({
 }) {
   const { palette } = useTheme();
   return (
-    <View
-      style={[
-        styles.stateBox,
-        { backgroundColor: palette.card, borderColor: palette.border },
-      ]}>
+    <GlassSurface
+      radius={Radii.card}
+      intensity={24}
+      blurPx={16}
+      contentStyle={styles.stateBox}>
       <Text style={[styles.stateTitle, { color: palette.text }]}>{title}</Text>
       <Text style={[styles.stateBody, { color: palette.muted }]}>{body}</Text>
       {actionLabel && onAction ? (
         <GameButton label={actionLabel} onPress={onAction} tone="sky" />
       ) : null}
-    </View>
+    </GlassSurface>
   );
 }
 
@@ -493,15 +501,17 @@ export function ErrorState({
 }) {
   const { palette } = useTheme();
   return (
-    <View
-      style={[
-        styles.stateBox,
-        { backgroundColor: palette.berrySoft, borderColor: palette.berry },
-      ]}>
-      <Text style={[styles.stateTitle, { color: palette.berry }]}>Something went wrong</Text>
-      <Text style={[styles.stateBody, { color: palette.text }]}>{message}</Text>
+    <GlassSurface
+      radius={Radii.card}
+      intensity={24}
+      blurPx={16}
+      borderColor={palette.berry}
+      fillColor={palette.berrySoft}
+      contentStyle={styles.stateBox}>
+      <Text style={[styles.stateTitle, { color: palette.textPrimary }]}>Something went wrong</Text>
+      <Text style={[styles.stateBody, { color: palette.textSecondary }]}>{message}</Text>
       {onRetry ? <GameButton label="Try again" onPress={onRetry} tone="berry" /> : null}
-    </View>
+    </GlassSurface>
   );
 }
 
@@ -552,14 +562,17 @@ export function Toast({
   if (!message) return null;
 
   return (
-    <View
-      style={[
-        styles.toast,
-        { backgroundColor: palette.card, borderColor: palette.grass },
-      ]}
-      accessibilityLiveRegion="polite">
-      <Text style={[styles.toastText, { color: palette.text }]}>{message}</Text>
-    </View>
+    <GlassSurface
+      radius={Radii.pill}
+      intensity={26}
+      blurPx={18}
+      borderColor={palette.metrics.completed}
+      style={styles.toast}
+      contentStyle={styles.toastInner}>
+      <Text style={[styles.toastText, { color: palette.text }]} accessibilityLiveRegion="polite">
+        {message}
+      </Text>
+    </GlassSurface>
   );
 }
 
@@ -571,7 +584,7 @@ const styles = StyleSheet.create({
   btnFace: {
     minHeight: 48,
     borderRadius: Radii.card,
-    borderWidth: 2,
+    borderWidth: 1,
     paddingHorizontal: Space.md,
     paddingVertical: 12,
     alignItems: 'center',
@@ -592,7 +605,7 @@ const styles = StyleSheet.create({
     padding: Space.md,
     minHeight: 60,
     borderRadius: Radii.card,
-    borderWidth: 2,
+    borderWidth: 1,
   },
   questCheck: {
     width: 28,
@@ -688,10 +701,14 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   statTile: {
-    borderRadius: Radii.card,
-    borderWidth: 2,
     padding: Space.md,
     gap: 4,
+  },
+  metricDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    marginLeft: 'auto',
   },
   statTileVal: {
     fontSize: 22,
@@ -703,8 +720,6 @@ const styles = StyleSheet.create({
     fontFamily: PixelFonts.bodySemi,
   },
   stateBox: {
-    borderRadius: Radii.card,
-    borderWidth: 2,
     padding: Space.md,
     gap: Space.sm,
     alignItems: 'center',
@@ -727,12 +742,12 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 84,
     alignSelf: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: Radii.pill,
-    borderWidth: 2,
     zIndex: 100,
     maxWidth: '90%',
+  },
+  toastInner: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
   },
   toastText: {
     fontSize: 12.5,

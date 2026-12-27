@@ -137,7 +137,7 @@ export default function PushDayScreen() {
       <ScreenTopRow
         left={`LIVE · ${fmtTimer(elapsedSec)}`}
         right={`${todayVolumeKg.toLocaleString('en-IN')} KG`}
-        icon={<PixelIcon name="workout" size={13} color={palette.textSecondary} />}
+        icon={<PixelIcon name="workout" size={13} color={palette.metrics.workout} />}
       />
       <ScreenTitle>Push Day</ScreenTitle>
       <ScreenSub>Tap any set to mark done. Long-press to remove. Everything feeds Weekly Analytics live.</ScreenSub>
@@ -225,7 +225,7 @@ export default function PushDayScreen() {
                   style={[
                     styles.setPill,
                     { backgroundColor: palette.cardSoft, borderColor: palette.border },
-                    s.done && { borderColor: palette.textPrimary, backgroundColor: palette.card },
+                    s.done && { borderColor: palette.metrics.completed, backgroundColor: palette.grassSoft },
                   ]}>
                   <Text
                     style={[

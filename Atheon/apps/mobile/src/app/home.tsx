@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
+import { GlassSurface } from '@/components/glass-surface';
 import { JourneyShell } from '@/components/journey-shell';
 import { PixelLoader } from '@/components/motion-ui';
 import { PixelIcon } from '@/components/pixel-icon';
@@ -137,11 +138,7 @@ export default function QuestHomeScreen() {
         />
       }>
       {/* Level, Coins & Pip hero card */}
-      <View
-        style={[
-          styles.heroCard,
-          { backgroundColor: palette.card, borderColor: palette.border },
-        ]}>
+      <GlassSurface radius={Radii.card} intensity={24} blurPx={16} contentStyle={styles.heroCard}>
         <View style={styles.heroTop}>
           <PipMascot mood={pipMood} size={64} />
           <View style={styles.heroRight}>
@@ -152,14 +149,10 @@ export default function QuestHomeScreen() {
             <XPBar level={level} current={xpInLevel} max={xpForNextLevel} />
           </View>
         </View>
-      </View>
+      </GlassSurface>
 
       {/* Sarvam Prism — Today's Call (Push / Maintain / Rest) */}
-      <View
-        style={[
-          styles.callCard,
-          { backgroundColor: palette.card, borderColor: palette.border },
-        ]}>
+      <GlassSurface radius={Radii.card} intensity={24} blurPx={16} contentStyle={styles.callCard}>
         <View style={styles.callHeader}>
           <View>
             <Text style={[styles.callKicker, { color: palette.subtle }]}>
@@ -238,26 +231,31 @@ export default function QuestHomeScreen() {
         )}
 
         {callError ? (
-          <Text style={[styles.callError, { color: palette.berry }]}>{callError}</Text>
+          <Text style={[styles.callError, { color: palette.textPrimary }]}>{callError}</Text>
         ) : null}
-      </View>
+      </GlassSurface>
 
       {/* Readiness Ring + Metric Strip (Home ONLY) */}
       <View style={styles.ringRow}>
-        <ReadinessRing score={readinessScore} label="READY" size={126} />
+        <ReadinessRing
+          score={readinessScore}
+          label="READY"
+          size={126}
+          color={palette.metrics.readiness}
+        />
         <View style={styles.tileCol}>
           <StatTile
             label="KCAL LEFT"
             value={kcalLeft.toLocaleString('en-IN')}
-            color={palette.coin}
-            icon={<PixelIcon name="calories" size={14} color={palette.textSecondary} />}
+            color={palette.metrics.calories}
+            icon={<PixelIcon name="calories" size={14} color={palette.metrics.calories} />}
             onPress={() => router.push('/nutrition')}
           />
           <StatTile
             label="STEPS"
             value={steps.toLocaleString('en-IN')}
-            color={palette.sky}
-            icon={<PixelIcon name="steps" size={14} color={palette.textSecondary} />}
+            color={palette.metrics.steps}
+            icon={<PixelIcon name="steps" size={14} color={palette.metrics.steps} />}
             onPress={() => router.push('/steps')}
           />
         </View>
@@ -268,13 +266,13 @@ export default function QuestHomeScreen() {
           label="WATER"
           value={`${waterL.toFixed(1)} L`}
           sub={`of ${targets.waterGoalL.toFixed(1)} L`}
-          color={palette.sky}
+          color={palette.metrics.water}
           icon={
             <PixelIcon
               name="water"
               size={14}
               fill={waterL / Math.max(0.5, targets.waterGoalL)}
-              color={palette.textSecondary}
+              color={palette.metrics.water}
             />
           }
           onPress={() => router.push('/hydration')}
@@ -283,8 +281,8 @@ export default function QuestHomeScreen() {
           label="PROTEIN"
           value={`${nutritionTotals.p} g`}
           sub={`of ${targets.p} g`}
-          color={palette.grass}
-          icon={<PixelIcon name="protein" size={14} color={palette.textSecondary} />}
+          color={palette.metrics.protein}
+          icon={<PixelIcon name="protein" size={14} color={palette.metrics.protein} />}
           onPress={() => router.push('/nutrition')}
         />
       </View>
@@ -336,7 +334,7 @@ export default function QuestHomeScreen() {
             <Text
               style={[
                 styles.badgeText,
-                { color: b.unlocked ? palette.coin : palette.subtle },
+                { color: b.unlocked ? palette.textPrimary : palette.subtle },
               ]}>
               {b.label}
             </Text>
@@ -349,8 +347,6 @@ export default function QuestHomeScreen() {
 
 const styles = StyleSheet.create({
   heroCard: {
-    borderRadius: Radii.card,
-    borderWidth: 2,
     padding: Space.md,
   },
   heroTop: {
@@ -409,8 +405,6 @@ const styles = StyleSheet.create({
     fontFamily: PixelFonts.pixel,
   },
   callCard: {
-    borderRadius: Radii.card,
-    borderWidth: 2,
     padding: Space.md,
     gap: Space.sm,
   },
@@ -422,8 +416,9 @@ const styles = StyleSheet.create({
   },
   callKicker: {
     fontSize: 8,
+    lineHeight: 12,
     fontFamily: PixelFonts.pixel,
-    marginBottom: 2,
+    marginBottom: 4,
   },
   callTitle: {
     fontSize: 18,

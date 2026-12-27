@@ -1,11 +1,27 @@
 export type ThemeMode = 'night' | 'day';
 
+export type MetricTokenKey =
+  | 'steps'
+  | 'water'
+  | 'sleep'
+  | 'protein'
+  | 'calories'
+  | 'streak'
+  | 'workout'
+  | 'readiness'
+  | 'xp'
+  | 'completed';
+
 export type PixelPalette = {
   mode: ThemeMode;
   background: string;
   canvas: string;
   card: string;
+  cardSolid: string;
   cardSoft: string;
+  glassFill: string;
+  glassHighlight: string;
+  glassBorder: string;
   border: string;
   borderStrong: string;
   textPrimary: string;
@@ -16,6 +32,13 @@ export type PixelPalette = {
   accent: string;
   accentDark: string;
   accentSoft: string;
+  // Ambient background colour blobs so liquid glass reads cleanly.
+  blob1: string;
+  blob2: string;
+  blob3: string;
+  // One colour token per fitness metric (icons, rings, bars, chips — not body text).
+  metrics: Record<MetricTokenKey, string>;
+  // Semantic arcade aliases mapped to metric tokens.
   grass: string;
   grassDark: string;
   grassSoft: string;
@@ -36,80 +59,119 @@ export type PixelPalette = {
 };
 
 /**
- * Minimal flat themes (Night default, Day toggle supported).
- * Flat colours only — no gradients or glows. Accent is reserved strictly for
- * main actions, active tab/sub-pill, progress indicators, and selected items.
+ * Arcade Liquid-Glass theme — Night (default).
+ * High-contrast neutral text on translucent glass over subtle ambient blobs.
+ * Metric tokens belong on icons, rings, bars, and chips (never body text).
  */
 export const NIGHT_PALETTE: PixelPalette = {
   mode: 'night',
-  background: '#0A0A0A',
-  canvas: '#0A0A0A',
-  card: '#141414',
-  cardSoft: '#141414',
-  border: '#262626',
-  borderStrong: '#383838',
-  textPrimary: '#FFFFFF',
-  textSecondary: '#A1A1A1',
-  text: '#FFFFFF',
-  muted: '#A1A1A1',
-  subtle: '#A1A1A1',
-  accent: '#FF5A1F',
-  accentDark: '#FF5A1F',
-  accentSoft: '#141414',
-  // Neutral semantic aliases so non-accent UI stays strictly neutral.
-  grass: '#FFFFFF',
-  grassDark: '#262626',
-  grassSoft: '#141414',
-  berry: '#FFFFFF',
-  berryDark: '#262626',
-  berrySoft: '#141414',
-  coin: '#FFFFFF',
-  coinDark: '#262626',
-  coinSoft: '#141414',
-  sky: '#FFFFFF',
-  skyDark: '#262626',
-  skySoft: '#141414',
-  dusk: '#FFFFFF',
-  duskDark: '#262626',
-  duskSoft: '#141414',
-  onAccent: '#0A0A0A',
-  scrim: 'rgba(10, 10, 10, 0.85)',
+  background: '#0B0E1A',
+  canvas: '#0B0E1A',
+  card: 'rgba(22, 28, 52, 0.62)',
+  cardSolid: '#161C34',
+  cardSoft: 'rgba(255, 255, 255, 0.06)',
+  glassFill: 'rgba(18, 24, 46, 0.58)',
+  glassHighlight: 'rgba(255, 255, 255, 0.24)',
+  glassBorder: 'rgba(255, 255, 255, 0.14)',
+  border: 'rgba(255, 255, 255, 0.14)',
+  borderStrong: 'rgba(255, 255, 255, 0.26)',
+  textPrimary: '#F8FAFC',
+  textSecondary: '#B8C2D8',
+  text: '#F8FAFC',
+  muted: '#B8C2D8',
+  subtle: '#B8C2D8',
+  accent: '#6A46F5',
+  accentDark: '#5230DB',
+  accentSoft: 'rgba(106, 70, 245, 0.22)',
+  blob1: 'rgba(124, 92, 255, 0.30)',
+  blob2: 'rgba(56, 189, 248, 0.22)',
+  blob3: 'rgba(251, 113, 133, 0.18)',
+  metrics: {
+    steps: '#34D399',
+    water: '#38BDF8',
+    sleep: '#A78BFA',
+    protein: '#2DD4BF',
+    calories: '#FB923C',
+    streak: '#FACC15',
+    workout: '#FB7185',
+    readiness: '#4ADE80',
+    xp: '#E879F9',
+    completed: '#4ADE80',
+  },
+  grass: '#4ADE80',
+  grassDark: '#16A34A',
+  grassSoft: 'rgba(74, 222, 128, 0.14)',
+  berry: '#FB7185',
+  berryDark: '#E11D48',
+  berrySoft: 'rgba(251, 113, 133, 0.14)',
+  coin: '#FACC15',
+  coinDark: '#CA8A04',
+  coinSoft: 'rgba(250, 204, 21, 0.14)',
+  sky: '#38BDF8',
+  skyDark: '#0284C7',
+  skySoft: 'rgba(56, 189, 248, 0.14)',
+  dusk: '#A78BFA',
+  duskDark: '#7C3AED',
+  duskSoft: 'rgba(167, 139, 250, 0.14)',
+  onAccent: '#FFFFFF',
+  scrim: 'rgba(6, 8, 18, 0.72)',
 };
 
+/**
+ * Arcade Liquid-Glass theme — Day.
+ */
 export const DAY_PALETTE: PixelPalette = {
   mode: 'day',
-  background: '#FFFFFF',
-  canvas: '#FFFFFF',
-  card: '#F6F6F4',
-  cardSoft: '#F6F6F4',
-  border: '#E5E5E2',
-  borderStrong: '#CFCEC9',
-  textPrimary: '#0A0A0A',
-  textSecondary: '#5C5C5C',
-  text: '#0A0A0A',
-  muted: '#5C5C5C',
-  subtle: '#5C5C5C',
-  accent: '#C2410C',
-  accentDark: '#C2410C',
-  accentSoft: '#F6F6F4',
-  // Neutral semantic aliases so non-accent UI stays strictly neutral.
-  grass: '#0A0A0A',
-  grassDark: '#E5E5E2',
-  grassSoft: '#F6F6F4',
-  berry: '#0A0A0A',
-  berryDark: '#E5E5E2',
-  berrySoft: '#F6F6F4',
-  coin: '#0A0A0A',
-  coinDark: '#E5E5E2',
-  coinSoft: '#F6F6F4',
-  sky: '#0A0A0A',
-  skyDark: '#E5E5E2',
-  skySoft: '#F6F6F4',
-  dusk: '#0A0A0A',
-  duskDark: '#E5E5E2',
-  duskSoft: '#F6F6F4',
+  background: '#F4F6FB',
+  canvas: '#F4F6FB',
+  card: 'rgba(255, 255, 255, 0.72)',
+  cardSolid: '#FFFFFF',
+  cardSoft: 'rgba(15, 23, 42, 0.05)',
+  glassFill: 'rgba(255, 255, 255, 0.68)',
+  glassHighlight: 'rgba(255, 255, 255, 0.92)',
+  glassBorder: 'rgba(15, 23, 42, 0.10)',
+  border: 'rgba(15, 23, 42, 0.10)',
+  borderStrong: 'rgba(15, 23, 42, 0.18)',
+  textPrimary: '#0F172A',
+  textSecondary: '#475569',
+  text: '#0F172A',
+  muted: '#475569',
+  subtle: '#475569',
+  accent: '#5B3DF5',
+  accentDark: '#4325D1',
+  accentSoft: 'rgba(91, 61, 245, 0.12)',
+  blob1: 'rgba(124, 92, 255, 0.18)',
+  blob2: 'rgba(56, 189, 248, 0.20)',
+  blob3: 'rgba(251, 146, 60, 0.15)',
+  metrics: {
+    steps: '#059669',
+    water: '#0284C7',
+    sleep: '#6D28D9',
+    protein: '#0D9488',
+    calories: '#EA580C',
+    streak: '#CA8A04',
+    workout: '#E11D48',
+    readiness: '#16A34A',
+    xp: '#C026D3',
+    completed: '#15803D',
+  },
+  grass: '#16A34A',
+  grassDark: '#15803D',
+  grassSoft: 'rgba(22, 163, 74, 0.11)',
+  berry: '#E11D48',
+  berryDark: '#BE123C',
+  berrySoft: 'rgba(225, 29, 72, 0.11)',
+  coin: '#CA8A04',
+  coinDark: '#A16207',
+  coinSoft: 'rgba(202, 138, 4, 0.12)',
+  sky: '#0284C7',
+  skyDark: '#0369A1',
+  skySoft: 'rgba(2, 132, 199, 0.11)',
+  dusk: '#6D28D9',
+  duskDark: '#5B21B6',
+  duskSoft: 'rgba(109, 40, 217, 0.11)',
   onAccent: '#FFFFFF',
-  scrim: 'rgba(10, 10, 10, 0.48)',
+  scrim: 'rgba(15, 23, 42, 0.36)',
 };
 
 export function getPalette(mode: ThemeMode): PixelPalette {

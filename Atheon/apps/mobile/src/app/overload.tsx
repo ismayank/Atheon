@@ -42,7 +42,7 @@ export default function ProgressiveOverloadScreen() {
       <ScreenTopRow
         left="Progressive overload"
         right="Bench Press"
-        icon={<PixelIcon name="workout" size={13} color={palette.textSecondary} />}
+        icon={<PixelIcon name="workout" size={13} color={palette.metrics.workout} />}
       />
       <ScreenTitle>
         {repDelta > 0 ? `+${repDelta} reps at ${bestToday.weightKg} kg` : 'Steady progression'}
@@ -55,7 +55,7 @@ export default function ProgressiveOverloadScreen() {
             {PREVIOUS_BENCH_BEST.weightKg} kg × {PREVIOUS_BENCH_BEST.reps}
           </Text>
         </View>
-        <View style={[styles.cmpBox, { backgroundColor: palette.cardSoft, borderColor: palette.borderStrong }]}>
+        <View style={[styles.cmpBox, { backgroundColor: palette.cardSoft, borderColor: palette.metrics.workout }]}>
           <Text style={[styles.cmpLabel, { color: palette.textPrimary }]}>TODAY</Text>
           <Text style={[styles.cmpVal, { color: palette.textPrimary }]}>
             {bestToday.weightKg} kg × {bestToday.reps}

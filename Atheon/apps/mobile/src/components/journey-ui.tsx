@@ -8,6 +8,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import { GlassSurface } from '@/components/glass-surface';
 import { PixelIcon } from '@/components/pixel-icon';
 import { GameButton } from '@/components/pixel-ui';
 import { PixelFonts, Radii, Space } from '@/constants/journey-theme';
@@ -117,7 +118,7 @@ export function ScoreBadge({
     <View style={[styles.scoreRing, { borderColor: ring, backgroundColor: palette.card }]}>
       <Text style={[styles.scoreValue, { color: palette.textPrimary }]}>{displayScore}%</Text>
       <View style={styles.topLeft}>
-        <PixelIcon name="readiness" size={14} fill={clamped / 100} color={palette.textSecondary} />
+        <PixelIcon name="readiness" size={14} fill={clamped / 100} color={ring} />
         <Text style={[styles.scoreLabel, { color: palette.textSecondary }]}>{label}</Text>
       </View>
       {sub ? <Text style={[styles.scoreSub, { color: palette.textSecondary }]}>{sub}</Text> : null}
@@ -230,16 +231,14 @@ export function ScreenCard({
   dark?: boolean;
   style?: ViewStyle;
 }) {
-  const { palette } = useTheme();
   return (
-    <View
-      style={[
-        styles.card,
-        { backgroundColor: palette.card, borderColor: palette.border },
-        style,
-      ]}>
+    <GlassSurface
+      radius={Radii.card}
+      intensity={22}
+      blurPx={16}
+      contentStyle={[styles.card, style]}>
       {children}
-    </View>
+    </GlassSurface>
   );
 }
 
@@ -256,11 +255,11 @@ export function ScreenChip({
   onPress?: () => void;
 }) {
   const { palette } = useTheme();
-  const accent = color ?? palette.borderStrong;
+  const chipColor = color ?? palette.accent;
   const chipStyle = [
     styles.chip,
-    { backgroundColor: palette.cardSoft, borderColor: palette.border },
-    active && { backgroundColor: palette.card, borderColor: palette.borderStrong },
+    { backgroundColor: palette.cardSoft, borderColor: color ?? palette.border },
+    active && { backgroundColor: palette.accentSoft, borderColor: chipColor },
   ];
   const textStyle = [styles.chipText, { color: active ? palette.textPrimary : palette.textSecondary }];
   if (onPress) {
@@ -274,7 +273,7 @@ export function ScreenChip({
     );
   }
   return (
-    <View style={[...chipStyle, color ? { borderColor: accent } : undefined]}>
+    <View style={chipStyle}>
       <Text style={textStyle}>{label}</Text>
     </View>
   );
@@ -491,6 +490,7 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 8.5,
+    lineHeight: 14,
     fontFamily: PixelFonts.pixel,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
@@ -580,8 +580,6 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   card: {
-    borderWidth: 2,
-    borderRadius: Radii.card,
     paddingHorizontal: Space.md,
     paddingVertical: 14,
   },
@@ -590,7 +588,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: Radii.pill,
-    borderWidth: 2,
+    borderWidth: 1,
     justifyContent: 'center',
   },
   chipText: {

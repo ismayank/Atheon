@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 
+import { GlassSurface } from '@/components/glass-surface';
 import { JourneyShell } from '@/components/journey-shell';
 import { PixelLoader } from '@/components/motion-ui';
 import { ScreenChip, ScreenTopRow } from '@/components/journey-ui';
@@ -177,7 +178,12 @@ export default function AICoachChatScreen() {
 
       <View style={styles.spacer} />
 
-      <View style={[styles.askRow, { borderColor: palette.borderStrong, backgroundColor: palette.card }]}>
+      <GlassSurface
+        radius={JourneyRadii.pill}
+        intensity={24}
+        blurPx={16}
+        borderColor={palette.borderStrong}
+        contentStyle={styles.askRow}>
         <TextInput
           style={[styles.askInput, { color: palette.textPrimary }]}
           value={input}
@@ -197,7 +203,7 @@ export default function AICoachChatScreen() {
           style={[styles.voiceBtn, { backgroundColor: palette.cardSoft, borderColor: palette.borderStrong }]}>
           <Text style={[styles.voiceText, { color: palette.textPrimary }]}>Mic</Text>
         </Pressable>
-      </View>
+      </GlassSurface>
     </JourneyShell>
   );
 }
@@ -303,8 +309,6 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: JourneyRadii.pill,
-    borderWidth: 1,
   },
   askInput: {
     flex: 1,

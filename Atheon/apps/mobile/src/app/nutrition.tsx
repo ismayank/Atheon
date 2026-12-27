@@ -91,33 +91,37 @@ export default function DailyNutritionScreen() {
       <ScreenTopRow
         left="Today"
         right="Live macros"
-        icon={<PixelIcon name="calories" size={13} color={palette.textSecondary} />}
+        icon={<PixelIcon name="calories" size={13} color={palette.metrics.calories} />}
       />
       <StatHero
         value={nutritionTotals.kcal.toLocaleString('en-IN')}
         unit={`of ${targets.kcal.toLocaleString('en-IN')} kcal`}
         color={palette.textPrimary}
       />
-      <ProgressBar pct={(nutritionTotals.kcal / Math.max(1, targets.kcal)) * 100} large color={palette.accent} />
+      <ProgressBar
+        pct={(nutritionTotals.kcal / Math.max(1, targets.kcal)) * 100}
+        large
+        color={palette.metrics.calories}
+      />
 
       <ScreenCard style={{ gap: 10 }}>
         <MacroRow
           label="Protein"
           value={`${nutritionTotals.p} / ${targets.p} g`}
           pct={(nutritionTotals.p / Math.max(1, targets.p)) * 100}
-          color={palette.accent}
+          color={palette.metrics.protein}
         />
         <MacroRow
           label="Carbs"
           value={`${nutritionTotals.c} / ${targets.c} g`}
           pct={(nutritionTotals.c / Math.max(1, targets.c)) * 100}
-          color={palette.accent}
+          color={palette.metrics.calories}
         />
         <MacroRow
           label="Fat"
           value={`${nutritionTotals.f} / ${targets.f} g`}
           pct={(nutritionTotals.f / Math.max(1, targets.f)) * 100}
-          color={palette.accent}
+          color={palette.metrics.streak}
         />
       </ScreenCard>
 

@@ -21,7 +21,14 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Stack, usePathname, useRouter } from 'expo-router';
+import {
+  DarkTheme,
+  DefaultTheme,
+  Stack,
+  ThemeProvider as NavThemeProvider,
+  usePathname,
+  useRouter,
+} from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useFonts } from 'expo-font';
 import { PressStart2P_400Regular } from '@expo-google-fonts/press-start-2p';
@@ -37,6 +44,7 @@ import {
 
 import { AppIcon, AppIconName } from '@/components/app-icon';
 import { BrandMark } from '@/components/brand-mark';
+import { AmbientBlobs, GlassSurface } from '@/components/glass-surface';
 import { triggerHaptic } from '@/components/motion-ui';
 import { PixelIcon } from '@/components/pixel-icon';
 import { Toast } from '@/components/pixel-ui';
@@ -174,92 +182,114 @@ function PersistentAppChrome() {
     ]);
   };
 
-  return (
-    <SafeAreaView
-      style={[styles.safe, { backgroundColor: palette.canvas }]}
-      edges={['top', 'bottom']}>
-      <StatusBar barStyle={mode === 'day' ? 'dark-content' : 'light-content'} />
+  const navTheme = useMemo(
+    () => ({
+      ...(mode === 'day' ? DefaultTheme : DarkTheme),
+      colors: {
+        ...(mode === 'day' ? DefaultTheme.colors : DarkTheme.colors),
+        background: 'transparent',
+        card: 'transparent',
+      },
+    }),
+    [mode],
+  );
 
-      {/* Solid, persistent Header (never remounts on tab/screen change) */}
-      {!isAuthScreen ? (
-        <>
-          <View style={[styles.header, { borderBottomColor: palette.border }]}>
-            <View style={styles.headerLeft}>
-              <BrandMark variant="emblem" width={40} />
-              <View>
-                <Text style={[styles.greeting, { color: palette.text }]}>
-                  {authUser?.displayName ? `Hi, ${authUser.displayName}` : 'ATEHON'}
-                </Text>
-                <View style={styles.streakRow}>
-                  <PixelIcon
-                    name={restDayActive ? 'sleep' : 'streak'}
-                    size={11}
-                    color={palette.textSecondary}
-                  />
-                  <Animated.Text
+  return (
+    <NavThemeProvider value={navTheme}>
+    <View style={[styles.rootBg, { backgroundColor: palette.canvas }]}>
+      <AmbientBlobs />
+      <SafeAreaView
+        style={[styles.safe, { backgroundColor: 'transparent' }]}
+        edges={['top', 'bottom']}>
+        <StatusBar barStyle={mode === 'day' ? 'dark-content' : 'light-content'} />
+
+        {/* Liquid-glass persistent Header */}
+        {!isAuthScreen ? (
+          <>
+            <GlassSurface
+              radius={0}
+              edges="bottom"
+              blurPx={20}
+              intensity={32}
+              style={styles.headerChrome}>
+              <View style={styles.header}>
+                <View style={styles.headerLeft}>
+                  <BrandMark variant="emblem" width={40} />
+                  <View>
+                    <Text style={[styles.greeting, { color: palette.text }]}>
+                      {authUser?.displayName ? `Hi, ${authUser.displayName}` : 'ATEHON'}
+                    </Text>
+                    <View style={styles.streakRow}>
+                      <PixelIcon
+                        name={restDayActive ? 'sleep' : 'streak'}
+                        size={11}
+                        color={restDayActive ? palette.metrics.sleep : palette.metrics.streak}
+                      />
+                      <Animated.Text
+                        style={[
+                          styles.streakText,
+                          { color: palette.textSecondary },
+                          streakAnimStyle,
+                        ]}>
+                        {restDayActive ? 'REST DAY SAFE' : `${streakDays}D STREAK`}
+                      </Animated.Text>
+                    </View>
+                  </View>
+                </View>
+
+                <View style={styles.headerRight}>
+                  <Pressable
+                    onPress={() => setSearchOpen(true)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Search modules"
                     style={[
-                      styles.streakText,
-                      { color: palette.textSecondary },
-                      streakAnimStyle,
+                      styles.iconBtn,
+                      { backgroundColor: palette.cardSoft, borderColor: palette.border },
                     ]}>
-                    {restDayActive ? 'REST DAY SAFE' : `${streakDays}D STREAK`}
-                  </Animated.Text>
+                    <AppIcon name="search" size={18} color={palette.text} />
+                  </Pressable>
+
+                  <Pressable
+                    onPress={toggleMode}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Switch to ${mode === 'night' ? 'day' : 'night'} theme`}
+                    style={[
+                      styles.iconBtn,
+                      { backgroundColor: palette.cardSoft, borderColor: palette.border },
+                    ]}>
+                    <AppIcon
+                      name={mode === 'night' ? 'sun' : 'moon'}
+                      size={18}
+                      color={mode === 'night' ? palette.metrics.streak : palette.metrics.sleep}
+                    />
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() => {
+                      if (pathname !== '/profile') router.navigate('/profile' as never);
+                    }}
+                    onLongPress={confirmSignOut}
+                    accessibilityRole="button"
+                    accessibilityLabel="Open profile"
+                    style={[
+                      styles.avatarBtn,
+                      { backgroundColor: palette.cardSoft, borderColor: palette.borderStrong, overflow: 'hidden' },
+                    ]}>
+                    {profilePhotoUri ? (
+                      <Image
+                        source={{ uri: profilePhotoUri }}
+                        style={styles.avatarImg}
+                        contentFit="cover"
+                      />
+                    ) : (
+                      <Text style={[styles.avatarText, { color: palette.textPrimary }]}>
+                        {(authUser?.displayName ?? 'M').charAt(0).toUpperCase()}
+                      </Text>
+                    )}
+                  </Pressable>
                 </View>
               </View>
-            </View>
-
-            <View style={styles.headerRight}>
-              <Pressable
-                onPress={() => setSearchOpen(true)}
-                accessibilityRole="button"
-                accessibilityLabel="Search modules"
-                style={[
-                  styles.iconBtn,
-                  { backgroundColor: palette.card, borderColor: palette.border },
-                ]}>
-                <AppIcon name="search" size={18} color={palette.text} />
-              </Pressable>
-
-              <Pressable
-                onPress={toggleMode}
-                accessibilityRole="button"
-                accessibilityLabel={`Switch to ${mode === 'night' ? 'day' : 'night'} theme`}
-                style={[
-                  styles.iconBtn,
-                  { backgroundColor: palette.card, borderColor: palette.border },
-                ]}>
-                <AppIcon
-                  name={mode === 'night' ? 'sun' : 'moon'}
-                  size={18}
-                  color={palette.coin}
-                />
-              </Pressable>
-
-              <Pressable
-                onPress={() => {
-                  if (pathname !== '/profile') router.navigate('/profile' as never);
-                }}
-                onLongPress={confirmSignOut}
-                accessibilityRole="button"
-                accessibilityLabel="Open profile"
-                style={[
-                  styles.avatarBtn,
-                  { backgroundColor: palette.card, borderColor: palette.borderStrong, overflow: 'hidden' },
-                ]}>
-                {profilePhotoUri ? (
-                  <Image
-                    source={{ uri: profilePhotoUri }}
-                    style={styles.avatarImg}
-                    contentFit="cover"
-                  />
-                ) : (
-                  <Text style={[styles.avatarText, { color: palette.textPrimary }]}>
-                    {(authUser?.displayName ?? 'M').charAt(0).toUpperCase()}
-                  </Text>
-                )}
-              </Pressable>
-            </View>
-          </View>
+            </GlassSurface>
 
           <View style={styles.pillsWrap}>
             <ScrollView
@@ -298,13 +328,13 @@ function PersistentAppChrome() {
         </>
       ) : null}
 
-      {/* Main Screen Area — instant switch, zero flash, solid canvas */}
-      <View style={[styles.stackWrap, { backgroundColor: palette.canvas }]}>
+      {/* Main Screen Area — instant switch, transparent over ambient blobs */}
+      <View style={[styles.stackWrap, { backgroundColor: 'transparent' }]}>
         <Stack
           screenOptions={{
             headerShown: false,
             animation: 'none',
-            contentStyle: { backgroundColor: palette.canvas },
+            contentStyle: { backgroundColor: 'transparent' },
           }}>
           <Stack.Screen name="index" />
           <Stack.Screen name="home" />
@@ -358,53 +388,56 @@ function PersistentAppChrome() {
             </Animated.View>
           ) : null}
 
-          <View
-            style={[
-              styles.tabBar,
-              { backgroundColor: palette.card, borderTopColor: palette.border },
-            ]}>
-            <TabButton
-              label="Train"
-              active={activeTab === 'train'}
-              icon="dumbbell"
-              onPress={() => {
-                if (pathname !== '/home') router.navigate('/home' as never);
-              }}
-            />
-            <TabButton
-              label="Food"
-              active={activeTab === 'food'}
-              icon="food"
-              onPress={() => {
-                if (pathname !== '/nutrition') router.navigate('/nutrition' as never);
-              }}
-            />
-            <TabButton
-              label="Coach"
-              active={activeTab === 'coach'}
-              icon="sparkles"
-              center
-              onPress={() => {
-                if (pathname !== '/coach') router.navigate('/coach' as never);
-              }}
-            />
-            <TabButton
-              label="Recover"
-              active={activeTab === 'recover'}
-              icon="moon"
-              onPress={() => {
-                if (pathname !== '/sleep') router.navigate('/sleep' as never);
-              }}
-            />
-            <TabButton
-              label="Me"
-              active={activeTab === 'me'}
-              icon="person"
-              onPress={() => {
-                if (pathname !== '/profile') router.navigate('/profile' as never);
-              }}
-            />
-          </View>
+          <GlassSurface
+            radius={0}
+            edges="top"
+            blurPx={20}
+            intensity={32}
+            style={styles.tabBarChrome}>
+            <View style={styles.tabBar}>
+              <TabButton
+                label="Train"
+                active={activeTab === 'train'}
+                icon="dumbbell"
+                onPress={() => {
+                  if (pathname !== '/home') router.navigate('/home' as never);
+                }}
+              />
+              <TabButton
+                label="Food"
+                active={activeTab === 'food'}
+                icon="food"
+                onPress={() => {
+                  if (pathname !== '/nutrition') router.navigate('/nutrition' as never);
+                }}
+              />
+              <TabButton
+                label="Coach"
+                active={activeTab === 'coach'}
+                icon="sparkles"
+                center
+                onPress={() => {
+                  if (pathname !== '/coach') router.navigate('/coach' as never);
+                }}
+              />
+              <TabButton
+                label="Recover"
+                active={activeTab === 'recover'}
+                icon="moon"
+                onPress={() => {
+                  if (pathname !== '/sleep') router.navigate('/sleep' as never);
+                }}
+              />
+              <TabButton
+                label="Me"
+                active={activeTab === 'me'}
+                icon="person"
+                onPress={() => {
+                  if (pathname !== '/profile') router.navigate('/profile' as never);
+                }}
+              />
+            </View>
+          </GlassSurface>
         </>
       ) : null}
 
@@ -417,43 +450,45 @@ function PersistentAppChrome() {
         <Pressable
           style={[styles.modalBackdrop, { backgroundColor: palette.scrim }]}
           onPress={() => setSearchOpen(false)}>
-          <Pressable
-            style={[
-              styles.modalCard,
-              { backgroundColor: palette.card, borderColor: palette.borderStrong },
-            ]}
-            onPress={() => {}}>
-            <Text style={[styles.modalTitle, { color: palette.text }]}>Jump to...</Text>
-            <TextInput
-              style={[
-                styles.modalInput,
-                {
-                  backgroundColor: palette.cardSoft,
-                  borderColor: palette.border,
-                  color: palette.text,
-                },
-              ]}
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              placeholder="Search workout, food, sleep, help..."
-              placeholderTextColor={palette.subtle}
-              autoFocus
-            />
-            {searchResults.map((item) => (
-              <Pressable
-                key={item.route}
-                onPress={() => {
-                  setSearchOpen(false);
-                  setSearchQuery('');
-                  router.navigate(item.route as never);
-                }}
-                style={[styles.modalRow, { borderTopColor: palette.border }]}>
-                <Text style={[styles.modalRowText, { color: palette.text }]}>
-                  {item.title}
-                </Text>
-                <Text style={[styles.modalArrow, { color: palette.muted }]}>›</Text>
-              </Pressable>
-            ))}
+          <Pressable onPress={() => {}} style={styles.modalCardWrap}>
+            <GlassSurface
+              radius={Radii.card}
+              blurPx={24}
+              intensity={38}
+              borderColor={palette.borderStrong}
+              contentStyle={styles.modalCard}>
+              <Text style={[styles.modalTitle, { color: palette.text }]}>Jump to...</Text>
+              <TextInput
+                style={[
+                  styles.modalInput,
+                  {
+                    backgroundColor: palette.cardSoft,
+                    borderColor: palette.border,
+                    color: palette.text,
+                  },
+                ]}
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                placeholder="Search workout, food, sleep, help..."
+                placeholderTextColor={palette.subtle}
+                autoFocus
+              />
+              {searchResults.map((item) => (
+                <Pressable
+                  key={item.route}
+                  onPress={() => {
+                    setSearchOpen(false);
+                    setSearchQuery('');
+                    router.navigate(item.route as never);
+                  }}
+                  style={[styles.modalRow, { borderTopColor: palette.border }]}>
+                  <Text style={[styles.modalRowText, { color: palette.text }]}>
+                    {item.title}
+                  </Text>
+                  <Text style={[styles.modalArrow, { color: palette.muted }]}>›</Text>
+                </Pressable>
+              ))}
+            </GlassSurface>
           </Pressable>
         </Pressable>
       </Modal>
@@ -467,55 +502,60 @@ function PersistentAppChrome() {
         <Pressable
           style={[styles.sheetBackdrop, { backgroundColor: palette.scrim }]}
           onPress={() => setQuickAddOpen(false)}>
-          <Pressable
-            style={[
-              styles.sheetCard,
-              { backgroundColor: palette.card, borderColor: palette.borderStrong },
-            ]}
-            onPress={() => {}}>
-            <Text style={[styles.modalTitle, { color: palette.text }]}>Quick Add</Text>
-            <View style={styles.sheetGrid}>
-              <QuickAddTile
-                label="Log Set"
-                color={palette.berry}
-                onPress={() => {
-                  setQuickAddOpen(false);
-                  router.navigate('/push' as never);
-                }}
-              />
-              <QuickAddTile
-                label="Log Meal"
-                color={palette.coin}
-                onPress={() => {
-                  setQuickAddOpen(false);
-                  router.navigate('/foodsearch' as never);
-                }}
-              />
-              <QuickAddTile
-                label="+250 ml Water"
-                color={palette.sky}
-                onPress={() => {
-                  addWaterMl(250);
-                  completeQuest('log_water');
-                  awardXP(10, 5, 'Water logged');
-                  setQuickAddOpen(false);
-                }}
-              />
-              <QuickAddTile
-                label="Log Sleep"
-                color={palette.dusk}
-                onPress={() => {
-                  setQuickAddOpen(false);
-                  router.navigate('/sleep' as never);
-                }}
-              />
-            </View>
+          <Pressable onPress={() => {}} style={styles.sheetCardWrap}>
+            <GlassSurface
+              radius={Radii.card}
+              blurPx={24}
+              intensity={38}
+              borderColor={palette.borderStrong}
+              style={styles.sheetGlass}
+              contentStyle={styles.sheetCard}>
+              <Text style={[styles.modalTitle, { color: palette.text }]}>Quick Add</Text>
+              <View style={styles.sheetGrid}>
+                <QuickAddTile
+                  label="Log Set"
+                  color={palette.metrics.workout}
+                  onPress={() => {
+                    setQuickAddOpen(false);
+                    router.navigate('/push' as never);
+                  }}
+                />
+                <QuickAddTile
+                  label="Log Meal"
+                  color={palette.metrics.calories}
+                  onPress={() => {
+                    setQuickAddOpen(false);
+                    router.navigate('/foodsearch' as never);
+                  }}
+                />
+                <QuickAddTile
+                  label="+250 ml Water"
+                  color={palette.metrics.water}
+                  onPress={() => {
+                    addWaterMl(250);
+                    completeQuest('log_water');
+                    awardXP(10, 5, 'Water logged');
+                    setQuickAddOpen(false);
+                  }}
+                />
+                <QuickAddTile
+                  label="Log Sleep"
+                  color={palette.metrics.sleep}
+                  onPress={() => {
+                    setQuickAddOpen(false);
+                    router.navigate('/sleep' as never);
+                  }}
+                />
+              </View>
+            </GlassSurface>
           </Pressable>
         </Pressable>
       </Modal>
 
       <Toast message={toastMsg} onHide={clearToast} />
-    </SafeAreaView>
+      </SafeAreaView>
+    </View>
+    </NavThemeProvider>
   );
 }
 
@@ -538,7 +578,7 @@ function QuickAddTile({
         { backgroundColor: palette.cardSoft, borderColor: color },
         pressed && styles.pressed,
       ]}>
-      <Text style={[styles.quickTileText, { color }]}>{label}</Text>
+      <Text style={[styles.quickTileText, { color: palette.textPrimary }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -628,8 +668,16 @@ export default function RootLayout() {
 }
 
 const styles = StyleSheet.create({
+  rootBg: {
+    flex: 1,
+  },
   safe: {
     flex: 1,
+  },
+  headerChrome: {
+    maxWidth: 480,
+    width: '100%',
+    alignSelf: 'center',
   },
   header: {
     flexDirection: 'row',
@@ -637,10 +685,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: Space.md,
     paddingVertical: Space.sm,
-    borderBottomWidth: 2,
-    maxWidth: 480,
-    width: '100%',
-    alignSelf: 'center',
   },
   headerLeft: {
     flexDirection: 'row',
@@ -737,16 +781,17 @@ const styles = StyleSheet.create({
     lineHeight: 30,
     fontFamily: PixelFonts.displayBold,
   },
+  tabBarChrome: {
+    maxWidth: 480,
+    width: '100%',
+    alignSelf: 'center',
+  },
   tabBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
     paddingTop: Space.sm,
     paddingBottom: Space.sm,
-    borderTopWidth: 2,
-    maxWidth: 480,
-    width: '100%',
-    alignSelf: 'center',
   },
   tabItem: {
     flex: 1,
@@ -781,11 +826,11 @@ const styles = StyleSheet.create({
     paddingTop: 72,
     paddingHorizontal: Space.md,
   },
-  modalCard: {
+  modalCardWrap: {
     width: '100%',
     maxWidth: 440,
-    borderRadius: Radii.card,
-    borderWidth: 2,
+  },
+  modalCard: {
     padding: Space.md,
     gap: Space.sm,
   },
@@ -821,12 +866,15 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     alignItems: 'center',
   },
-  sheetCard: {
+  sheetCardWrap: {
     width: '100%',
     maxWidth: 480,
-    borderTopLeftRadius: Radii.card,
-    borderTopRightRadius: Radii.card,
-    borderWidth: 2,
+  },
+  sheetGlass: {
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+  },
+  sheetCard: {
     padding: Space.md,
     paddingBottom: Space.lg,
     gap: Space.md,

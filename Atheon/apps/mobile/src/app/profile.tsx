@@ -14,6 +14,7 @@ import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 
 import { AppIcon } from '@/components/app-icon';
+import { GlassSurface } from '@/components/glass-surface';
 import { JourneyShell } from '@/components/journey-shell';
 import { PipMascot } from '@/components/pip-mascot';
 import { GameButton } from '@/components/pixel-ui';
@@ -675,51 +676,54 @@ export default function ProfileScreen() {
         <Pressable
           style={[styles.sheetBackdrop, { backgroundColor: palette.scrim }]}
           onPress={() => setPhotoSheetOpen(false)}>
-          <Pressable
-            style={[
-              styles.sheetCard,
-              { backgroundColor: palette.card, borderColor: palette.borderStrong },
-            ]}
-            onPress={() => {}}>
-            <Text style={[styles.sheetTitle, { color: palette.textPrimary }]}>Profile photo</Text>
-            <ScreenSub>Cropped to square (256px) and stored only on this device.</ScreenSub>
-            <Pressable
-              onPress={() => void handlePhotoPick('library')}
-              accessibilityRole="button"
-              style={[
-                styles.sheetBtn,
-                { backgroundColor: palette.accent, borderColor: palette.accent },
-              ]}>
-              <Text style={[styles.sheetBtnText, { color: palette.onAccent }]}>Choose photo</Text>
-            </Pressable>
-            {Platform.OS !== 'web' ? (
+          <Pressable onPress={() => {}} style={styles.sheetCardWrap}>
+            <GlassSurface
+              radius={Radii.card}
+              blurPx={24}
+              intensity={38}
+              borderColor={palette.borderStrong}
+              style={styles.sheetGlass}
+              contentStyle={styles.sheetCard}>
+              <Text style={[styles.sheetTitle, { color: palette.textPrimary }]}>Profile photo</Text>
+              <ScreenSub>Cropped to square (256px) and stored only on this device.</ScreenSub>
               <Pressable
-                onPress={() => void handlePhotoPick('camera')}
+                onPress={() => void handlePhotoPick('library')}
                 accessibilityRole="button"
                 style={[
                   styles.sheetBtn,
-                  { backgroundColor: palette.background, borderColor: palette.border },
+                  { backgroundColor: palette.accent, borderColor: palette.accent },
                 ]}>
-                <Text style={[styles.sheetBtnText, { color: palette.textPrimary }]}>Take photo</Text>
+                <Text style={[styles.sheetBtnText, { color: palette.onAccent }]}>Choose photo</Text>
               </Pressable>
-            ) : null}
-            {profilePhotoUri ? (
+              {Platform.OS !== 'web' ? (
+                <Pressable
+                  onPress={() => void handlePhotoPick('camera')}
+                  accessibilityRole="button"
+                  style={[
+                    styles.sheetBtn,
+                    { backgroundColor: palette.cardSoft, borderColor: palette.border },
+                  ]}>
+                  <Text style={[styles.sheetBtnText, { color: palette.textPrimary }]}>Take photo</Text>
+                </Pressable>
+              ) : null}
+              {profilePhotoUri ? (
+                <Pressable
+                  onPress={() => void handleRemovePhoto()}
+                  accessibilityRole="button"
+                  style={[
+                    styles.sheetBtn,
+                    { backgroundColor: palette.cardSoft, borderColor: palette.border },
+                  ]}>
+                  <Text style={[styles.sheetBtnText, { color: palette.textPrimary }]}>Remove photo</Text>
+                </Pressable>
+              ) : null}
               <Pressable
-                onPress={() => void handleRemovePhoto()}
+                onPress={() => setPhotoSheetOpen(false)}
                 accessibilityRole="button"
-                style={[
-                  styles.sheetBtn,
-                  { backgroundColor: palette.background, borderColor: palette.border },
-                ]}>
-                <Text style={[styles.sheetBtnText, { color: palette.textPrimary }]}>Remove photo</Text>
+                style={[styles.sheetCancel]}>
+                <Text style={[styles.sheetCancelText, { color: palette.textSecondary }]}>Cancel</Text>
               </Pressable>
-            ) : null}
-            <Pressable
-              onPress={() => setPhotoSheetOpen(false)}
-              accessibilityRole="button"
-              style={[styles.sheetCancel]}>
-              <Text style={[styles.sheetCancelText, { color: palette.textSecondary }]}>Cancel</Text>
-            </Pressable>
+            </GlassSurface>
           </Pressable>
         </Pressable>
       </Modal>
@@ -862,12 +866,15 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     alignItems: 'center',
   },
-  sheetCard: {
+  sheetCardWrap: {
     width: '100%',
     maxWidth: 480,
-    borderTopLeftRadius: Radii.card,
-    borderTopRightRadius: Radii.card,
-    borderWidth: 2,
+  },
+  sheetGlass: {
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+  },
+  sheetCard: {
     padding: Space.md,
     paddingBottom: Space.lg,
     gap: Space.sm,

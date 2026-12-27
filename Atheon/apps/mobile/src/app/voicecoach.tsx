@@ -9,9 +9,10 @@ import {
   View,
 } from 'react-native';
 
+import { GlassSurface } from '@/components/glass-surface';
 import { PixelLoader, ScalePressable } from '@/components/motion-ui';
 import { PixelIcon } from '@/components/pixel-icon';
-import { JourneyFonts, PixelFonts, Space } from '@/constants/journey-theme';
+import { JourneyFonts, PixelFonts, Radii, Space } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
 import { useTheme } from '@/context/theme-context';
 import { useLiveAudio } from '@/hooks/use-live-audio';
@@ -552,7 +553,7 @@ export default function VoiceCoachScreen() {
   const displayError = errorMsg || (micError ? classifyError(micError).message : null);
 
   return (
-    <View style={[styles.screen, { backgroundColor: palette.background }]}>
+    <View style={[styles.screen, { backgroundColor: 'transparent' }]}>
       <View style={styles.inner}>
         {/* 1. Pixelated language selector + pixelated mic-settings icon */}
         <View style={styles.topControls}>
@@ -710,12 +711,14 @@ export default function VoiceCoachScreen() {
           </View>
         ) : null}
 
-        {/* 3. Retro RPG-style Reply dialog box (scrolls inside) */}
-        <View
-          style={[
-            styles.replyCard,
-            { backgroundColor: palette.card, borderColor: palette.borderStrong },
-          ]}>
+        {/* 3. Liquid-glass Reply dialog box (scrolls inside) */}
+        <GlassSurface
+          radius={Radii.card}
+          intensity={24}
+          blurPx={18}
+          borderColor={palette.borderStrong}
+          style={styles.replyGlass}
+          contentStyle={styles.replyCard}>
           <PixelStuds color={palette.border} />
           <View style={[styles.replyHeader, { borderBottomColor: palette.border }]}>
             <Text style={[styles.replyKicker, { color: palette.textSecondary }]}>
@@ -729,7 +732,7 @@ export default function VoiceCoachScreen() {
               style={({ pressed }) => [
                 styles.speakerBtn,
                 {
-                  backgroundColor: isSpeaking ? palette.accent : palette.background,
+                  backgroundColor: isSpeaking ? palette.accent : palette.cardSoft,
                   borderColor: isSpeaking ? palette.accent : palette.borderStrong,
                 },
                 pressed && styles.pressed,
@@ -760,7 +763,7 @@ export default function VoiceCoachScreen() {
               {replyText}
             </Text>
           </ScrollView>
-        </View>
+        </GlassSurface>
       </View>
 
       {/* Language Picker Modal (pixelated font) */}
@@ -772,45 +775,47 @@ export default function VoiceCoachScreen() {
         <Pressable
           style={[styles.modalBackdrop, { backgroundColor: palette.scrim }]}
           onPress={() => setLangModalOpen(false)}>
-          <Pressable
-            style={[
-              styles.modalCard,
-              { backgroundColor: palette.card, borderColor: palette.borderStrong },
-            ]}
-            onPress={() => {}}>
-            <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>
-              LANGUAGE
-            </Text>
-            <ScrollView style={styles.modalScroll} showsVerticalScrollIndicator={false}>
-              {SARVAM_LANGUAGES.map((l, idx) => {
-                const active = appLanguage === l.code;
-                return (
-                  <Pressable
-                    key={l.code}
-                    onPress={() => {
-                      setAppLanguage(l.code);
-                      setLangModalOpen(false);
-                    }}
-                    style={[
-                      styles.modalRow,
-                      idx > 0 && { borderTopWidth: 1, borderTopColor: palette.border },
-                    ]}>
-                    <Text
+          <Pressable onPress={() => {}} style={styles.modalCardWrap}>
+            <GlassSurface
+              radius={Radii.card}
+              blurPx={22}
+              intensity={34}
+              borderColor={palette.borderStrong}
+              contentStyle={styles.modalCard}>
+              <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>
+                LANGUAGE
+              </Text>
+              <ScrollView style={styles.modalScroll} showsVerticalScrollIndicator={false}>
+                {SARVAM_LANGUAGES.map((l, idx) => {
+                  const active = appLanguage === l.code;
+                  return (
+                    <Pressable
+                      key={l.code}
+                      onPress={() => {
+                        setAppLanguage(l.code);
+                        setLangModalOpen(false);
+                      }}
                       style={[
-                        styles.modalRowText,
-                        { color: active ? palette.accent : palette.textPrimary },
+                        styles.modalRow,
+                        idx > 0 && { borderTopWidth: 1, borderTopColor: palette.border },
                       ]}>
-                      {l.short} · {l.label}
-                    </Text>
-                    {active ? (
-                      <Text style={{ color: palette.accent, fontSize: 11, fontFamily: PixelFonts.pixel }}>
-                        *
+                      <Text
+                        style={[
+                          styles.modalRowText,
+                          { color: active ? palette.accent : palette.textPrimary },
+                        ]}>
+                        {l.short} · {l.label}
                       </Text>
-                    ) : null}
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
+                      {active ? (
+                        <Text style={{ color: palette.accent, fontSize: 11, fontFamily: PixelFonts.pixel }}>
+                          *
+                        </Text>
+                      ) : null}
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            </GlassSurface>
           </Pressable>
         </Pressable>
       </Modal>
@@ -824,48 +829,50 @@ export default function VoiceCoachScreen() {
         <Pressable
           style={[styles.modalBackdrop, { backgroundColor: palette.scrim }]}
           onPress={() => setMicModalOpen(false)}>
-          <Pressable
-            style={[
-              styles.modalCard,
-              { backgroundColor: palette.card, borderColor: palette.borderStrong },
-            ]}
-            onPress={() => {}}>
-            <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>
-              MIC SOURCE
-            </Text>
-            {audioDevices.length === 0 ? (
-              <Text style={[styles.modalEmpty, { color: palette.textSecondary }]}>
-                Tap the Voice Deck once to grant mic access and list available devices.
+          <Pressable onPress={() => {}} style={styles.modalCardWrap}>
+            <GlassSurface
+              radius={Radii.card}
+              blurPx={22}
+              intensity={34}
+              borderColor={palette.borderStrong}
+              contentStyle={styles.modalCard}>
+              <Text style={[styles.modalTitle, { color: palette.textPrimary }]}>
+                MIC SOURCE
               </Text>
-            ) : (
-              audioDevices.map((d, idx) => {
-                const active =
-                  selectedMicId === d.id || (!selectedMicId && activeMicLabel === d.label);
-                return (
-                  <Pressable
-                    key={d.id}
-                    onPress={() => void handleSelectMic(d.id)}
-                    style={[
-                      styles.modalRow,
-                      idx > 0 && { borderTopWidth: 1, borderTopColor: palette.border },
-                    ]}>
-                    <Text
+              {audioDevices.length === 0 ? (
+                <Text style={[styles.modalEmpty, { color: palette.textSecondary }]}>
+                  Tap the Voice Deck once to grant mic access and list available devices.
+                </Text>
+              ) : (
+                audioDevices.map((d, idx) => {
+                  const active =
+                    selectedMicId === d.id || (!selectedMicId && activeMicLabel === d.label);
+                  return (
+                    <Pressable
+                      key={d.id}
+                      onPress={() => void handleSelectMic(d.id)}
                       style={[
-                        styles.modalRowTextSans,
-                        { color: active ? palette.accent : palette.textPrimary, flex: 1 },
-                      ]}
-                      numberOfLines={1}>
-                      {d.label}
-                    </Text>
-                    {active ? (
-                      <Text style={{ color: palette.accent, fontSize: 11, fontFamily: PixelFonts.pixel }}>
-                        *
+                        styles.modalRow,
+                        idx > 0 && { borderTopWidth: 1, borderTopColor: palette.border },
+                      ]}>
+                      <Text
+                        style={[
+                          styles.modalRowTextSans,
+                          { color: active ? palette.accent : palette.textPrimary, flex: 1 },
+                        ]}
+                        numberOfLines={1}>
+                        {d.label}
                       </Text>
-                    ) : null}
-                  </Pressable>
-                );
-              })
-            )}
+                      {active ? (
+                        <Text style={{ color: palette.accent, fontSize: 11, fontFamily: PixelFonts.pixel }}>
+                          *
+                        </Text>
+                      ) : null}
+                    </Pressable>
+                  );
+                })
+              )}
+            </GlassSurface>
           </Pressable>
         </Pressable>
       </Modal>
@@ -1068,11 +1075,12 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontFamily: PixelFonts.bodyBold,
   },
-  replyCard: {
+  replyGlass: {
     flex: 1,
     minHeight: 120,
-    borderRadius: 4,
-    borderWidth: 2,
+  },
+  replyCard: {
+    flex: 1,
     padding: Space.md,
     gap: 8,
     position: 'relative',
@@ -1130,12 +1138,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: Space.md,
   },
-  modalCard: {
+  modalCardWrap: {
     width: '100%',
     maxWidth: 340,
     maxHeight: '70%',
-    borderRadius: 4,
-    borderWidth: 2,
+  },
+  modalCard: {
     padding: Space.md,
     gap: Space.xs,
   },

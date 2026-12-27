@@ -34,7 +34,7 @@ export default function HydrationScreen() {
             name="water"
             size={14}
             fill={pct / 100}
-            color={palette.textSecondary}
+            color={palette.metrics.water}
           />
         }
       />
@@ -43,7 +43,7 @@ export default function HydrationScreen() {
         unit={`of ${targets.waterGoalL.toFixed(1)} L`}
         color={palette.textPrimary}
       />
-      <ProgressBar pct={pct} large color={palette.accent} />
+      <ProgressBar pct={pct} large color={palette.metrics.water} />
 
       <ScreenCard style={{ gap: 12 }}>
         <View style={styles.glasses}>
@@ -53,7 +53,10 @@ export default function HydrationScreen() {
               style={[
                 styles.glass,
                 { borderColor: palette.borderStrong, backgroundColor: palette.cardSoft },
-                i < filledCount && { backgroundColor: palette.textPrimary, borderColor: palette.textPrimary },
+                i < filledCount && {
+                  backgroundColor: palette.metrics.water,
+                  borderColor: palette.metrics.water,
+                },
               ]}
             />
           ))}

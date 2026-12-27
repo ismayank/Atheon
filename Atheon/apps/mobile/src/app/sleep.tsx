@@ -33,21 +33,21 @@ export default function SleepRecoveryScreen() {
       <ScreenTopRow
         left="Recovery"
         right="WHOOP readiness"
-        icon={<PixelIcon name="sleep" size={13} color={palette.textSecondary} />}
+        icon={<PixelIcon name="sleep" size={13} color={palette.metrics.sleep} />}
       />
 
       <ScoreBadge
         score={readinessScore}
         label="Readiness"
         sub={readinessScore >= 70 ? 'Peak to push' : readinessScore >= 45 ? 'Train steady' : 'Recover today'}
-        color={palette.accent}
+        color={palette.metrics.readiness}
       />
 
       <View style={styles.sleepBar}>
-        <View style={[styles.sleepSeg, { flex: 3, backgroundColor: palette.textPrimary }]} />
-        <View style={[styles.sleepSeg, { flex: 5, backgroundColor: palette.textSecondary }]} />
-        <View style={[styles.sleepSeg, { flex: 2, backgroundColor: palette.borderStrong }]} />
-        <View style={[styles.sleepSeg, { flex: 1, backgroundColor: palette.border }]} />
+        <View style={[styles.sleepSeg, { flex: 3, backgroundColor: palette.metrics.sleep }]} />
+        <View style={[styles.sleepSeg, { flex: 5, backgroundColor: palette.metrics.water }]} />
+        <View style={[styles.sleepSeg, { flex: 2, backgroundColor: palette.metrics.xp }]} />
+        <View style={[styles.sleepSeg, { flex: 1, backgroundColor: palette.borderStrong }]} />
       </View>
 
       <ScreenCard style={{ gap: 6 }}>

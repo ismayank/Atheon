@@ -48,10 +48,10 @@ export default function StepTrackingScreen() {
       <ScreenTopRow
         left="Today"
         right={sourceLabel}
-        icon={<PixelIcon name="steps" size={13} color={palette.textSecondary} />}
+        icon={<PixelIcon name="steps" size={13} color={palette.metrics.steps} />}
       />
       <StatHero value={steps.toLocaleString('en-IN')} unit="steps" color={palette.textPrimary} />
-      <ProgressBar pct={pct} large color={palette.accent} />
+      <ProgressBar pct={pct} large color={palette.metrics.steps} />
       <ScreenSub>
         {pct}% of your {targets.stepGoal.toLocaleString('en-IN')} step goal
       </ScreenSub>
@@ -82,7 +82,7 @@ export default function StepTrackingScreen() {
 
       <ScreenCard style={{ gap: 10 }}>
         <ScreenLabel>This week</ScreenLabel>
-        <VerticalBars bars={bars} height={92} activeColor={palette.accent} />
+        <VerticalBars bars={bars} height={92} activeColor={palette.metrics.steps} />
       </ScreenCard>
 
       <View style={styles.spacer} />

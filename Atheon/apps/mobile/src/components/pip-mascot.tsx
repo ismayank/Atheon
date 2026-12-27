@@ -26,8 +26,8 @@ export function PipMascot({
           ? palette.sky
           : palette.grass;
 
-  const cheekColor = mood === 'cheering' ? palette.berry : palette.cardSoft;
-  const eyeColor = palette.onAccent;
+  const cheekColor = mood === 'cheering' ? palette.berry : palette.cardSolid;
+  const eyeColor = '#0B0E1A';
 
   return (
     <Svg width={size} height={size} viewBox="0 0 80 80" accessibilityLabel={`Pip mascot (${mood})`}>
@@ -38,10 +38,10 @@ export function PipMascot({
       />
 
       {/* Round body */}
-      <Circle cx="40" cy="44" r="24" fill={bodyColor} stroke={palette.text} strokeWidth="2.5" />
+      <Circle cx="40" cy="44" r="24" fill={bodyColor} stroke="#0B0E1A" strokeWidth="2.5" />
 
       {/* Inner highlight */}
-      <Ellipse cx="31" cy="34" rx="7" ry="4" fill={palette.cardSoft} opacity={0.4} />
+      <Ellipse cx="31" cy="34" rx="7" ry="4" fill="#FFFFFF" opacity={0.35} />
 
       {/* Cheeks */}
       <Circle cx="26" cy="49" r="3.5" fill={cheekColor} opacity={0.65} />
