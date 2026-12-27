@@ -13,7 +13,10 @@ export default function OnboardingCheck() {
   return <JourneyShell stepNumber="01">
     <ScreenTitle>Setup could not be loaded</ScreenTitle>
     <Text accessibilityRole="alert" style={{ color: palette.textPrimary }}>{error}</Text>
-    <JourneyButton label="Retry" onPress={() => void (onboarding.phase === 'failed' ? onboarding.load() : refreshUserFromApi())} />
+    <JourneyButton label="Retry" onPress={() => {
+      if (onboarding.phase === 'failed') void onboarding.load();
+      if (profileError) void refreshUserFromApi();
+    }} />
     <JourneyButton label="Sign out" variant="ghost" onPress={() => void logout()} />
   </JourneyShell>;
 }

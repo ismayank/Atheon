@@ -51,6 +51,7 @@ export const GOAL_PRESETS: Record<GoalKey, GoalPreset> = {
 };
 
 export type WorkoutSetItem = {
+  weighted?: boolean;
   id: string;
   weightKg: number;
   reps: number;
@@ -60,7 +61,8 @@ export type WorkoutSetItem = {
 export type WorkoutExerciseItem = {
   id: string;
   name: string;
-  muscle: MuscleGroup;
+  muscle: string;
+  nextWeightKg?: number | null;
   targetSets: number;
   sets: WorkoutSetItem[];
 };

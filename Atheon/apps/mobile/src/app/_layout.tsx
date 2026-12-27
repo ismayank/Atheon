@@ -92,6 +92,7 @@ import { Toast } from '@/components/pixel-ui';
 import { PixelFonts, Radii, Space } from '@/constants/journey-theme';
 import { JourneyProvider, useJourney } from '@/context/journey-context';
 import { RewardsProvider, useRewards } from '@/context/rewards-context';
+import { VoiceReplyProvider, useVoiceReply } from '@/context/voice-reply-context';
 import { PixelThemeProvider, useTheme } from '@/context/theme-context';
 import { TranslationKey, useT } from '@/i18n';
 import { SARVAM_LANGUAGES } from '@/services/sarvam-ai';
@@ -173,12 +174,13 @@ function screenLayout({ route, children }: { route: { name: string }; children: 
 }
 
 function SessionNavigation() {
-  const { sessionRestored } = useJourney();
+  const { sessionRestored, authUser } = useJourney();
   if (!sessionRestored) return <LoadingScreen label="Restoring your session..." />;
-  return <RewardsProvider><PersistentAppChrome /></RewardsProvider>;
+  return <RewardsProvider><VoiceReplyProvider key={authUser?.id}><PersistentAppChrome /></VoiceReplyProvider></RewardsProvider>;
 }
 
 function PersistentAppChrome() {
+  const voice = useVoiceReply();
   const router = useRouter();
   const pathname = usePathname() || '/';
   const isCoachChat = pathname === '/coach';
@@ -212,7 +214,7 @@ function PersistentAppChrome() {
     appLanguage,
     setAppLanguage,
   } = useJourney();
-  const { streakDays, restDayActive, awardXP, completeQuest, toastMsg, clearToast } =
+  const { streakDays, restDayActive, reloadQuests, showToast, toastMsg, clearToast } =
     useRewards();
   const { t, font, isIndic } = useT();
 
@@ -539,7 +541,7 @@ function PersistentAppChrome() {
               const routeMap: Record<TabKey, string> = {
                 train: '/home',
                 food: '/nutrition',
-                coach: '/coach',
+                coach: voice.isSpeaking || voice.thinking ? '/voicecoach' : '/coach',
                 recover: '/sleep',
                 me: '/profile',
               };
@@ -749,10 +751,14 @@ function PersistentAppChrome() {
                     isDay={mode === 'day'}
                     fontFamily={font('bold')}
                     isIndic={isIndic}
-                    onPress={() => {
-                      addWaterMl(250);
-                      completeQuest('log_water');
-                      awardXP(10, 5, 'Water logged');
+                    onPress={async () => {
+                      if (!(await addWaterMl(250, true))) {
+                        setQuickAddOpen(false);
+                        router.navigate('/hydration');
+                        return;
+                      }
+                      showToast('+10 XP · +5 coins · Water logged');
+                      reloadQuests();
                       setQuickAddOpen(false);
                     }}
                   />
