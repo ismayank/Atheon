@@ -10,8 +10,7 @@ import {
 
 import { AppIcon } from '@/components/app-icon';
 import { PixelLoader, ScalePressable } from '@/components/motion-ui';
-import { Waveform } from '@/components/journey-ui';
-import { JourneyFonts, PixelFonts, Radii, Space } from '@/constants/journey-theme';
+import { JourneyFonts, PixelFonts, Space } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
 import { useTheme } from '@/context/theme-context';
 import { useLiveAudio } from '@/hooks/use-live-audio';
@@ -48,8 +47,147 @@ function classifyError(raw: string): { kind: 'mic' | 'no_speech' | 'network' | '
   return { kind: 'other', message: raw };
 }
 
+/**
+ * Tiny geometric pixel studs placed inside corners of arcade boxes.
+ */
+function PixelStuds({ color }: { color: string }) {
+  return (
+    <>
+      <View pointerEvents="none" style={[styles.stud, { top: 4, left: 4, backgroundColor: color }]} />
+      <View pointerEvents="none" style={[styles.stud, { top: 4, right: 4, backgroundColor: color }]} />
+      <View pointerEvents="none" style={[styles.stud, { bottom: 4, left: 4, backgroundColor: color }]} />
+      <View pointerEvents="none" style={[styles.stud, { bottom: 4, right: 4, backgroundColor: color }]} />
+    </>
+  );
+}
+
+/**
+ * Original 8-bit geometric brick row (decorative stage base).
+ */
+function PixelGroundStrip({ color, alt }: { color: string; alt: string }) {
+  return (
+    <View style={styles.groundStrip} pointerEvents="none">
+      {Array.from({ length: 16 }).map((_, i) => (
+        <View
+          key={i}
+          style={[
+            styles.groundTile,
+            { backgroundColor: i % 2 === 0 ? color : alt },
+          ]}
+        />
+      ))}
+    </View>
+  );
+}
+
+/**
+ * User speaking waveform: mirrored stacked 8-bit pixel blocks radiating from center.
+ */
+function UserPixelWave({
+  levels,
+  color,
+  baseColor,
+}: {
+  levels: number[];
+  color: string;
+  baseColor: string;
+}) {
+  const maxHalf = 4;
+  return (
+    <View style={styles.pxWaveBox} accessibilityLabel="User voice waveform">
+      <View style={[styles.pxBaseline, { backgroundColor: baseColor }]} />
+      <View style={styles.pxWaveRow}>
+        {levels.slice(0, 14).map((lvl, idx) => {
+          const lit = Math.max(1, Math.round((Math.min(100, Math.max(0, lvl)) / 100) * maxHalf));
+          return (
+            <View key={idx} style={styles.pxColMirror}>
+              <View style={styles.pxHalfUp}>
+                {Array.from({ length: lit }).map((_, b) => (
+                  <View
+                    key={`u-${b}`}
+                    style={[styles.pxSq, { backgroundColor: color }]}
+                  />
+                ))}
+              </View>
+              <View style={styles.pxHalfDown}>
+                {Array.from({ length: Math.max(1, lit - 1) }).map((_, b) => (
+                  <View
+                    key={`d-${b}`}
+                    style={[
+                      styles.pxSq,
+                      { backgroundColor: color, opacity: 0.72 },
+                    ]}
+                  />
+                ))}
+              </View>
+            </View>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+/**
+ * Agent speaking waveform: distinct bottom-anchored stepped chiptune equalizer
+ * with floating pixel cap bricks (completely different pattern from user mic wave).
+ */
+function CoachChiptuneWave({
+  color,
+  capColor,
+  reduceMotion,
+}: {
+  color: string;
+  capColor: string;
+  reduceMotion: boolean;
+}) {
+  const COLS = 12;
+  const MAX_ROWS = 7;
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    if (reduceMotion) return;
+    const id = setInterval(() => setTick((t) => t + 1), 95);
+    return () => clearInterval(id);
+  }, [reduceMotion]);
+
+  return (
+    <View style={styles.chipWaveBox} accessibilityLabel="Coach voice waveform">
+      {Array.from({ length: COLS }).map((_, i) => {
+        const raw = reduceMotion
+          ? Math.abs(Math.sin(i * 0.7))
+          : (Math.sin(tick * 0.85 + i * 0.9) * 0.5 + 0.5) * 0.65 +
+            (Math.cos(tick * 0.45 - i * 1.1) * 0.5 + 0.5) * 0.35;
+        const rows = Math.max(1, Math.min(MAX_ROWS - 1, Math.round(raw * (MAX_ROWS - 1))));
+        return (
+          <View key={i} style={styles.chipCol}>
+            {/* Floating cap pixel brick */}
+            <View
+              style={[
+                styles.chipCap,
+                { backgroundColor: capColor },
+              ]}
+            />
+            <View style={styles.chipSpacer} />
+            {/* Solid stepped column bricks */}
+            {Array.from({ length: rows }).map((__, b) => (
+              <View
+                key={`c-${b}`}
+                style={[
+                  styles.chipBrick,
+                  { backgroundColor: color },
+                ]}
+              />
+            ))}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
 export default function VoiceCoachScreen() {
-  const { palette } = useTheme();
+  const { palette, reduceMotion } = useTheme();
   const { coachSnapshot, appLanguage, setAppLanguage, exercises, addSet, addExercise } =
     useJourney();
   const {
@@ -64,7 +202,7 @@ export default function VoiceCoachScreen() {
     startRecording,
     stopRecording,
     cancelRecording,
-  } = useLiveAudio(16);
+  } = useLiveAudio(14);
 
   const [mode, setMode] = useState<'coach' | 'workout'>('coach');
   const [selectedMicId, setSelectedMicId] = useState<string | undefined>(undefined);
@@ -103,12 +241,12 @@ export default function VoiceCoachScreen() {
 
   const statusLine =
     phase === 'listening'
-      ? `Listening · ${durationSec}s`
+      ? `LISTENING · ${durationSec}S`
       : phase === 'thinking'
-        ? 'Thinking'
+        ? 'THINKING...'
         : phase === 'speaking'
-          ? 'Speaking'
-          : 'Tap to speak';
+          ? 'SPEAKING · TAP TO STOP'
+          : 'TAP TO SPEAK';
 
   const showSilenceHint =
     isRecording && (micMuted || (durationSec >= 2 && peakLevel < 5));
@@ -149,7 +287,7 @@ export default function VoiceCoachScreen() {
     }
   };
 
-  const handleOrbPress = async () => {
+  const handleDeckPress = async () => {
     // Tapping while speaking stops audio immediately.
     if (isSpeaking) {
       handleStopSpeaking();
@@ -228,10 +366,7 @@ export default function VoiceCoachScreen() {
         setThinking(false);
       }
     } else {
-      const ok = await startRecording(selectedMicId);
-      if (!ok) {
-        // micError from useLiveAudio will also be shown below via displayError
-      }
+      await startRecording(selectedMicId);
     }
   };
 
@@ -269,7 +404,7 @@ export default function VoiceCoachScreen() {
   const handleRetry = () => {
     setErrorMsg(null);
     if (!isRecording && !thinking) {
-      void handleOrbPress();
+      void handleDeckPress();
     }
   };
 
@@ -286,7 +421,7 @@ export default function VoiceCoachScreen() {
             accessibilityLabel="Select language"
             style={({ pressed }) => [
               styles.langBtn,
-              { backgroundColor: palette.card, borderColor: palette.border },
+              { backgroundColor: palette.card, borderColor: palette.borderStrong },
               pressed && styles.pressed,
             ]}>
             <Text style={[styles.langBtnText, { color: palette.textPrimary }]}>
@@ -300,7 +435,7 @@ export default function VoiceCoachScreen() {
             accessibilityLabel="Microphone settings"
             style={({ pressed }) => [
               styles.micSettingsBtn,
-              { backgroundColor: palette.card, borderColor: palette.border },
+              { backgroundColor: palette.card, borderColor: palette.borderStrong },
               pressed && styles.pressed,
             ]}>
             <AppIcon name="sliders" size={18} color={palette.textPrimary} />
@@ -311,7 +446,7 @@ export default function VoiceCoachScreen() {
         <View
           style={[
             styles.modeWrap,
-            { backgroundColor: palette.card, borderColor: palette.border },
+            { backgroundColor: palette.card, borderColor: palette.borderStrong },
           ]}>
           <Pressable
             onPress={() => {
@@ -351,14 +486,14 @@ export default function VoiceCoachScreen() {
           </Pressable>
         </View>
 
-        {/* 3. Orb (~160px) with mic icon / live waveform + status line */}
-        <View style={styles.orbSection}>
+        {/* 3. Retro 8-bit Voice Deck (~160px) with distinct user vs coach pixel waveforms */}
+        <View style={styles.deckSection}>
           <ScalePressable
-            onPress={() => void handleOrbPress()}
+            onPress={() => void handleDeckPress()}
             disabled={thinking}
             accessibilityLabel={statusLine}
             style={[
-              styles.orb,
+              styles.deckPad,
               {
                 backgroundColor: palette.card,
                 borderColor:
@@ -367,15 +502,65 @@ export default function VoiceCoachScreen() {
                     : palette.borderStrong,
               },
             ]}>
-            {phase === 'listening' ? (
-              <Waveform heights={levels} color={palette.accent} height={44} />
-            ) : phase === 'thinking' ? (
-              <PixelLoader size={7} label="Thinking" />
-            ) : phase === 'speaking' ? (
-              <AppIcon name="volume" size={34} color={palette.accent} />
-            ) : (
-              <AppIcon name="mic" size={34} color={palette.textPrimary} />
-            )}
+            <PixelStuds
+              color={
+                phase === 'listening' || phase === 'speaking'
+                  ? palette.accent
+                  : palette.borderStrong
+              }
+            />
+
+            <View style={styles.deckTagRow}>
+              <Text style={[styles.deckTag, { color: palette.textSecondary }]}>
+                {phase === 'listening'
+                  ? 'P1 MIC'
+                  : phase === 'speaking'
+                    ? 'CPU OUT'
+                    : phase === 'thinking'
+                      ? 'WAIT'
+                      : 'DECK'}
+              </Text>
+              <View
+                style={[
+                  styles.deckLed,
+                  {
+                    backgroundColor:
+                      phase === 'listening' || phase === 'speaking'
+                        ? palette.accent
+                        : palette.borderStrong,
+                  },
+                ]}
+              />
+            </View>
+
+            <View style={styles.deckCenter}>
+              {phase === 'listening' ? (
+                <UserPixelWave
+                  levels={levels}
+                  color={palette.accent}
+                  baseColor={palette.borderStrong}
+                />
+              ) : phase === 'speaking' ? (
+                <CoachChiptuneWave
+                  color={palette.accent}
+                  capColor={palette.textPrimary}
+                  reduceMotion={reduceMotion}
+                />
+              ) : phase === 'thinking' ? (
+                <PixelLoader size={8} label="Thinking" />
+              ) : (
+                <AppIcon name="mic" size={34} color={palette.textPrimary} />
+              )}
+            </View>
+
+            <PixelGroundStrip
+              color={
+                phase === 'listening' || phase === 'speaking'
+                  ? palette.accent
+                  : palette.border
+              }
+              alt={palette.borderStrong}
+            />
           </ScalePressable>
 
           <Text
@@ -393,8 +578,8 @@ export default function VoiceCoachScreen() {
           {showSilenceHint ? (
             <Text style={[styles.hintLine, { color: palette.textSecondary }]}>
               {micMuted
-                ? 'Mic muted by system — tap sliders icon above'
-                : 'Silence detected — tap sliders icon to switch mic'}
+                ? 'Mic muted — tap sliders icon above'
+                : 'No sound — tap sliders icon to switch mic'}
             </Text>
           ) : null}
         </View>
@@ -424,15 +609,16 @@ export default function VoiceCoachScreen() {
           </View>
         ) : null}
 
-        {/* 4. Reply card with transcript, reply, and speaker icon (scrolls inside) */}
+        {/* 4. Retro RPG-style Reply dialog box (scrolls inside) */}
         <View
           style={[
             styles.replyCard,
-            { backgroundColor: palette.card, borderColor: palette.border },
+            { backgroundColor: palette.card, borderColor: palette.borderStrong },
           ]}>
-          <View style={styles.replyHeader}>
+          <PixelStuds color={palette.border} />
+          <View style={[styles.replyHeader, { borderBottomColor: palette.border }]}>
             <Text style={[styles.replyKicker, { color: palette.textSecondary }]}>
-              REPLY
+              {phase === 'speaking' ? 'COACH LOG · ON AIR' : 'COACH LOG'}
             </Text>
             <Pressable
               onPress={() => void handleReplay()}
@@ -443,13 +629,13 @@ export default function VoiceCoachScreen() {
                 styles.speakerBtn,
                 {
                   backgroundColor: isSpeaking ? palette.accent : palette.background,
-                  borderColor: isSpeaking ? palette.accent : palette.border,
+                  borderColor: isSpeaking ? palette.accent : palette.borderStrong,
                 },
                 pressed && styles.pressed,
               ]}>
               <AppIcon
                 name="volume"
-                size={16}
+                size={15}
                 color={isSpeaking ? palette.onAccent : palette.textPrimary}
               />
             </Pressable>
@@ -462,7 +648,7 @@ export default function VoiceCoachScreen() {
             {transcript ? (
               <View style={[styles.transcriptBlock, { borderBottomColor: palette.border }]}>
                 <Text style={[styles.transcriptLabel, { color: palette.textSecondary }]}>
-                  YOU
+                  P1
                 </Text>
                 <Text style={[styles.transcriptText, { color: palette.textSecondary }]}>
                   “{transcript}”
@@ -546,7 +732,7 @@ export default function VoiceCoachScreen() {
             </Text>
             {audioDevices.length === 0 ? (
               <Text style={[styles.modalEmpty, { color: palette.textSecondary }]}>
-                Tap the orb once to grant mic access and list available devices.
+                Tap the Voice Deck once to grant mic access and list available devices.
               </Text>
             ) : (
               audioDevices.map((d, idx) => {
@@ -605,60 +791,167 @@ const styles = StyleSheet.create({
   langBtn: {
     minHeight: 40,
     paddingHorizontal: 14,
-    borderRadius: Radii.pill,
-    borderWidth: 1.5,
+    borderRadius: 4,
+    borderWidth: 2,
     justifyContent: 'center',
   },
   langBtnText: {
-    fontSize: 13.5,
+    fontSize: 13,
     fontFamily: PixelFonts.bodyBold,
   },
   micSettingsBtn: {
     width: 40,
     height: 40,
-    borderRadius: 20,
-    borderWidth: 1.5,
+    borderRadius: 4,
+    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
   modeWrap: {
     flexDirection: 'row',
-    borderRadius: Radii.pill,
-    borderWidth: 1.5,
+    borderRadius: 4,
+    borderWidth: 2,
     padding: 3,
     gap: 4,
   },
   modeBtn: {
     flex: 1,
     minHeight: 34,
-    borderRadius: Radii.pill,
+    borderRadius: 2,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 8,
   },
   modeBtnText: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontFamily: PixelFonts.bodyBold,
   },
-  orbSection: {
+  deckSection: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 10,
+    paddingVertical: 8,
     gap: 10,
   },
-  orb: {
-    width: 160,
-    height: 160,
-    borderRadius: 80,
+  deckPad: {
+    width: 176,
+    height: 158,
+    borderRadius: 4,
     borderWidth: 2,
+    justifyContent: 'space-between',
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  stud: {
+    position: 'absolute',
+    width: 4,
+    height: 4,
+  },
+  deckTagRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingTop: 10,
+  },
+  deckTag: {
+    fontSize: 7.5,
+    fontFamily: PixelFonts.pixel,
+    letterSpacing: 0.4,
+  },
+  deckLed: {
+    width: 6,
+    height: 6,
+  },
+  deckCenter: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 22,
+    paddingHorizontal: 12,
+  },
+  groundStrip: {
+    flexDirection: 'row',
+    height: 6,
+    width: '100%',
+    gap: 1,
+  },
+  groundTile: {
+    flex: 1,
+    height: 6,
+  },
+  // User mirrored pixel wave
+  pxWaveBox: {
+    width: '100%',
+    height: 62,
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  pxBaseline: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    height: 2,
+    top: '50%',
+  },
+  pxWaveRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    width: '100%',
+    height: '100%',
+  },
+  pxColMirror: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 8,
+    gap: 4,
+  },
+  pxHalfUp: {
+    height: 26,
+    flexDirection: 'column-reverse',
+    alignItems: 'center',
+    gap: 2,
+  },
+  pxHalfDown: {
+    height: 26,
+    flexDirection: 'column',
+    alignItems: 'center',
+    gap: 2,
+  },
+  pxSq: {
+    width: 5,
+    height: 5,
+  },
+  // Agent chiptune stepped equalizer wave
+  chipWaveBox: {
+    width: '100%',
+    height: 62,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    paddingBottom: 2,
+  },
+  chipCol: {
+    width: 9,
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 2,
+  },
+  chipCap: {
+    width: 8,
+    height: 4,
+  },
+  chipSpacer: {
+    height: 2,
+  },
+  chipBrick: {
+    width: 8,
+    height: 6,
   },
   statusLine: {
-    fontSize: 13.5,
-    fontFamily: PixelFonts.bodyBold,
-    letterSpacing: 0.2,
+    fontSize: 9.5,
+    fontFamily: PixelFonts.pixel,
+    letterSpacing: 0.4,
+    textAlign: 'center',
   },
   hintLine: {
     fontSize: 11,
@@ -670,8 +963,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
-    borderRadius: Radii.md,
-    borderWidth: 1.5,
+    borderRadius: 4,
+    borderWidth: 2,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
@@ -684,7 +977,7 @@ const styles = StyleSheet.create({
   retryBtn: {
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: Radii.pill,
+    borderRadius: 2,
   },
   retryText: {
     fontSize: 11.5,
@@ -693,15 +986,18 @@ const styles = StyleSheet.create({
   replyCard: {
     flex: 1,
     minHeight: 120,
-    borderRadius: Radii.card,
-    borderWidth: 1.5,
+    borderRadius: 4,
+    borderWidth: 2,
     padding: Space.md,
     gap: 8,
+    position: 'relative',
   },
   replyHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    paddingBottom: 8,
+    borderBottomWidth: 1,
   },
   replyKicker: {
     fontSize: 8.5,
@@ -711,8 +1007,8 @@ const styles = StyleSheet.create({
   speakerBtn: {
     width: 34,
     height: 34,
-    borderRadius: 17,
-    borderWidth: 1.5,
+    borderRadius: 4,
+    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -726,10 +1022,10 @@ const styles = StyleSheet.create({
   transcriptBlock: {
     paddingBottom: 8,
     borderBottomWidth: 1,
-    gap: 2,
+    gap: 3,
   },
   transcriptLabel: {
-    fontSize: 8,
+    fontSize: 7.5,
     fontFamily: PixelFonts.pixel,
   },
   transcriptText: {
@@ -753,7 +1049,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 340,
     maxHeight: '70%',
-    borderRadius: Radii.card,
+    borderRadius: 4,
     borderWidth: 2,
     padding: Space.md,
     gap: Space.xs,

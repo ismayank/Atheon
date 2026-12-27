@@ -63,7 +63,7 @@ const SUB_PILLS: Record<TabKey, { label: string; route: string }[]> = {
   ],
   coach: [
     { label: 'Chat', route: '/coach' },
-    { label: 'Voice Orb', route: '/voicecoach' },
+    { label: 'Voice Deck', route: '/voicecoach' },
   ],
   recover: [
     { label: 'Sleep', route: '/sleep' },
@@ -99,7 +99,7 @@ const SEARCH_ITEMS = [
   { title: 'Step Tracking', keywords: 'steps walk activity health connect', route: '/steps' },
   { title: 'Hydration', keywords: 'water glasses ml goal', route: '/hydration' },
   { title: 'AI Coach Chat', keywords: 'sarvam llm diet plan ask', route: '/coach' },
-  { title: 'Voice Coach Orb', keywords: 'bulbul hindi speech talk', route: '/voicecoach' },
+  { title: 'Voice Deck', keywords: 'bulbul hindi speech talk mic deck', route: '/voicecoach' },
   { title: 'Daily Targets', keywords: 'edit calories macro goal', route: '/targets' },
   { title: 'Goal Preset', keywords: 'bulking cutting maintenance', route: '/goal' },
   { title: 'Sensors & Permissions', keywords: 'microphone apple health connect', route: '/permissions' },

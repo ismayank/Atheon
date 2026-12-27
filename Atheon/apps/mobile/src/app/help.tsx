@@ -20,7 +20,7 @@ export default function HelpScreen() {
     { title: 'Indian Food Search', sub: 'Browse & add custom foods', route: '/foodsearch', color: palette.coin, icon: 'search' },
     { title: 'Progressive Overload', sub: 'Track strength trends', route: '/overload', color: palette.berry, icon: 'trend' },
     { title: 'Weekly Analytics', sub: 'Volume, PRs & muscle split', route: '/analytics', color: palette.berry, icon: 'chart' },
-    { title: 'Voice Coach Orb', sub: 'Talk to Pip in English or Hindi', route: '/voicecoach', color: palette.dusk, icon: 'wave' },
+    { title: 'Voice Deck', sub: 'Talk to Coach in 11 languages', route: '/voicecoach', color: palette.dusk, icon: 'wave' },
   ];
 
   return (

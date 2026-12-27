@@ -214,7 +214,7 @@ export const JOURNEY_STEPS: JourneyStepMeta[] = [
   { step: '12', route: '/sleep', title: 'Sleep', module: 'Recover' },
   { step: '13', route: '/hydration', title: 'Hydration', module: 'Recover' },
   { step: '14', route: '/coach', title: 'AI Coach', module: 'Coach' },
-  { step: '15', route: '/voicecoach', title: 'Voice Orb', module: 'Coach' },
+  { step: '15', route: '/voicecoach', title: 'Voice Deck', module: 'Coach' },
   { step: '16', route: '/help', title: 'Help', module: 'Me' },
   { step: '17', route: '/profile', title: 'Profile', module: 'Me' },
 ];
