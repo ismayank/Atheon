@@ -1,4 +1,6 @@
 import {
+  BadRequestException,
+  ConflictException,
   Body,
   Controller,
   Delete,
@@ -7,6 +9,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  ServiceUnavailableException,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -17,6 +20,7 @@ import { ReportsService } from '../reports/reports.service.js';
 import {
   AudioDto,
   ChatDto,
+  ConfirmPlanDto,
   MealPhotoDto,
   PlanPdfDto,
   SynthesisDto,
@@ -202,17 +206,86 @@ export class AiController {
     return this.aiService.parsePlanPdf(body.pdfBase64, body.language);
   }
 
+  @Post('reference-plans')
+  savePlan(@CurrentUser() userId: string, @Body() body: ConfirmPlanDto) {
+    return this.db.referencePlan.upsert({
+      where: { userId_jobId: { userId, jobId: body.jobId } },
+      create: { ...body, userId }, update: {},
+      select: { id: true, name: true },
+    });
+  }
+
+  @Get('reference-plans')
+  listPlans(@CurrentUser() userId: string) {
+    return this.db.referencePlan.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, select: { id: true, name: true } });
+  }
+
+  @Get('reference-plans/:id')
+  async openPlan(@CurrentUser() userId: string, @Param('id', ParseUUIDPipe) id: string) {
+    const plan = await this.db.referencePlan.findFirst({ where: { userId, id }, select: { id: true, name: true, text: true } });
+    if (!plan) throw new NotFoundException('Saved plan not found.');
+    return plan;
+  }
+
   @Post('voice-clone/peptalk')
   @ApiOperation({
     summary: 'Generate a weekly recap pep talk in the user cloned voice (consent required)',
   })
-  voiceClonePepTalk(@Body() body: VoiceClonePepTalkDto) {
-    return this.aiService.voiceClonePepTalk(body);
+  async voiceClonePepTalk(@CurrentUser() userId: string, @Body() body: VoiceClonePepTalkDto) {
+    if (body.consent !== true) throw new BadRequestException('Explicit voice cloning consent is required.');
+    if (body.voiceId) {
+      const clone = await this.ownedClone(userId, body.voiceId);
+      if (!clone.providerVoiceId) throw new ConflictException('Enrollment is not confirmed. Check saved voices before retrying.');
+      return { voiceId: clone.id, ...await this.aiService.synthesizePepTalk(clone.providerVoiceId, body.summaryText, body.language) };
+    }
+    // The committed FK reservation prevents account erasure from racing the external upload.
+    const { id } = await this.db.voiceClone.create({ data: { userId } });
+    let providerVoiceId: string;
+    try {
+      providerVoiceId = await this.aiService.enrollVoice(id, body.refAudioBase64 ?? '', body.refMimeType, body.language);
+    } catch (e) {
+      if (e instanceof BadRequestException || e instanceof ServiceUnavailableException) {
+        await this.db.voiceClone.deleteMany({ where: { userId, id } });
+      }
+      // A lost response is not proof of rejection. Retain the reservation for reconciliation.
+      throw e;
+    }
+    try {
+      await this.db.voiceClone.update({ where: { id, userId }, data: { providerVoiceId } });
+      return { voiceId: id, ...await this.aiService.synthesizePepTalk(providerVoiceId, body.summaryText, body.language) };
+    } catch (e) {
+      // Keep the account handle discoverable if provider cleanup needs a retry.
+      await this.aiService.deleteClonedVoice(providerVoiceId);
+      await this.db.voiceClone.deleteMany({ where: { userId, id } });
+      throw e;
+    }
+  }
+
+  private async ownedClone(userId: string, id: string) {
+    const clone = await this.db.voiceClone.findFirst({ where: { userId, id } });
+    if (!clone) throw new NotFoundException('Voice clone not found.');
+    return clone;
+  }
+
+  @Get('voice-clone')
+  listClones(@CurrentUser() userId: string) {
+    return this.db.voiceClone.findMany({ where: { userId }, select: { id: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] });
   }
 
   @Delete('voice-clone/:voiceId')
   @ApiOperation({ summary: 'Delete a cloned voice from Sarvam Voice Library' })
-  deleteClonedVoice(@Param('voiceId') voiceId: string) {
-    return this.aiService.deleteClonedVoice(voiceId);
+  async deleteClonedVoice(@CurrentUser() userId: string, @Param('voiceId', ParseUUIDPipe) id: string) {
+    const clone = await this.ownedClone(userId, id);
+    let providerId = clone.providerVoiceId;
+    if (!providerId) {
+      if (Date.now() - clone.createdAt.getTime() < 120_000) {
+        throw new ConflictException('Enrollment is still pending. Retry deletion in two minutes.');
+      }
+      providerId = await this.aiService.findEnrollment(id) ?? null;
+      if (!providerId) throw new ConflictException('Cloud enrollment is unconfirmed. Retry later or contact support; the account handle has been retained.');
+    }
+    await this.aiService.deleteClonedVoice(providerId);
+    await this.db.voiceClone.deleteMany({ where: { id, userId } });
+    return { deleted: true };
   }
 }

@@ -1,21 +1,12 @@
 import { Platform } from 'react-native';
-import { API_BASE_URL } from '@/services/api-hooks';
-import { secureAuthStorage } from '@/services/secure-auth';
+import { API_BASE_URL, apiFetch, currentApiSession } from '@/services/api-hooks';
+import { playbackOwner, type PlaybackOwner } from './playback-owner';
+import { planText } from './plan-text';
 
-async function getAiHeaders(): Promise<Record<string, string>> {
+function getAiHeaders(): Record<string, string> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  try {
-    const raw = await secureAuthStorage.loadSession();
-    if (raw) {
-      const parsed = JSON.parse(raw) as { tokens?: { accessToken?: string } };
-      const token = parsed?.tokens?.accessToken;
-      if (token) {
-        headers.Authorization = `Bearer ${token}`;
-      }
-    }
-  } catch {
-    // Ignore invalid session JSON
-  }
+  const token = currentApiSession()?.tokens.accessToken;
+  if (token) headers.Authorization = `Bearer ${token}`;
   return headers;
 }
 
@@ -97,13 +88,14 @@ export function unlockAudioPlayback(): void {
   }
 }
 
-export function stopAudioPlayback(): void {
+function releasePlayer(): void {
   if (activeWebAudio) {
     try {
       activeWebAudio.onended = null;
       activeWebAudio.onerror = null;
       activeWebAudio.pause();
       activeWebAudio.currentTime = 0;
+      activeWebAudio.removeAttribute('src');
     } catch {
       // Ignore
     }
@@ -118,10 +110,19 @@ export function stopAudioPlayback(): void {
   }
 }
 
+const playback = playbackOwner(releasePlayer);
+export const stopAudioPlayback = playback.stop;
+
 export async function playWavBase64(
   audioBase64: string,
-  onEnd?: () => void,
+  onEnd?: (interrupted?: boolean) => void,
+  owner: PlaybackOwner = 'other',
 ): Promise<boolean> {
+  return playTurn(audioBase64, playback.begin(owner, onEnd));
+}
+
+async function playTurn(audioBase64: string, turn: ReturnType<typeof playback.begin>): Promise<boolean> {
+  if (!turn.active()) return false;
   const dataUri = `data:audio/wav;base64,${audioBase64}`;
   if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof Audio !== 'undefined') {
     if (!activeWebAudio) {
@@ -134,10 +135,10 @@ export async function playWavBase64(
     activeWebAudio.src = dataUri;
     activeWebAudio.currentTime = 0;
     activeWebAudio.onended = () => {
-      onEnd?.();
+      turn.finish();
     };
     activeWebAudio.onerror = () => {
-      onEnd?.();
+      turn.finish();
     };
     await activeWebAudio.play();
     return true;
@@ -149,6 +150,7 @@ export async function playWavBase64(
       activeNativePlayer = null;
     }
     const { createAudioPlayer } = await import('expo-audio');
+    if (!turn.active()) return false;
     const player = createAudioPlayer({ uri: dataUri });
     activeNativePlayer = player;
     const sub = (
@@ -161,37 +163,16 @@ export async function playWavBase64(
     ).addListener?.('playbackStatusUpdate', (status) => {
       if (status?.didJustFinish) {
         sub?.remove();
-        onEnd?.();
+        turn.finish();
       }
     });
     player.play();
     return true;
   } catch {
-    onEnd?.();
+    turn.finish();
     return false;
   }
 }
-
-export type CoachContextSnapshot = {
-  goalName: string;
-  kcalTarget: number;
-  kcalConsumed: number;
-  proteinTarget: number;
-  proteinConsumed: number;
-  steps: number;
-  stepGoal: number;
-  waterL: number;
-  waterGoalL: number;
-  sleepHours: number;
-  readiness: number;
-  totalVolumeKg: number;
-  sessionsCount: number;
-};
-
-export type CoachReply = {
-  toolLabel: string;
-  reply: string;
-};
 
 export type ParsedMealItem = {
   name: string;
@@ -259,7 +240,7 @@ export const sarvamAi = {
     }
 
     try {
-      const res = await fetch(`${API_BASE_URL}/ai/speech-to-text`, {
+      const res = await apiFetch(`${API_BASE_URL}/ai/speech-to-text`, {
         method: 'POST',
         headers: await getAiHeaders(),
         body: JSON.stringify({
@@ -300,7 +281,7 @@ export const sarvamAi = {
       return { items: [], provider: 'error', error: 'Transcript is empty.' };
     }
     try {
-      const res = await fetch(`${API_BASE_URL}/ai/parse-meal`, {
+      const res = await apiFetch(`${API_BASE_URL}/ai/parse-meal`, {
         method: 'POST',
         headers: await getAiHeaders(),
         body: JSON.stringify({ transcript: trimmed }),
@@ -314,8 +295,11 @@ export const sarvamAi = {
         };
       }
       const data = (await res.json()) as { items?: ParsedMealItem[] };
+      if (!Array.isArray(data?.items)) {
+        return { items: [], provider: 'error', error: 'The meal parser returned an invalid response. Try again.' };
+      }
       return {
-        items: Array.isArray(data.items) ? data.items : [],
+        items: data.items,
         provider: 'sarvam-backend',
       };
     } catch {
@@ -330,7 +314,8 @@ export const sarvamAi = {
   async speakText(
     text: string,
     language: SarvamLanguageCode = 'en-IN',
-    onEnd?: () => void,
+    onEnd?: (interrupted?: boolean) => void,
+    owner: PlaybackOwner = 'other',
   ): Promise<{
     spoke: boolean;
     audioBase64?: string;
@@ -341,9 +326,10 @@ export const sarvamAi = {
     if (!trimmed) {
       return { spoke: false, provider: 'error', error: 'Nothing to speak.' };
     }
+    const turn = playback.begin(owner, onEnd);
     let data: { audioBase64?: string };
     try {
-      const res = await fetch(`${API_BASE_URL}/ai/text-to-speech`, {
+      const res = await apiFetch(`${API_BASE_URL}/ai/text-to-speech`, {
         method: 'POST',
         headers: await getAiHeaders(),
         body: JSON.stringify({ text: trimmed.slice(0, 2500), language }),
@@ -370,7 +356,8 @@ export const sarvamAi = {
     }
 
     try {
-      const played = await playWavBase64(data.audioBase64, onEnd);
+      if (!turn.active()) return { spoke: false, provider: 'bulbul:v3' };
+      const played = await playTurn(data.audioBase64, turn);
       if (!played) {
         return {
           spoke: false,
@@ -405,7 +392,7 @@ export const sarvamAi = {
       return { translatedText: trimmed, provider: 'sarvam-backend' };
     }
     try {
-      const res = await fetch(`${API_BASE_URL}/ai/translate`, {
+      const res = await apiFetch(`${API_BASE_URL}/ai/translate`, {
         method: 'POST',
         headers: await getAiHeaders(),
         body: JSON.stringify({
@@ -452,7 +439,7 @@ export const sarvamAi = {
     language: SarvamLanguageCode;
   }): Promise<{ result?: TodaysCallResult; error?: string }> {
     try {
-      const res = await fetch(`${API_BASE_URL}/ai/todays-call`, {
+      const res = await apiFetch(`${API_BASE_URL}/ai/todays-call`, {
         method: 'POST',
         headers: await getAiHeaders(),
         body: JSON.stringify(input),
@@ -475,36 +462,6 @@ export const sarvamAi = {
     }
   },
 
-  async chatWithCoach(
-    prompt: string,
-    ctx: CoachContextSnapshot,
-    language: SarvamLanguageCode = 'en-IN',
-  ): Promise<CoachReply> {
-    try {
-      const res = await fetch(`${API_BASE_URL}/ai/chat`, {
-        method: 'POST',
-        headers: await getAiHeaders(),
-        body: JSON.stringify({ prompt, context: ctx, language }),
-      });
-      if (res.ok) {
-        const data = (await res.json()) as { toolLabel?: string; reply?: string };
-        if (data.reply) {
-          return {
-            toolLabel: data.toolLabel ?? `sarvam-105b-conversations · ${language}`,
-            reply: data.reply,
-          };
-        }
-      }
-    } catch {
-      // Fall through to error message
-    }
-
-    return {
-      toolLabel: 'sarvam-backend · unreachable',
-      reply: `Could not reach the Sarvam AI server at ${API_BASE_URL}. Please check that the API server is running and try again.`,
-    };
-  },
-
   async parseWorkout(transcript: string): Promise<{
     sets: { exercise: string; reps: number; weightKg: number | null }[];
     provider: 'sarvam-backend' | 'error';
@@ -512,7 +469,7 @@ export const sarvamAi = {
     const trimmed = transcript.trim();
     if (!trimmed) return { sets: [], provider: 'sarvam-backend' };
     try {
-      const res = await fetch(`${API_BASE_URL}/ai/parse-workout`, {
+      const res = await apiFetch(`${API_BASE_URL}/ai/parse-workout`, {
         method: 'POST',
         headers: await getAiHeaders(),
         body: JSON.stringify({ transcript: trimmed }),
@@ -548,7 +505,7 @@ export const sarvamAi = {
       return { transcript: '', text: '', sets: [], error: 'Could not read audio clip.' };
     }
     try {
-      const res = await fetch(`${API_BASE_URL}/ai/dictate-workout`, {
+      const res = await apiFetch(`${API_BASE_URL}/ai/dictate-workout`, {
         method: 'POST',
         headers: await getAiHeaders(),
         body: JSON.stringify({
@@ -587,7 +544,7 @@ export const sarvamAi = {
     mimeType = 'image/jpeg',
   ): Promise<{ items: ParsedMealItem[]; model?: string; error?: string }> {
     try {
-      const res = await fetch(`${API_BASE_URL}/ai/analyze-meal-photo`, {
+      const res = await apiFetch(`${API_BASE_URL}/ai/analyze-meal-photo`, {
         method: 'POST',
         headers: await getAiHeaders(),
         body: JSON.stringify({ imageBase64, mimeType }),
@@ -604,12 +561,13 @@ export const sarvamAi = {
 
   async parsePlanPdf(
     pdfBase64: string,
-    language: SarvamLanguageCode = 'en-IN',
+    language: SarvamLanguageCode,
+    accessToken: string,
   ): Promise<{ status: string; markdown: string; jobId?: string; error?: string }> {
     try {
-      const res = await fetch(`${API_BASE_URL}/ai/parse-plan-pdf`, {
+      const res = await apiFetch(`${API_BASE_URL}/ai/parse-plan-pdf`, {
         method: 'POST',
-        headers: await getAiHeaders(),
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
         body: JSON.stringify({ pdfBase64, language }),
       });
       if (!res.ok) {
@@ -618,15 +576,15 @@ export const sarvamAi = {
       const data = (await res.json()) as {
         status?: string;
         jobId?: string;
-        results?: { documents?: { pages?: { markdown?: string; content?: string }[] }[] };
+        results?: Parameters<typeof planText>[0];
       };
-      const pages = data.results?.documents?.[0]?.pages ?? [];
-      const md = pages
-        .map((p) => p.markdown ?? p.content ?? '')
-        .filter(Boolean)
-        .join('\n\n');
+      if (data.status !== 'completed' || !data.jobId) {
+        return { status: 'error', markdown: '', error: `Extraction did not complete (${data.status ?? 'unknown status'}). Try again.` };
+      }
+      const md = planText(data.results);
+      if (!md) return { status: 'error', markdown: '', error: 'No readable plan text was extracted. Try a clearer PDF.' };
       return {
-        status: data.status ?? 'completed',
+        status: data.status,
         markdown: md,
         jobId: data.jobId,
       };
@@ -639,7 +597,7 @@ export const sarvamAi = {
     }
   },
 
-  async generateVoiceClonePepTalk(input: {
+  async generateVoiceClonePepTalk(request: <T>(path: string, options: RequestInit) => Promise<T>, input: {
     consent: boolean;
     refAudioUri?: string | null;
     voiceId?: string;
@@ -651,19 +609,18 @@ export const sarvamAi = {
     audioBase64?: string;
     error?: string;
   }> {
+    if (!input.consent) return { error: 'Explicit voice cloning consent is required.' };
     let refAudioBase64: string | undefined;
     let refMimeType: string | undefined;
     if (!input.voiceId && input.refAudioUri) {
       const enc = await blobUriToBase64(input.refAudioUri);
-      if (enc) {
-        refAudioBase64 = enc.base64;
-        refMimeType = enc.mimeType;
-      }
+      if (!enc) return { error: 'Could not read the recorded audio. Record a new sample.' };
+      refAudioBase64 = enc.base64;
+      refMimeType = enc.mimeType;
     }
     try {
-      const res = await fetch(`${API_BASE_URL}/ai/voice-clone/peptalk`, {
+      const data = await request<{ voiceId?: string; pepTalk?: string; audioBase64?: string }>('/ai/voice-clone/peptalk', {
         method: 'POST',
-        headers: await getAiHeaders(),
         body: JSON.stringify({
           consent: input.consent,
           refAudioBase64,
@@ -673,31 +630,11 @@ export const sarvamAi = {
           language: input.language,
         }),
       });
-      if (!res.ok) {
-        const body = await res.text();
-        return { error: `Voice clone failed (${res.status}): ${body}` };
-      }
-      const data = (await res.json()) as {
-        voiceId?: string;
-        pepTalk?: string;
-        audioBase64?: string;
-      };
+      if (!data?.voiceId || !data.pepTalk || !data.audioBase64) return { error: 'Voice synthesis returned no playable pep talk.' };
       return data;
-    } catch {
-      return { error: `Cannot reach Sarvam AI server at ${API_BASE_URL}.` };
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : 'Voice synthesis failed.' };
     }
   },
 
-  async deleteClonedVoice(voiceId: string): Promise<{ deleted: boolean; error?: string }> {
-    try {
-      const res = await fetch(`${API_BASE_URL}/ai/voice-clone/${encodeURIComponent(voiceId)}`, {
-        method: 'DELETE',
-        headers: await getAiHeaders(),
-      });
-      if (!res.ok) return { deleted: false, error: `Delete failed (${res.status})` };
-      return { deleted: true };
-    } catch {
-      return { deleted: false, error: `Cannot reach Sarvam AI server at ${API_BASE_URL}.` };
-    }
-  },
 };

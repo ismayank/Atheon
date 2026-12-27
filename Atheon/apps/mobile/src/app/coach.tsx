@@ -18,6 +18,7 @@ import { PixelLoader } from '@/components/motion-ui';
 import { PixelIcon } from '@/components/pixel-icon';
 import { PixelFonts } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
+import { useVoiceReply } from '@/context/voice-reply-context';
 import { useTheme } from '@/context/theme-context';
 import { useT } from '@/i18n';
 import { sarvamAi, stopAudioPlayback } from '@/services/sarvam-ai';
@@ -213,7 +214,12 @@ function PixelGround({ isDay }: { isDay: boolean }) {
 export default function AICoachChatScreen() {
   const router = useRouter();
   const { mode, reduceMotion } = useTheme();
-  const { chatMessages, chatLoading, sendCoachMessage, appLanguage } = useJourney();
+  const { appLanguage } = useJourney();
+  const { chat, chatState } = useVoiceReply();
+  const chatLoading = chatState.busy;
+  const [history, setHistory] = useState(false);
+  const [share, setShare] = useState(false);
+  useEffect(() => { void chat.restore(); }, [chat]);
   const { font, isIndic } = useT();
 
   const isDay = mode === 'day';
@@ -247,7 +253,7 @@ export default function AICoachChatScreen() {
 
   useEffect(() => {
     return () => {
-      stopAudioPlayback();
+      stopAudioPlayback('chat');
     };
   }, []);
 
@@ -256,14 +262,15 @@ export default function AICoachChatScreen() {
   const handleSend = async (prompt?: string) => {
     const q = (prompt ?? input).trim();
     if (!q || chatLoading) return;
+    if (!(await chat.send(q, appLanguage, share))) return;
+    setShare(false);
     setInput('');
-    await sendCoachMessage(q);
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: !reduceMotion }), 120);
   };
 
   const handleToggleSpeak = async (id: string, text: string) => {
     if (speakingId === id) {
-      stopAudioPlayback();
+      stopAudioPlayback('chat');
       setSpeakingId(null);
       return;
     }
@@ -272,9 +279,9 @@ export default function AICoachChatScreen() {
     setSpeakingId(id);
     const res = await sarvamAi.speakText(text, appLanguage, () => {
       setSpeakingId((cur) => (cur === id ? null : cur));
-    });
+    }, 'chat');
     if (!res.spoke) {
-      setSpeakingId(null);
+      setSpeakingId(cur => cur === id ? null : cur);
       if (res.error) setTtsError(res.error);
     }
   };
@@ -312,6 +319,24 @@ export default function AICoachChatScreen() {
       </View>
 
       <View style={styles.inner}>
+        <View style={styles.loadingRow}>
+          <Pressable disabled={chatLoading} onPress={() => { if (!history) void chat.refreshThreads(); setHistory(v => !v); }}>
+            <Text style={{ color: isDay ? RETRO.ink : RETRO.white }}>History</Text>
+          </Pressable>
+          <Pressable disabled={chatLoading} onPress={() => { chat.startNew(); setHistory(false); setInput(''); setShare(false); }}>
+            <Text style={{ color: isDay ? RETRO.ink : RETRO.white }}>New chat</Text>
+          </Pressable>
+          <Pressable disabled={chatLoading} accessibilityRole="checkbox" accessibilityState={{ checked: share }} onPress={() => setShare(v => !v)}>
+            <Text style={{ color: isDay ? RETRO.ink : RETRO.white }}>{share ? '[x]' : '[ ]'} Share weekly summary for this reply</Text>
+          </Pressable>
+        </View>
+        {history && <ScrollView style={{ maxHeight: 100 }}>
+          {!chatState.threads.length && <Text style={{ color: isDay ? RETRO.ink : RETRO.white }}>No saved conversations.</Text>}
+          {chatState.threads.map(t => <Pressable key={t.id} disabled={chatLoading} onPress={() => {
+            void chat.open(t.id); setHistory(false); setInput(''); setShare(false);
+          }}><Text style={{ color: isDay ? RETRO.ink : RETRO.white }}>{t.title || 'Conversation'}</Text></Pressable>)}
+        </ScrollView>}
+        {!!chatState.error && <Text accessibilityRole="alert" style={{ color: isDay ? RETRO.ink : RETRO.white }}>{chatState.error}</Text>}
         {ttsError ? (
           <View
             style={[
@@ -332,8 +357,9 @@ export default function AICoachChatScreen() {
           contentContainerStyle={styles.messagesContent}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled">
-          {chatMessages.map((msg) => {
-            if (msg.role === 'tool') {
+          {chatState.messages.map((message, index) => {
+            const msg = { id: `${chatState.id}:${index}`, role: message.role, text: message.content };
+            if (msg.role === 'SYSTEM') {
               return (
                 <View
                   key={msg.id}
@@ -356,7 +382,7 @@ export default function AICoachChatScreen() {
               );
             }
 
-            const isMe = msg.role === 'user';
+            const isMe = msg.role === 'USER';
             const isSpeaking = speakingId === msg.id;
 
             return (
@@ -465,6 +491,7 @@ export default function AICoachChatScreen() {
                 },
               ]}
               value={input}
+              maxLength={2000}
               onChangeText={setInput}
               placeholder="Ask Coach..."
               placeholderTextColor="#64748B"
@@ -478,7 +505,7 @@ export default function AICoachChatScreen() {
             borderColor={borderColor}
             shadowColor={shadowColor}
             onPress={() => {
-              stopAudioPlayback();
+              stopAudioPlayback('chat');
               setSpeakingId(null);
               router.push('/voicecoach');
             }}
