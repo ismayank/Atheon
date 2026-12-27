@@ -224,8 +224,8 @@ export default function VoiceCoachScreen() {
           style={({ pressed }) => [
             styles.orbOuter,
             {
-              borderColor: isRecording ? palette.accent : palette.borderStrong,
-              backgroundColor: isRecording ? palette.accentSoft : palette.cardSoft,
+              borderColor: isRecording ? palette.accent : palette.border,
+              backgroundColor: palette.card,
             },
             processing && { opacity: 0.65 },
             pressed && styles.pressed,

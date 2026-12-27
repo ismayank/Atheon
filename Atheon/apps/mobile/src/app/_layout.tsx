@@ -281,7 +281,7 @@ function PersistentAppChrome() {
             accessibilityLabel="Quick add log"
             style={({ pressed }) => [
               styles.fab,
-              { backgroundColor: palette.accent, borderColor: palette.accentDark },
+              { backgroundColor: palette.accent, borderColor: palette.accent },
               pressed && styles.pressed,
             ]}>
             <Text style={[styles.fabText, { color: palette.onAccent }]}>+</Text>
@@ -497,11 +497,11 @@ function TabButton({
           styles.tabIconWrap,
           center && [
             styles.tabIconCenter,
-            { backgroundColor: palette.accent, borderColor: palette.accentDark },
+            { backgroundColor: palette.accent, borderColor: palette.accent },
           ],
           active &&
             !center && {
-              backgroundColor: palette.accentSoft,
+              backgroundColor: palette.card,
               borderColor: palette.accent,
             },
         ]}>

@@ -330,7 +330,7 @@ export default function VoiceFoodLogScreen() {
               styles.micBtn,
               {
                 backgroundColor: isRecording ? palette.cardSoft : palette.accent,
-                borderColor: isRecording ? palette.accent : palette.accentDark,
+                borderColor: isRecording ? palette.accent : palette.accent,
                 opacity: processing ? 0.6 : 1,
               },
               pressed && styles.pressed,
@@ -415,7 +415,7 @@ export default function VoiceFoodLogScreen() {
                       style={({ pressed }) => [
                         styles.dropdownItem,
                         idx > 0 && { borderTopWidth: 1, borderTopColor: palette.border },
-                        isSelected && { backgroundColor: palette.cardSoft },
+                        isSelected && { backgroundColor: palette.card, borderLeftWidth: 2, borderLeftColor: palette.accent },
                         pressed && styles.pressed,
                       ]}>
                       <Text

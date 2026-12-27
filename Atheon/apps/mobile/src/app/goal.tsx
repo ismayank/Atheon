@@ -35,8 +35,8 @@ export default function GoalOnboardingScreen() {
               style={({ pressed }) => [
                 styles.opt,
                 {
-                  backgroundColor: isOn ? palette.cardSoft : palette.card,
-                  borderColor: isOn ? palette.borderStrong : palette.border,
+                  backgroundColor: palette.card,
+                  borderColor: isOn ? palette.accent : palette.border,
                 },
                 pressed && styles.pressed,
               ]}>

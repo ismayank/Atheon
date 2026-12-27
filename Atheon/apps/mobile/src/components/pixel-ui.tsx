@@ -36,7 +36,6 @@ export function GameButton({
 
   const isPrimary = tone === 'grass' || tone === 'berry';
   const bg = isPrimary ? palette.accent : palette.cardSoft;
-  const ledge = isPrimary ? palette.accentDark : palette.borderStrong;
   const textColor = isPrimary ? palette.onAccent : palette.textPrimary;
 
   const handlePress = () => {
@@ -57,7 +56,7 @@ export function GameButton({
       accessibilityLabel={accessibilityLabel ?? label}
       style={[
         styles.btnOuter,
-        { backgroundColor: ledge },
+        { backgroundColor: bg },
         disabled && styles.disabled,
         style,
       ]}>
@@ -66,9 +65,8 @@ export function GameButton({
           styles.btnFace,
           {
             backgroundColor: bg,
-            borderColor: isPrimary ? palette.accentDark : palette.borderStrong,
-            transform: [{ translateY: pressed ? 3 : 0 }],
-            marginBottom: pressed ? 1 : 4,
+            borderColor: isPrimary ? palette.accent : palette.border,
+            opacity: pressed ? 0.85 : 1,
           },
         ]}>
         <Text style={[styles.btnText, { color: textColor }]}>{label}</Text>
