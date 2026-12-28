@@ -9,6 +9,15 @@
 
 ---
 
+## Try the live demo
+
+| Platform | Link | How to use it |
+| --- | --- | --- |
+| Web (desktop, Android, or iPhone) | [Open the web app](https://atheon-web.vercel.app/) | Open in your browser. On iPhone, use Safari; no iOS installation is needed. |
+| Android APK | [Download the Android preview from Expo](https://expo.dev/accounts/ary1905/projects/mobile/builds/8eae0334-36f7-4835-8fd2-3f96ffd3906e) | Open the build page on your Android phone, download the APK, and tap it to install. This is a standalone app: no Expo Go, USB connection, or Play Store account is needed. |
+
+**First visit:** Sign in with Google or create an account with email and verify the one-time code. Finish profile setup, then open **Coach** and ask “What should I focus on today?” Both clients use the same live backend, so use demo data rather than sensitive health information. Native health integrations are not available in the browser.
+
 ## Screenshots
 
 ### Onboarding, Theme & Navigation
@@ -100,6 +109,14 @@ All Sarvam API calls are proxied through `/api/v1/ai/*` on the NestJS API (prote
 | **Voice Library (Voice Cloning)** | `POST /ai/voice-clone/peptalk`<br>`DELETE /ai/voice-clone/:voiceId` | Consent-gated weekly recap pep talks in the user's cloned voice, with full deletion support. |
 
 ---
+
+## Hosted deployment
+
+For the hosted demo, Vercel serves the web app and the [NestJS API](https://atheon-api.vercel.app/api/v1) as separate projects. The API connects to PostgreSQL on Supabase. The Android APK is distributed through EAS, not Vercel.
+
+To deploy another client against this API, set `EXPO_PUBLIC_API_URL=https://atheon-api.vercel.app/api/v1` and `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` in the web project's Vercel **Production** environment or the mobile project's EAS **Preview** environment **before building**. These values are public. Keep database credentials, signing secrets, SMTP credentials, and the Sarvam API key on the API server only.
+
+For Google sign-in, authorize the deployed web origin on the Google **web** client. Register the Android package `com.atheon.mobile` with the **EAS signing certificate's SHA-1** on a separate Android OAuth client in the same Google Cloud project; a registration for the local debug certificate alone does not cover the distributed APK.
 
 ## Local Development Quick Start
 
