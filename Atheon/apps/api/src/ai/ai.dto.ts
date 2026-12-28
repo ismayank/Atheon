@@ -304,6 +304,12 @@ export class PlanPdfDto {
   language?: SarvamLanguageCode;
 }
 
+export class ConfirmPlanDto {
+  @IsString() @Length(1, 150) @Matches(/\S/) jobId!: string;
+  @IsString() @Length(1, 255) @Matches(/\S/) name!: string;
+  @IsString() @Length(1, 500_000) @Matches(/\S/) text!: string;
+}
+
 export class VoiceClonePepTalkDto {
   @ApiProperty({ description: 'Explicit user consent to clone their voice.' })
   @IsBoolean()
@@ -321,10 +327,9 @@ export class VoiceClonePepTalkDto {
   @MaxLength(80)
   refMimeType?: string;
 
-  @ApiPropertyOptional({ description: 'Existing Sarvam cloned voice ID.' })
+  @ApiPropertyOptional({ description: 'Account-owned voice handle returned by this API.' })
   @ValidateIf((_, v) => v !== undefined)
-  @IsString()
-  @MaxLength(200)
+  @IsUUID()
   voiceId?: string;
 
   @ApiPropertyOptional({ maxLength: 1000 })

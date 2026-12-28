@@ -6,6 +6,7 @@ import { JourneyShell } from '@/components/journey-shell';
 import { PixelIcon } from '@/components/pixel-icon';
 import {
   JourneyButton,
+  ErrorState,
   ProgressBar,
   ScreenCard,
   ScreenSub,
@@ -16,11 +17,15 @@ import {
 import { JourneyFonts, JourneyRadii } from '@/constants/journey-theme';
 import { useJourney } from '@/context/journey-context';
 import { useTheme } from '@/context/theme-context';
+import { formatMeasure } from '@/services/display-units';
 
 export default function HydrationScreen() {
   const router = useRouter();
   const { palette } = useTheme();
-  const { waterL, addWaterMl, resetWater, targets, updateTarget } = useJourney();
+  const { waterL, addWaterMl, resetWater, targets, onboarding, wellnessError, reloadWellness } = useJourney();
+  const water = (ml: number) => formatMeasure(ml, 'water', onboarding.draft.settings.unitSystem);
+  const [pendingGoal, setPendingGoal] = React.useState<number | null>(null);
+  const goal = pendingGoal ?? targets.waterGoalL;
   const pct = Math.min(100, Math.round((waterL / Math.max(0.5, targets.waterGoalL)) * 100));
   const filledCount = Math.min(10, Math.round((waterL / Math.max(0.5, targets.waterGoalL)) * 10));
 
@@ -39,11 +44,12 @@ export default function HydrationScreen() {
         }
       />
       <StatHero
-        value={waterL.toFixed(2).replace(/\.00$/, '.0')}
-        unit={`of ${targets.waterGoalL.toFixed(1)} L`}
+        value={water(waterL * 1000)}
+        unit={`of ${water(targets.waterGoalL * 1000)}`}
         color={palette.textPrimary}
       />
       <ProgressBar pct={pct} large color={palette.metrics.water} />
+      {wellnessError ? <ErrorState message={wellnessError} onRetry={reloadWellness} /> : null}
 
       <ScreenCard style={{ gap: 12 }}>
         <View style={styles.glasses}>
@@ -65,17 +71,17 @@ export default function HydrationScreen() {
           <Pressable
             onPress={() => addWaterMl(-250)}
             style={[styles.quickBtn, { backgroundColor: palette.cardSoft, borderColor: palette.border }]}>
-            <Text style={[styles.quickText, { color: palette.textSecondary }]}>−250</Text>
+            <Text style={[styles.quickText, { color: palette.textSecondary }]}>−{water(250)}</Text>
           </Pressable>
           <Pressable
             onPress={() => addWaterMl(250)}
             style={[styles.quickBtn, { backgroundColor: palette.cardSoft, borderColor: palette.borderStrong }]}>
-            <Text style={[styles.quickText, { color: palette.textPrimary }]}>+250 ml</Text>
+            <Text style={[styles.quickText, { color: palette.textPrimary }]}>+{water(250)}</Text>
           </Pressable>
           <Pressable
             onPress={() => addWaterMl(500)}
             style={[styles.quickBtn, { backgroundColor: palette.cardSoft, borderColor: palette.borderStrong }]}>
-            <Text style={[styles.quickText, { color: palette.textPrimary }]}>+500 ml</Text>
+            <Text style={[styles.quickText, { color: palette.textPrimary }]}>+{water(500)}</Text>
           </Pressable>
         </View>
         <Pressable onPress={resetWater} style={styles.resetBtn}>
@@ -86,11 +92,16 @@ export default function HydrationScreen() {
       <ScreenCard>
         <StepperControl
           label="Daily water goal"
-          value={`${targets.waterGoalL.toFixed(1)} L`}
-          onDec={() => updateTarget('waterGoalL', Math.max(1, Math.round((targets.waterGoalL - 0.25) * 100) / 100))}
-          onInc={() => updateTarget('waterGoalL', Math.min(6, Math.round((targets.waterGoalL + 0.25) * 100) / 100))}
+          value={water(goal * 1000)}
+          onDec={() => { if (!onboarding.saving) setPendingGoal(Math.max(1, goal - 0.25)); }}
+          onInc={() => { if (!onboarding.saving) setPendingGoal(Math.min(6, goal + 0.25)); }}
           accent={palette.textPrimary}
         />
+        {pendingGoal !== null && <JourneyButton label={onboarding.saving ? 'Saving…' : 'Save water goal'} onPress={async () => {
+          if (onboarding.get().saving) return;
+          if (await onboarding.saveWaterGoal(pendingGoal)) setPendingGoal(null);
+        }} />}
+        {onboarding.error ? <ErrorState message={onboarding.error} /> : null}
       </ScreenCard>
 
       <ScreenSub center>Hydration contributes live to your Recovery Readiness score.</ScreenSub>

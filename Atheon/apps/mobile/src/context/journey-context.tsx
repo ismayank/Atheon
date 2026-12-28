@@ -1,18 +1,22 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import {
-  ChatMessage,
   FoodDbItem,
   GOAL_PRESETS,
   GoalKey,
-  INITIAL_FOOD_DB,
   LoggedMealItem,
-  MuscleGroup,
-  WorkoutExerciseItem,
 } from '@/data/mock-data';
 import { useAccountMeals } from '@/hooks/use-account-meals';
+import { useAccountWorkout } from '@/hooks/use-account-workout';
+import { activateReminderOwner } from '@/services/reminders';
+import { useAccountDay } from '@/hooks/use-account-day';
+import { useDeviceConsent } from '@/hooks/use-device-consent';
+import { accountDate } from '@/services/account-day';
+import { wellnessDay } from '@/services/wellness-day';
 import {
-  apiHooks,
   authApi,
+  bindApiSession,
+  currentApiSession,
+  unbindApiSession,
   AuthPurpose,
   AuthTokens,
   AuthUser,
@@ -20,7 +24,7 @@ import {
   wellnessApi,
 } from '@/services/api-hooks';
 import { HealthSummary } from '@/services/permissions';
-import { CoachContextSnapshot, sarvamAi, SarvamLanguageCode } from '@/services/sarvam-ai';
+import type { SarvamLanguageCode } from '@/services/sarvam-ai';
 import { secureAuthStorage } from '@/services/secure-auth';
 import { offlineStorage } from '@/services/storage';
 import { useOnboarding } from './use-onboarding';
@@ -69,7 +73,7 @@ function dobFromAge(ageStr: string): string | null {
   return `${birthYear}-01-01`;
 }
 
-type JourneyContextValue = {
+type JourneyContextValue = ReturnType<typeof useAccountWorkout> & {
   // Auth
   email: string;
   setEmail: (v: string) => void;
@@ -77,9 +81,10 @@ type JourneyContextValue = {
   setOtpChallenge: (c: { email: string; purpose: AuthPurpose } | null) => void;
   authUser: AuthUser | null;
   authTokens: AuthTokens | null;
-  setAuthSession: (user: AuthUser, tokens: AuthTokens) => void;
-  clearAuthSession: () => void;
+  setAuthSession: (user: AuthUser, tokens: AuthTokens) => Promise<void>;
+  clearAuthSession: () => Promise<void>;
   logout: () => Promise<void>;
+  logoutAll: () => Promise<void>;
 
   // Profile (synced with backend API)
   profilePhotoUri: string | null;
@@ -96,7 +101,12 @@ type JourneyContextValue = {
   healthConnect: boolean;
   setHealthConnect: (v: boolean) => void;
   healthSummary: HealthSummary | null;
-  setHealthSummary: (s: HealthSummary | null) => void;
+  setHealthSummary: (s: HealthSummary | null) => Promise<boolean>;
+  wellnessError: string;
+  accountDay: string;
+  consentError: string;
+  reloadWellness: () => Promise<boolean>;
+  distanceMeters: number | null;
   micEnabled: boolean;
   setMicEnabled: (v: boolean) => void;
 
@@ -108,24 +118,6 @@ type JourneyContextValue = {
   updateTarget: (key: keyof Targets, value: number) => void;
 
   // Live Workout
-  exercises: WorkoutExerciseItem[];
-  addExercise: (
-    name: string,
-    muscle: MuscleGroup,
-    initialSet?: { weightKg: number; reps: number; done?: boolean },
-  ) => void;
-  addSet: (exerciseId: string, weightKg: number, reps: number) => void;
-  toggleSetDone: (exerciseId: string, setId: string) => void;
-  updateSet: (exerciseId: string, setId: string, weightKg: number, reps: number) => void;
-  removeSet: (exerciseId: string, setId: string) => void;
-  workoutDone: boolean;
-  finishWorkout: () => void;
-
-  // Overload
-  nextBenchWeightKg: number;
-  setNextBenchWeightKg: (w: number) => void;
-  overloadAccepted: boolean;
-  acceptOverload: () => void;
 
   // Steps
   steps: number;
@@ -134,12 +126,13 @@ type JourneyContextValue = {
 
   // Food & Nutrition
   foodDb: FoodDbItem[];
-  addCustomFood: (item: Omit<FoodDbItem, 'id'>) => void;
+  catalogError: string;
+  reloadCatalog: () => void;
   loggedMeals: LoggedMealItem[];
   mealsReady: boolean;
   mealsError: string;
   reloadMeals: () => void;
-  addMealItem: (item: Omit<LoggedMealItem, 'id'>) => Promise<void>;
+  addMealItem: (item: Omit<LoggedMealItem, 'id'>, saveToCatalog?: boolean) => Promise<void>;
   removeMealItem: (id: string) => Promise<void>;
   nutritionTotals: { kcal: number; p: number; c: number; f: number };
 
@@ -152,22 +145,15 @@ type JourneyContextValue = {
 
   // Hydration
   waterL: number;
-  addWaterMl: (ml: number) => void;
+  addWaterMl: (ml: number, quickAdd?: boolean) => Promise<boolean>;
   resetWater: () => void;
 
   // Computed Analytics
-  todayVolumeKg: number;
-  totalWeeklyVolumeKg: number;
-  sessionsCount: number;
-  muscleSplit: { label: MuscleGroup; pct: number }[];
-  coachSnapshot: CoachContextSnapshot;
+  workoutVolumeKg: number;
 
   // AI Chat & Language
   appLanguage: SarvamLanguageCode;
   setAppLanguage: (lang: SarvamLanguageCode) => void;
-  chatMessages: ChatMessage[];
-  chatLoading: boolean;
-  sendCoachMessage: (prompt: string) => Promise<void>;
 };
 
 const JourneyContext = createContext<JourneyContextValue | null>(null);
@@ -177,6 +163,7 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
   const [otpChallenge, setOtpChallenge] = useState<{ email: string; purpose: AuthPurpose } | null>(null);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [authTokens, setAuthTokens] = useState<AuthTokens | null>(null);
+  const [sessionKey, setSessionKey] = useState<string>();
   const sessionEpoch = React.useRef(0);
   const [sessionRestored, setSessionRestored] = useState(false);
   const [profileError, setProfileError] = useState('');
@@ -186,34 +173,28 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [dateOfBirth, setDateOfBirth] = useState<string | null>(null);
 
-  const [healthConnect, setHealthConnect] = useState(false);
-  const [healthSummary, setHealthSummary] = useState<HealthSummary | null>(null);
-  const [micEnabled, setMicEnabled] = useState(false);
+  const consent = useDeviceConsent(authUser?.id);
 
-  const onboarding = useOnboarding(authUser?.id, authTokens?.accessToken);
+  const onboarding = useOnboarding(authUser?.id, sessionKey);
   const { goal } = onboarding.draft;
   const targets = useMemo(() => ({ ...onboarding.draft.targets, workoutDays: GOAL_PRESETS[goal].workoutDays }), [onboarding.draft.targets, goal]);
 
-  const [exercises, setExercises] = useState<WorkoutExerciseItem[]>([]);
-  const workoutItemSequence = React.useRef(0);
-  const [workoutDone, setWorkoutDone] = useState(false);
-  const [nextBenchWeightKg, setNextBenchWeightKg] = useState(0);
-  const [overloadAccepted, setOverloadAccepted] = useState(false);
+  const workout = useAccountWorkout(sessionKey);
+  const { exercises } = workout;
 
-  const [steps, setSteps] = useState(0);
+  const timezone = onboarding.draft.settings.timezone;
+  const day = useAccountDay(timezone);
+  const owner = authUser?.id;
+  const daily = useMemo(() => wellnessDay(wellnessApi, sessionKey, day,
+    () => currentApiSession()?.user.id === owner && accountDate(timezone) === day), [sessionKey, day, timezone, owner]);
+  const wellness = React.useSyncExternalStore(daily.subscribe, daily.get, daily.get);
+  const { steps: effectiveSteps, sleepHours, soreness, waterL } = wellness;
+  useEffect(() => { if (sessionKey) void daily.reloadWellness(); }, [daily, sessionKey]);
 
-  const [foodDb, setFoodDb] = useState<FoodDbItem[]>(INITIAL_FOOD_DB);
-  const meals = useAccountMeals(authTokens?.accessToken);
+  const meals = useAccountMeals(sessionKey, day, timezone);
   const { loggedMeals } = meals;
 
-  const [sleepHours, setSleepHours] = useState(0);
-  const [soreness, setSoreness] = useState<'Low' | 'Moderate' | 'High'>();
-
-  const [waterL, setWaterL] = useState(0);
-
   const [appLanguage, setAppLanguageState] = useState<SarvamLanguageCode>('en-IN');
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
-  const [chatLoading, setChatLoading] = useState(false);
 
   const refreshUserFromApi = React.useCallback(async (token?: string) => {
     const epoch = sessionEpoch.current;
@@ -225,12 +206,9 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
     try {
       setProfileLoaded(false);
       setProfileError('');
-      const [prof, bodyRes, actRes, hydRes, recRes] = await Promise.allSettled([
+      const [prof, bodyRes] = await Promise.allSettled([
         profileApi.getProfile(token),
         wellnessApi.getBodyHistory(token, 1),
-        wellnessApi.getDailyActivity(token),
-        wellnessApi.getDailyHydration(token),
-        wellnessApi.getRecoveryHistory(token, 1),
       ]);
 
       if (epoch !== sessionEpoch.current) return;
@@ -283,33 +261,26 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
         return merged;
       });
 
-      if (actRes.status === 'fulfilled') {
-        setSteps(actRes.value.activity?.steps ?? 0);
-      }
-      if (hydRes.status === 'fulfilled' && hydRes.value) {
-        const ml = Number(hydRes.value.totalMl ?? hydRes.value.amountMl ?? 0);
-        if (Number.isFinite(ml) && ml >= 0) {
-          setWaterL(Math.round((ml / 1000) * 100) / 100);
-        }
-      }
-      if (recRes.status === 'fulfilled' && recRes.value) {
-        const items = Array.isArray(recRes.value)
-          ? recRes.value
-          : recRes.value.items ?? [];
-        const latest = items[0];
-        if (latest?.sleepMinutes != null) {
-          setSleepHours(Math.round((Number(latest.sleepMinutes) / 60) * 10) / 10);
-        }
-        if (latest?.soreness != null) {
-          const s = Number(latest.soreness);
-          setSoreness(s >= 7 ? 'High' : s >= 4 ? 'Moderate' : 'Low');
-        }
-      }
     } catch (e) {
       if (epoch === sessionEpoch.current) setProfileError(e instanceof Error ? e.message : 'Could not load your profile.');
     } finally {
       if (epoch === sessionEpoch.current) setProfileLoaded(true);
     }
+  }, []);
+
+  const clearAuthSession = React.useCallback(async (remindersCleared = false) => {
+    unbindApiSession();
+    avatarSession.current = null;
+    sessionEpoch.current++;
+    setSessionRestored(true);
+    setAuthUser(null);
+    setAuthTokens(null);
+    setSessionKey(undefined);
+    setOtpChallenge(null);
+    setProfileDetails(DEFAULT_PROFILE_DETAILS);
+    setDateOfBirth(null);
+    setProfileLoaded(true);
+    await Promise.all([secureAuthStorage.clearSession(), remindersCleared ? undefined : activateReminderOwner()]);
   }, []);
 
   // Restore saved session & offline logs in a single parallel batch on startup.
@@ -335,6 +306,8 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
             if (parsed?.user?.id && parsed.user.email && parsed?.tokens?.accessToken) {
               sessionEpoch.current++;
               avatarSession.current = parsed.tokens.accessToken;
+              bindApiSession(parsed, setAuthTokens, clearAuthSession);
+              setSessionKey(parsed.tokens.accessToken);
               setAuthUser({ ...parsed.user, avatarUrl: null });
               setAuthTokens(parsed.tokens);
               setEmail(parsed.user.email);
@@ -347,8 +320,10 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
         setAppLanguageState(savedLang);
         setSessionRestored(true);
         if (restoredToken) {
+          void activateReminderOwner(currentApiSession()?.user.id).catch(() => setProfileError('Could not reconcile device reminders.'));
           void refreshUserFromApi(restoredToken);
         } else {
+          void activateReminderOwner().catch(() => setProfileError('Could not clear device reminders.'));
           setProfileLoaded(true);
         }
       },
@@ -356,7 +331,7 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, [refreshUserFromApi]);
+  }, [refreshUserFromApi, clearAuthSession]);
 
   const setAppLanguage = (lang: SarvamLanguageCode) => {
     setAppLanguageState(lang);
@@ -365,8 +340,6 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
 
   const setGoal = onboarding.setGoal;
   const updateTarget = (key: keyof Targets, value: number) => onboarding.edit({ targets: { ...onboarding.get().draft.targets, [key]: value } });
-
-  const effectiveSteps = healthSummary?.steps ?? steps;
 
   const nutritionTotals = useMemo(() => {
     return loggedMeals.reduce(
@@ -380,32 +353,14 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
     );
   }, [loggedMeals]);
 
-  const todayVolumeKg = useMemo(() => {
-    return Math.round(
+  const workoutVolumeKg = useMemo(() => {
+    return Math.round(100 *
       exercises.reduce(
         (sum, ex) =>
           sum + ex.sets.reduce((s, set) => s + (set.done ? set.weightKg * set.reps : 0), 0),
         0,
       ),
-    );
-  }, [exercises]);
-
-  const totalWeeklyVolumeKg = todayVolumeKg;
-  const sessionsCount = workoutDone ? 1 : 0;
-
-  const muscleSplit = useMemo(() => {
-    const counts: Record<MuscleGroup, number> = {
-      Chest: 0, Back: 0, Legs: 0, Arms: 0, Shoulders: 0,
-    };
-    for (const ex of exercises) {
-      const vol = ex.sets.reduce((s, set) => s + (set.done ? set.weightKg * set.reps : 0), 0);
-      counts[ex.muscle] = (counts[ex.muscle] ?? 0) + vol;
-    }
-    const total = Math.max(1, Object.values(counts).reduce((a, b) => a + b, 0));
-    return (['Chest', 'Back', 'Legs', 'Arms', 'Shoulders'] as MuscleGroup[]).map((label) => ({
-      label,
-      pct: Math.round((counts[label] / total) * 100),
-    }));
+    ) / 100;
   }, [exercises]);
 
   const readinessScore = useMemo(() => {
@@ -416,93 +371,29 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
     return Math.max(25, Math.min(99, Math.round(sleepScore * 0.88 + hydrationBonus - sorenessPenalty)));
   }, [sleepHours, waterL, targets.waterGoalL, soreness]);
 
-  const coachSnapshot: CoachContextSnapshot = useMemo(
-    () => ({
-      goalName: GOAL_PRESETS[goal].name,
-      kcalTarget: targets.kcal,
-      kcalConsumed: nutritionTotals.kcal,
-      proteinTarget: targets.p,
-      proteinConsumed: nutritionTotals.p,
-      steps: effectiveSteps,
-      stepGoal: targets.stepGoal,
-      waterL,
-      waterGoalL: targets.waterGoalL,
-      sleepHours,
-      readiness: readinessScore,
-      totalVolumeKg: totalWeeklyVolumeKg,
-      sessionsCount,
-    }),
-    [
-      goal,
-      targets,
-      nutritionTotals,
-      effectiveSteps,
-      waterL,
-      sleepHours,
-      readinessScore,
-      totalWeeklyVolumeKg,
-      sessionsCount,
-    ],
-  );
-
-  const sendCoachMessage = async (prompt: string) => {
-    const epoch = sessionEpoch.current;
-    const text = prompt.trim();
-    if (!text) return;
-
-    const userMsg: ChatMessage = { id: `u-${Date.now()}`, role: 'user', text };
-    setChatMessages((prev) => [...prev, userMsg]);
-    setChatLoading(true);
-    try {
-      const res = await sarvamAi.chatWithCoach(text, coachSnapshot, appLanguage);
-      if (epoch !== sessionEpoch.current) return;
-      setChatMessages((prev) => [
-        ...prev,
-        { id: `t-${Date.now()}`, role: 'tool', text: res.toolLabel },
-        { id: `a-${Date.now() + 1}`, role: 'assistant', text: res.reply },
-      ]);
-    } finally {
-      if (epoch === sessionEpoch.current) setChatLoading(false);
-    }
-  };
-
-  const resetActivity = () => {
-    setExercises([]); setWorkoutDone(false); setNextBenchWeightKg(0); setOverloadAccepted(false);
-    setSteps(0); setWaterL(0); setSleepHours(0); setSoreness(undefined); setHealthSummary(null);
-    setFoodDb(INITIAL_FOOD_DB); setChatMessages([]); setChatLoading(false);
-  };
-
-  const setAuthSession = (user: AuthUser, tokens: AuthTokens) => {
+  const setAuthSession = async (user: AuthUser, tokens: AuthTokens) => {
+    await activateReminderOwner(user.id);
+    await secureAuthStorage.saveSession(JSON.stringify({ user: { ...user, avatarUrl: null }, tokens }));
+    bindApiSession({ user, tokens }, setAuthTokens, clearAuthSession);
+    setSessionKey(tokens.accessToken);
     avatarSession.current = tokens.accessToken;
     sessionEpoch.current++;
     setSessionRestored(true);
     setProfileDetails(DEFAULT_PROFILE_DETAILS);
     setDateOfBirth(null);
-    if (user.id !== authUser?.id) resetActivity();
     setAuthUser(user);
     setAuthTokens(tokens);
     setEmail(user.email);
     setProfileLoaded(false);
-    secureAuthStorage.saveSession(JSON.stringify({ user: { ...user, avatarUrl: null }, tokens }));
     void refreshUserFromApi(tokens.accessToken);
   };
 
-  const clearAuthSession = () => {
-    avatarSession.current = null;
-    sessionEpoch.current++;
-    setSessionRestored(true);
-    resetActivity();
-    setAuthUser(null);
-    setAuthTokens(null);
-    setProfileDetails(DEFAULT_PROFILE_DETAILS);
-    setDateOfBirth(null);
-    setProfileLoaded(true);
-    secureAuthStorage.clearSession();
-  };
-
   const logout = async () => {
-    const refreshToken = authTokens?.refreshToken;
-    clearAuthSession();
+    const session = currentApiSession();
+    const refreshToken = session?.tokens.refreshToken;
+    await activateReminderOwner();
+    if (currentApiSession()?.user.id !== session?.user.id) throw new Error('Account changed.');
+    await clearAuthSession(true);
     await offlineStorage.clearAll();
     if (refreshToken) {
       try {
@@ -531,10 +422,19 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
     setAuthSession,
     clearAuthSession,
     logout,
+    logoutAll: async () => {
+      if (!sessionKey) throw new Error('Sign in first.');
+      await authApi.logoutAll(sessionKey);
+      await activateReminderOwner();
+      if (currentApiSession()?.user.id !== authUser?.id) throw new Error('Account changed.');
+      await clearAuthSession(true);
+      await offlineStorage.clearAll();
+    },
     profilePhotoUri: authUser?.avatarUrl ?? null,
     saveProfilePhoto: async (uri) => {
       if (!authUser || !authTokens) throw new Error('Sign in to change your profile photo.');
-      const token = authTokens.accessToken;
+      const token = sessionKey;
+      if (!token) throw new Error('Sign in to change your profile photo.');
       if (avatarSession.current !== token) throw new Error('Account changed.');
       const { user } = await profileApi.updateProfile(token, { avatarUrl: uri });
       if (avatarSession.current !== token) throw new Error('Account changed.');
@@ -569,7 +469,7 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
           : {}),
       });
       if (epoch !== sessionEpoch.current) throw new Error('Account changed.');
-      if (nextWeight !== undefined && Number.isFinite(nextWeight) && nextWeight > 0) {
+      if (nextWeight !== undefined && Number.isFinite(nextWeight) && nextWeight > 0 && nextWeight !== Number(profileDetails.weightKg)) {
         await wellnessApi.logBodyMetric(token, { weightKg: nextWeight });
       }
 
@@ -584,181 +484,35 @@ export function JourneyProvider({ children }: { children: React.ReactNode }) {
       setProfileDetails(saved);
       setAuthUser((prev) => prev && epoch === sessionEpoch.current ? { ...prev, displayName: cleanName || prev.displayName } : prev);
     },
-    healthConnect,
-    setHealthConnect: (v) => {
-      setHealthConnect(v);
-      apiHooks.syncPermissions(v, micEnabled);
-    },
-    healthSummary,
-    setHealthSummary,
-    micEnabled,
-    setMicEnabled: (v) => {
-      setMicEnabled(v);
-      apiHooks.syncPermissions(healthConnect, v);
-    },
+    ...consent,
+    accountDay: day,
+    healthSummary: wellness.healthSummary,
+    setHealthSummary: daily.setHealthSummary,
+    wellnessError: wellness.wellnessError,
+    reloadWellness: daily.reloadWellness,
+    distanceMeters: wellness.distanceMeters,
     goal,
     onboarding,
     setGoal,
     targets,
     updateTarget,
-    exercises,
-    addExercise: (name, muscle, initialSet) => {
-      const trimmed = name.trim();
-      if (!trimmed) return;
-      const sequence = ++workoutItemSequence.current;
-      setExercises((prev) => [
-        ...prev,
-        {
-          id: `ex-${sequence}`,
-          name: trimmed,
-          muscle,
-          targetSets: 3,
-          sets: [
-            {
-              id: `s-${sequence}`,
-              weightKg: initialSet ? Math.max(0, initialSet.weightKg) : 20,
-              reps: initialSet ? Math.max(1, initialSet.reps) : 10,
-              done: initialSet?.done ?? false,
-            },
-          ],
-        },
-      ]);
-    },
-    addSet: (exerciseId, weightKg, reps) => {
-      const setId = `s-${++workoutItemSequence.current}`;
-      setExercises((prev) =>
-        prev.map((ex) =>
-          ex.id === exerciseId
-            ? {
-                ...ex,
-                sets: [
-                  ...ex.sets,
-                  { id: setId, weightKg, reps, done: false },
-                ],
-              }
-            : ex,
-        ),
-      );
-    },
-    toggleSetDone: (exerciseId, setId) => {
-      setExercises((prev) =>
-        prev.map((ex) =>
-          ex.id === exerciseId
-            ? {
-                ...ex,
-                sets: ex.sets.map((s) => (s.id === setId ? { ...s, done: !s.done } : s)),
-              }
-            : ex,
-        ),
-      );
-    },
-    updateSet: (exerciseId, setId, weightKg, reps) => {
-      setExercises((prev) =>
-        prev.map((ex) =>
-          ex.id === exerciseId
-            ? {
-                ...ex,
-                sets: ex.sets.map((s) =>
-                  s.id === setId ? { ...s, weightKg: Math.max(0, weightKg), reps: Math.max(1, reps) } : s,
-                ),
-              }
-            : ex,
-        ),
-      );
-    },
-    removeSet: (exerciseId, setId) => {
-      setExercises((prev) =>
-        prev.map((ex) =>
-          ex.id === exerciseId ? { ...ex, sets: ex.sets.filter((s) => s.id !== setId) } : ex,
-        ),
-      );
-    },
-    workoutDone,
-    finishWorkout: () => {
-      setWorkoutDone(true);
-      apiHooks.finishWorkoutSession();
-    },
-    nextBenchWeightKg,
-    setNextBenchWeightKg: (w) => {
-      setNextBenchWeightKg(Math.max(0, Math.round(w * 2) / 2));
-      setOverloadAccepted(false);
-    },
-    overloadAccepted,
-    acceptOverload: () => {
-      setOverloadAccepted(true);
-      apiHooks.acceptOverloadSuggestion(nextBenchWeightKg);
-    },
+    ...workout,
     steps: effectiveSteps,
-    addSteps: (delta) => {
-      setHealthSummary(null);
-      setSteps((prev) => {
-        const next = Math.max(0, prev + delta);
-        if (authTokens?.accessToken) {
-          void wellnessApi.syncActivity(authTokens.accessToken, next).catch(() => {});
-        }
-        return next;
-      });
-    },
-    setSteps: (v) => {
-      setHealthSummary(null);
-      const next = Math.max(0, v);
-      setSteps(next);
-      if (authTokens?.accessToken) {
-        void wellnessApi.syncActivity(authTokens.accessToken, next).catch(() => {});
-      }
-    },
-    foodDb,
-    addCustomFood: (item) => {
-      const created: FoodDbItem = { ...item, id: `custom-${Date.now()}` };
-      setFoodDb((prev) => [created, ...prev]);
-    },
+    addSteps: daily.addSteps,
+    setSteps: daily.setSteps,
     ...meals,
     nutritionTotals,
     sleepHours,
-    setSleepHours: (h) => {
-      const next = Math.max(3, Math.min(12, Math.round(h * 10) / 10));
-      setSleepHours(next);
-      if (authTokens?.accessToken) {
-        void wellnessApi
-          .logRecovery(authTokens.accessToken, {
-            sleepMinutes: Math.round(next * 60),
-          })
-          .catch(() => {});
-      }
-    },
+    setSleepHours: daily.setSleepHours,
     soreness,
-    setSoreness: (s) => {
-      setSoreness(s);
-      if (authTokens?.accessToken) {
-        const level = s === 'High' ? 8 : s === 'Moderate' ? 5 : 2;
-        void wellnessApi
-          .logRecovery(authTokens.accessToken, { soreness: level })
-          .catch(() => {});
-      }
-    },
+    setSoreness: daily.setSoreness,
     readinessScore,
     waterL,
-    addWaterMl: (ml) => {
-      setWaterL((prev) =>
-        Math.max(0, Math.min(6, Math.round((prev + ml / 1000) * 100) / 100)),
-      );
-      if (authTokens?.accessToken && ml > 0) {
-        void wellnessApi.logHydration(authTokens.accessToken, ml).catch(() => {});
-      } else {
-        apiHooks.logWater(ml);
-      }
-    },
-    resetWater: () => setWaterL(0),
-    todayVolumeKg,
-    totalWeeklyVolumeKg,
-    sessionsCount,
-    muscleSplit,
-    coachSnapshot,
+    addWaterMl: daily.addWaterMl,
+    resetWater: daily.resetWater,
+    workoutVolumeKg,
     appLanguage,
     setAppLanguage,
-    chatMessages,
-    chatLoading,
-    sendCoachMessage,
   };
 
   return <JourneyContext.Provider value={value}>{children}</JourneyContext.Provider>;

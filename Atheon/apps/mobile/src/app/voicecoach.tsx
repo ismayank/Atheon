@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useFocusEffect, useIsFocused } from 'expo-router';
+import { useVoiceReply } from '@/context/voice-reply-context';
 import {
   Modal,
   Platform,
@@ -16,6 +18,7 @@ import { JourneyFonts, PixelFonts, Radii, Space } from '@/constants/journey-them
 import { useJourney } from '@/context/journey-context';
 import { useTheme } from '@/context/theme-context';
 import { useLiveAudio } from '@/hooks/use-live-audio';
+import { formatMeasure } from '@/services/display-units';
 import {
   playWavBase64,
   SARVAM_LANGUAGES,
@@ -185,8 +188,9 @@ function CoachChiptuneWave({
 
 export default function VoiceCoachScreen() {
   const { palette, reduceMotion } = useTheme();
-  const { coachSnapshot, appLanguage, setAppLanguage, exercises, addSet, addExercise } =
+  const { micEnabled, appLanguage, setAppLanguage, exercises, addSet, addExercise, onboarding } =
     useJourney();
+  const units = onboarding.draft.settings.unitSystem;
   const {
     isRecording,
     levels,
@@ -206,24 +210,23 @@ export default function VoiceCoachScreen() {
   const [langModalOpen, setLangModalOpen] = useState(false);
   const [micModalOpen, setMicModalOpen] = useState(false);
 
-  const [thinking, setThinking] = useState(false);
-  const [isSpeaking, setIsSpeaking] = useState(false);
-  const [replyText, setReplyText] = useState(
-    'Ask a question or say a set like "Bench press 60 kg 8 reps". Pause to send, or interrupt anytime.',
-  );
-  const [transcript, setTranscript] = useState('');
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [cachedAudio, setCachedAudio] = useState<{
-    text: string;
-    lang: string;
-    audioBase64: string;
-  } | null>(null);
+  const { chat, thinking, setThinking, isSpeaking, setIsSpeaking, replyText, setReplyText,
+    transcript, setTranscript, errorMsg, setErrorMsg, cachedAudio, setCachedAudio, turnIdRef } = useVoiceReply();
+  const focused = useIsFocused();
+  useEffect(() => { void chat.restore(); }, [chat]);
+  const micFocused = useRef(false);
+  useFocusEffect(useCallback(() => {
+    micFocused.current = true;
+    return () => {
+      micFocused.current = false;
+      void cancelRecording();
+    };
+  }, [cancelRecording]));
 
   const hasSpokenRef = useRef(false);
   const lastSpeechAtRef = useRef(0);
   const autoSubmittingRef = useRef(false);
   const micGrantedOnceRef = useRef(false);
-  const turnIdRef = useRef(0);
 
   const currentLang =
     SARVAM_LANGUAGES.find((l) => l.code === appLanguage) ?? SARVAM_LANGUAGES[0];
@@ -250,20 +253,20 @@ export default function VoiceCoachScreen() {
 
   const showError = useCallback((raw: string) => {
     setErrorMsg(classifyError(raw).message);
-  }, []);
+  }, [setErrorMsg]);
 
   const stopSpeakingNow = useCallback(() => {
     turnIdRef.current += 1;
-    stopAudioPlayback();
+    stopAudioPlayback('voice');
     setIsSpeaking(false);
-  }, []);
+  }, [setIsSpeaking, turnIdRef]);
 
   const playReply = useCallback(
     async (text: string, turnId: number) => {
       setIsSpeaking(true);
       const tts = await sarvamAi.speakText(text, appLanguage, () => {
         if (turnIdRef.current === turnId) setIsSpeaking(false);
-      });
+      }, 'voice');
       if (turnIdRef.current !== turnId) return;
       if (tts.audioBase64) {
         setCachedAudio({ text, lang: appLanguage, audioBase64: tts.audioBase64 });
@@ -273,7 +276,7 @@ export default function VoiceCoachScreen() {
         if (tts.error) showError(tts.error);
       }
     },
-    [appLanguage, showError],
+    [appLanguage, showError, setCachedAudio, setIsSpeaking, turnIdRef],
   );
 
   // Unified submit: automatically logs workout sets OR answers via Coach Chat!
@@ -318,14 +321,13 @@ export default function VoiceCoachScreen() {
                 ex.name.toLowerCase().includes(s.exercise.toLowerCase()) ||
                 s.exercise.toLowerCase().includes(ex.name.toLowerCase()),
             );
-            if (match) {
-              addSet(match.id, weight, s.reps);
-            } else {
-              addExercise(s.exercise, 'Chest', { weightKg: weight, reps: s.reps });
-            }
+            const saved = match ? await addSet(match.id, weight, s.reps, true)
+              : await addExercise(s.exercise, 'Chest', { weightKg: weight, reps: s.reps, done: true });
+            if (turnIdRef.current !== myTurn) return;
+            if (!saved) { showError('Set not confirmed. Check your workout before retrying.'); return; }
           }
           const summary = `Logged ${parsed.sets
-            .map((s) => `${s.exercise} ${s.weightKg ?? 0} kg for ${s.reps} reps`)
+            .map((s) => `${s.exercise}${s.weightKg == null ? '' : ` ${formatMeasure(s.weightKg, 'weight', units)}`} for ${s.reps} reps`)
             .join(', ')}.`;
           setReplyText(summary);
           setThinking(false);
@@ -334,15 +336,17 @@ export default function VoiceCoachScreen() {
         }
       }
 
-      const res = await sarvamAi.chatWithCoach(heard, coachSnapshot, appLanguage);
+      const reply = await chat.send(heard, appLanguage);
       if (turnIdRef.current !== myTurn) return;
-      setReplyText(res.reply);
-      if (res.toolLabel.includes('unreachable')) {
-        showError(res.reply);
+      if (!reply) {
+        showError(chat.snapshot().error || 'Coach is busy. Try again.');
         return;
       }
+      setReplyText(reply);
       setThinking(false);
-      await playReply(res.reply, myTurn);
+      await playReply(reply, myTurn);
+    } catch (e) {
+      if (turnIdRef.current === myTurn) showError(e instanceof Error ? e.message : 'Could not complete this turn.');
     } finally {
       if (turnIdRef.current === myTurn) setThinking(false);
       autoSubmittingRef.current = false;
@@ -351,12 +355,14 @@ export default function VoiceCoachScreen() {
     addExercise,
     addSet,
     appLanguage,
-    coachSnapshot,
+    chat,
+    units,
     exercises,
     playReply,
     showError,
     stopRecording,
     thinking,
+    turnIdRef, setReplyText, setTranscript, setThinking, setErrorMsg,
   ]);
 
   const startListening = useCallback(
@@ -367,12 +373,13 @@ export default function VoiceCoachScreen() {
       lastSpeechAtRef.current = 0;
       autoSubmittingRef.current = false;
       const ok = await startRecording(deviceId ?? selectedMicId);
+      if (!micFocused.current) { await cancelRecording(); return false; }
       if (ok) {
         micGrantedOnceRef.current = true;
       }
       return ok;
     },
-    [selectedMicId, startRecording, stopSpeakingNow],
+    [selectedMicId, startRecording, stopSpeakingNow, setErrorMsg, cancelRecording],
   );
 
   // Auto-submit after the user speaks and pauses for 1.6s!
@@ -401,7 +408,7 @@ export default function VoiceCoachScreen() {
   // Voice barge-in on web: interrupt the bot automatically if user speaks over it!
   useEffect(() => {
     if (
-      !isSpeaking ||
+      !focused || !isSpeaking || !micEnabled ||
       Platform.OS !== 'web' ||
       !micGrantedOnceRef.current ||
       typeof navigator === 'undefined' ||
@@ -475,13 +482,7 @@ export default function VoiceCoachScreen() {
       if (stream) stream.getTracks().forEach((t) => t.stop());
       if (ctx) ctx.close().catch(() => {});
     };
-  }, [isSpeaking, selectedMicId, startListening]);
-
-  useEffect(() => {
-    return () => {
-      stopAudioPlayback();
-    };
-  }, []);
+  }, [focused, isSpeaking, micEnabled, selectedMicId, startListening]);
 
   const handleSelectMic = async (deviceId: string) => {
     setSelectedMicId(deviceId);
@@ -528,7 +529,7 @@ export default function VoiceCoachScreen() {
       try {
         await playWavBase64(cachedAudio.audioBase64, () => {
           if (turnIdRef.current === myTurn) setIsSpeaking(false);
-        });
+        }, 'voice');
         return;
       } catch {
         if (turnIdRef.current === myTurn) setIsSpeaking(false);

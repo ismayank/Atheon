@@ -114,7 +114,7 @@ export default function VerifyCodeScreen() {
         setResent(true);
       } else {
         const { user, tokens } = await authApi.verifyOtp(email, purpose, code);
-        setAuthSession(user, tokens);
+        await setAuthSession(user, tokens);
         setOtpChallenge(null);
       }
     } catch (e) {

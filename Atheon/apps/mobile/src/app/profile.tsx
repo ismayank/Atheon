@@ -14,6 +14,8 @@ import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 
 import { AppIcon } from '@/components/app-icon';
+import { DeleteAccount } from '@/components/delete-account';
+import { ProfileReminders } from '@/components/profile-reminders';
 import { GlassSurface } from '@/components/glass-surface';
 import { JourneyShell } from '@/components/journey-shell';
 import { PipMascot } from '@/components/pip-mascot';
@@ -26,6 +28,9 @@ import { useTheme } from '@/context/theme-context';
 import { GOAL_PRESETS } from '@/data/mock-data';
 import { useT } from '@/i18n';
 import { SARVAM_LANGUAGES } from '@/services/sarvam-ai';
+import { saveAccountExport } from '@/services/save-account-export';
+import { formatMeasure, measurementField } from '@/services/display-units';
+import { currentApiSession } from '@/services/api-hooks';
 import { offlineStorage } from '@/services/storage';
 
 const PHOTO_SIZE = 256;
@@ -70,6 +75,12 @@ async function cropAndResizeTo256(
 }
 
 export default function ProfileScreen() {
+  const { authUser, onboarding } = useJourney();
+  const system = onboarding.draft.settings.unitSystem;
+  return <AccountProfile key={`${authUser?.id}:${system}`} system={system} />;
+}
+
+function AccountProfile({ system }: { system: 'METRIC' | 'IMPERIAL' }) {
   const router = useRouter();
   const {
     palette,
@@ -82,15 +93,13 @@ export default function ProfileScreen() {
   } = useTheme();
   const {
     authUser,
+    authTokens,
     goal,
     targets,
     logout,
+    logoutAll,
     healthConnect,
     micEnabled,
-    loggedMeals,
-    steps,
-    waterL,
-    sleepHours,
     profilePhotoUri,
     saveProfilePhoto,
     profileDetails,
@@ -98,15 +107,15 @@ export default function ProfileScreen() {
     appLanguage,
     setAppLanguage,
   } = useJourney();
-  const { showToast, resetRewards } = useRewards();
+  const { showToast } = useRewards();
   const { t, font } = useT();
 
   const [draft, setDraft] = useState<Partial<ProfileDetails>>({});
   const displayName =
     draft.displayName ?? (authUser?.displayName || profileDetails.displayName);
   const age = draft.age ?? profileDetails.age;
-  const heightCm = draft.heightCm ?? profileDetails.heightCm;
-  const weightKg = draft.weightKg ?? profileDetails.weightKg;
+  const height = measurementField(profileDetails.heightCm, draft.heightCm, 'length', system);
+  const weight = measurementField(profileDetails.weightKg, draft.weightKg, 'weight', system);
 
   const updateDraft = (patch: Partial<ProfileDetails>) => {
     setDraft((prev) => ({ ...prev, ...patch }));
@@ -119,14 +128,15 @@ export default function ProfileScreen() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [saveError, setSaveError] = useState('');
+  const [revoking, setRevoking] = useState(false);
+  const [revokeError, setRevokeError] = useState('');
 
   const [photoSheetOpen, setPhotoSheetOpen] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoError, setPhotoError] = useState('');
 
-  const [waterReminder, setWaterReminder] = useState(false);
-  const [workoutReminder, setWorkoutReminder] = useState(false);
-  const [bedtimeReminder, setBedtimeReminder] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportStatus, setExportStatus] = useState('');
 
   const handlePhotoPick = async (source: 'library' | 'camera') => {
     setPhotoSheetOpen(false);
@@ -219,8 +229,8 @@ export default function ProfileScreen() {
     const errors: Record<string, string> = {};
     const cleanName = displayName.trim();
     const ageNum = Number(age.trim());
-    const heightNum = Number(heightCm.trim());
-    const weightNum = Number(weightKg.trim());
+    const heightNum = height.canonical;
+    const weightNum = weight.canonical;
 
     if (!cleanName) errors.displayName = 'Enter your name';
     else if (cleanName.length > 40) errors.displayName = 'Max 40 characters';
@@ -229,20 +239,18 @@ export default function ProfileScreen() {
       errors.age = '13–120 yrs';
     }
     if (
-      !heightCm.trim() ||
       !Number.isFinite(heightNum) ||
       heightNum < 100 ||
       heightNum > 250
     ) {
-      errors.heightCm = '100–250 cm';
+      errors.heightCm = `${formatMeasure(100, 'length', system)} – ${formatMeasure(250, 'length', system)}`;
     }
     if (
-      !weightKg.trim() ||
       !Number.isFinite(weightNum) ||
       weightNum < 25 ||
       weightNum > 300
     ) {
-      errors.weightKg = '25–300 kg';
+      errors.weightKg = `${formatMeasure(25, 'weight', system)} – ${formatMeasure(300, 'weight', system)}`;
     }
 
     setFieldErrors(errors);
@@ -258,8 +266,8 @@ export default function ProfileScreen() {
       await saveProfileDetails({
         displayName: cleanName,
         age: String(ageNum),
-        heightCm: String(Math.round(heightNum)),
-        weightKg: String(Math.round(weightNum * 10) / 10),
+        heightCm: String(heightNum),
+        weightKg: String(weightNum),
       });
       setDraft({});
       setSaveState('saved');
@@ -274,55 +282,73 @@ export default function ProfileScreen() {
     }
   };
 
-  const handleExport = () => {
-    const payload = {
-      exportedAt: new Date().toISOString(),
-      goal,
-      targets,
-      steps,
-      waterL,
-      sleepHours,
-      mealsCount: loggedMeals.length,
-    };
-    showToast(`Data ready (${Object.keys(payload).length} sections exported)`);
+  const handleExport = async () => {
+    if (!authUser || !authTokens || exporting) return;
+    setExporting(true);
+    setExportStatus('');
+    try {
+      setExportStatus(await saveAccountExport(authUser.id, authTokens.accessToken));
+    } catch (e) {
+      setExportStatus(e instanceof Error ? e.message : 'Could not export your records.');
+    } finally {
+      setExporting(false);
+    }
   };
 
-  const handleConfirmSignOut = () => {
+  const handleSignOutAll = () => {
+    const message = 'Sign out everywhere and clear the offline cache on this device? Device-only data may be lost, but your account records remain. Other devices must sign in again when their current access token expires.';
     const run = async () => {
-      await logout();
-      router.replace('/');
+      setRevoking(true);
+      setRevokeError('');
+      try {
+        if (currentApiSession()?.user.id !== authUser?.id) throw new Error('Account changed.');
+        await logoutAll();
+        router.replace('/');
+      }
+      catch (e) { setRevokeError(e instanceof Error ? e.message : 'Could not sign out all devices. Try again.'); }
+      finally { setRevoking(false); }
     };
     if (Platform.OS === 'web') {
-      run();
+      if (window.confirm(message)) void run();
+    } else {
+      Alert.alert('Sign out of all devices?', message, [
+        { text: 'Cancel', style: 'cancel' }, { text: 'Sign out all devices', style: 'destructive', onPress: run },
+      ]);
+    }
+  };
+
+  const handleSignOut = (clearDevice: boolean) => {
+    const title = clearDevice ? 'Clear device data and sign out?' : 'Sign out?';
+    const message = clearDevice
+      ? 'Clear the Atheon offline cache for all users on this device and sign out? Local drafts and device-only rewards may be lost. Your account, server records, and any exported files will remain.'
+      : 'Sign out of this device? Atheon will also try to clear its local cache. Your server account will remain.';
+    const run = async () => {
+      setRevoking(true);
+      setRevokeError('');
+      try {
+        if (currentApiSession()?.user.id !== authUser?.id) throw new Error('Account changed.');
+        if (clearDevice) await offlineStorage.clearAllStrict();
+        if (currentApiSession()?.user.id !== authUser?.id) throw new Error('Account changed.');
+        await logout();
+        router.replace('/');
+      } catch {
+        setRevokeError(clearDevice
+          ? 'Could not finish clearing this device. Please try again.'
+          : 'Could not finish signing out. Please try again.');
+      } finally {
+        setRevoking(false);
+      }
+    };
+    if (Platform.OS === 'web') {
+      if (window.confirm(message)) void run();
       return;
     }
     Alert.alert(
-      'Sign out?',
-      'This revokes your session and clears SecureStore and cached offline data.',
+      title,
+      message,
       [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Sign out', style: 'destructive', onPress: run },
-      ],
-    );
-  };
-
-  const handleDeleteAccount = () => {
-    const run = async () => {
-      await offlineStorage.clearAll();
-      resetRewards();
-      await logout();
-      router.replace('/');
-    };
-    if (Platform.OS === 'web') {
-      run();
-      return;
-    }
-    Alert.alert(
-      'Delete local account data?',
-      'All cached logs, quests and session tokens on this device will be removed.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete', style: 'destructive', onPress: run },
+        { text: clearDevice ? 'Clear and sign out' : 'Sign out', style: 'destructive', onPress: run },
       ],
     );
   };
@@ -571,7 +597,7 @@ export default function ProfileScreen() {
 
         <View style={styles.gridRow}>
           <View style={styles.fieldCol}>
-            <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>Height (cm)</Text>
+            <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>Height ({height.unit})</Text>
             <TextInput
               style={[
                 styles.input,
@@ -581,17 +607,17 @@ export default function ProfileScreen() {
                   color: palette.textPrimary,
                 },
               ]}
-              value={heightCm}
-              onChangeText={(v) => updateDraft({ heightCm: v.replace(/[^0-9]/g, '') })}
-              placeholder="176"
+              value={height.text}
+              onChangeText={(v) => updateDraft({ heightCm: v.replace(/[^0-9.]/g, '') })}
+              placeholder={system === 'IMPERIAL' ? '69.3' : '176'}
               placeholderTextColor={
                 mode === 'day'
                   ? 'rgba(17, 24, 39, 0.18)'
                   : 'rgba(255, 255, 255, 0.18)'
               }
-              keyboardType="number-pad"
-              maxLength={3}
-              accessibilityLabel="Height in centimetres"
+              keyboardType="decimal-pad"
+              maxLength={7}
+              accessibilityLabel={system === 'IMPERIAL' ? 'Height in inches' : 'Height in centimetres'}
             />
             {fieldErrors.heightCm ? (
               <Text style={[styles.fieldErr, { color: palette.accent }]}>
@@ -601,7 +627,7 @@ export default function ProfileScreen() {
           </View>
 
           <View style={styles.fieldCol}>
-            <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>Weight (kg)</Text>
+            <Text style={[styles.fieldLabel, { color: palette.textSecondary }]}>Weight ({weight.unit})</Text>
             <TextInput
               style={[
                 styles.input,
@@ -611,17 +637,17 @@ export default function ProfileScreen() {
                   color: palette.textPrimary,
                 },
               ]}
-              value={weightKg}
+              value={weight.text}
               onChangeText={(v) => updateDraft({ weightKg: v.replace(/[^0-9.]/g, '') })}
-              placeholder="72"
+              placeholder={system === 'IMPERIAL' ? '159' : '72'}
               placeholderTextColor={
                 mode === 'day'
                   ? 'rgba(17, 24, 39, 0.18)'
                   : 'rgba(255, 255, 255, 0.18)'
               }
               keyboardType="decimal-pad"
-              maxLength={5}
-              accessibilityLabel="Weight in kilograms"
+              maxLength={7}
+              accessibilityLabel={system === 'IMPERIAL' ? 'Weight in pounds' : 'Weight in kilograms'}
             />
             {fieldErrors.weightKg ? (
               <Text style={[styles.fieldErr, { color: palette.accent }]}>
@@ -640,55 +666,7 @@ export default function ProfileScreen() {
         ) : null}
       </ScreenCard>
 
-      {/* Optional Reminders — labeled Coming soon */}
-      <ScreenCard style={{ gap: 6 }}>
-        <ScreenLabel>Optional Reminders</ScreenLabel>
-        <View style={styles.toggleRow}>
-          <View style={styles.toggleMeta}>
-            <Text style={[styles.toggleLabel, { color: palette.textPrimary }]}>Water reminders</Text>
-            <Text style={[styles.soonBadge, { color: palette.textSecondary, borderColor: palette.border }]}>
-              Coming soon
-            </Text>
-          </View>
-          <Switch
-            value={waterReminder}
-            onValueChange={setWaterReminder}
-            disabled
-            trackColor={switchTrack}
-            thumbColor={palette.textSecondary}
-          />
-        </View>
-        <View style={styles.toggleRow}>
-          <View style={styles.toggleMeta}>
-            <Text style={[styles.toggleLabel, { color: palette.textPrimary }]}>Workout reminders</Text>
-            <Text style={[styles.soonBadge, { color: palette.textSecondary, borderColor: palette.border }]}>
-              Coming soon
-            </Text>
-          </View>
-          <Switch
-            value={workoutReminder}
-            onValueChange={setWorkoutReminder}
-            disabled
-            trackColor={switchTrack}
-            thumbColor={palette.textSecondary}
-          />
-        </View>
-        <View style={styles.toggleRow}>
-          <View style={styles.toggleMeta}>
-            <Text style={[styles.toggleLabel, { color: palette.textPrimary }]}>Bedtime reminders</Text>
-            <Text style={[styles.soonBadge, { color: palette.textSecondary, borderColor: palette.border }]}>
-              Coming soon
-            </Text>
-          </View>
-          <Switch
-            value={bedtimeReminder}
-            onValueChange={setBedtimeReminder}
-            disabled
-            trackColor={switchTrack}
-            thumbColor={palette.textSecondary}
-          />
-        </View>
-      </ScreenCard>
+      <ProfileReminders key={authUser?.id} owner={authUser?.id} disabled={revoking} />
 
       {/* Shortcuts */}
       <ScreenCard style={{ gap: 2 }}>
@@ -721,9 +699,15 @@ export default function ProfileScreen() {
         disabled={saveState === 'saving'}
         onPress={() => void validateAndSaveProfile()}
       />
-      <GameButton label="Export My Data" tone="neutral" onPress={handleExport} />
-      <GameButton label="Sign Out" tone="neutral" onPress={handleConfirmSignOut} />
-      <GameButton label="Delete Account Data" tone="neutral" onPress={handleDeleteAccount} />
+      <ScreenSub>Export your stored profile, fitness records, and coach history as JSON. This file contains private health information. It excludes device-only data and provider voice assets.</ScreenSub>
+      <GameButton label={exporting ? 'Exporting…' : 'Export account records'} tone="neutral" disabled={!authTokens || exporting || revoking} onPress={handleExport} />
+      {exportStatus ? <Text accessibilityLiveRegion="polite" style={{ color: palette.text }}>{exportStatus}</Text> : null}
+      <ScreenSub>Clearing this device does not delete your account or server records.</ScreenSub>
+      <GameButton label="Clear device cache & sign out" tone="neutral" disabled={exporting || revoking} onPress={() => handleSignOut(true)} />
+      <GameButton label="Sign out" tone="neutral" disabled={exporting || revoking} onPress={() => handleSignOut(false)} />
+      <GameButton label="Sign out of all devices" tone="neutral" disabled={exporting || revoking} onPress={handleSignOutAll} />
+      {revokeError ? <Text accessibilityRole="alert" style={{ color: palette.text }}>{revokeError}</Text> : null}
+      <DeleteAccount key={`delete-${authUser?.id}`} disabled={exporting || revoking} setBusy={setRevoking} />
 
       <ScreenSub center>
         ATEHON tracks fitness estimates for personal wellness only and does not provide medical advice.

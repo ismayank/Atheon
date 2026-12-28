@@ -5,6 +5,9 @@ import {
   CatalogDto,
   CreateExerciseDto,
   HistoryDto,
+  JourneyExerciseDto,
+  JourneySetDto,
+  WorkingWeightDto,
   LogSetDto,
   PlanDto,
   StartDto,
@@ -26,6 +29,16 @@ describe('training request validation', () => {
       { name: ' ', primaryMuscleGroup: 'ABS', type: 'STRENGTH' },
     ],
     [StartDto, { userId: uuid }],
+    [WorkingWeightDto, { weightKg: -1 }],
+    [JourneySetDto, { reps: 2.5, weightKg: 12, done: true }],
+    [
+      JourneyExerciseDto,
+      {
+        name: 'Press',
+        muscle: 'CHEST',
+        initialSet: { reps: 2, weightKg: 12, done: 'no' },
+      },
+    ],
     [
       CreateExerciseDto,
       {

@@ -16,6 +16,11 @@ async function getDb() {
   return dbPromise;
 }
 
+async function clearAllStrict(): Promise<void> {
+  const db = await getDb();
+  await db.execAsync('DELETE FROM kv_store;');
+}
+
 /**
  * Native iOS/Android offline persistence backed by expo-sqlite.
  */
@@ -75,10 +80,10 @@ export const offlineStorage = {
     await db.runAsync('DELETE FROM kv_store WHERE key = ?', [key]);
   },
 
+  clearAllStrict,
   async clearAll(): Promise<void> {
     try {
-      const db = await getDb();
-      await db.execAsync('DELETE FROM kv_store;');
+      await clearAllStrict();
     } catch {
       // Ignore
     }

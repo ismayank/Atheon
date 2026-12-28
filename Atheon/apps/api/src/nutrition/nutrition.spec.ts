@@ -49,6 +49,7 @@ describe('nutrition HTTP contract', () => {
         {
           provide: PrismaService,
           useValue: {
+            user: { findUnique: async () => ({ isActive: true }) },
             nutritionEntry: entries,
             userSettings: settings,
             nutritionTargets: targets,

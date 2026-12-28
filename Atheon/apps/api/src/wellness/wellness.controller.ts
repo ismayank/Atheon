@@ -8,6 +8,7 @@ import {
   DateQuery,
   HistoryQuery,
   HydrationDto,
+  WaterCorrectionDto,
   RecoveryDto,
 } from './wellness.dto.js';
 import { WellnessService } from './wellness.service.js';
@@ -30,6 +31,16 @@ export class WellnessController {
     return this.quests.complete(userId, date, kind);
   }
 
+  @Put('quests/rest/:date')
+  restDay(@CurrentUser() userId: string, @Param('date') date: string) {
+    return this.quests.setRestDay(userId, date, true);
+  }
+
+  @Put('quests/rest/:date/cancel')
+  cancelRest(@CurrentUser() userId: string, @Param('date') date: string) {
+    return this.quests.setRestDay(userId, date, false);
+  }
+
   @Post('activity/sync')
   syncActivity(@CurrentUser() userId: string, @Body() dto: ActivityDto) {
     return this.service.syncActivity(userId, dto);
@@ -48,6 +59,11 @@ export class WellnessController {
   @Get('hydration/daily')
   hydrationDaily(@CurrentUser() userId: string, @Query() query: DateQuery) {
     return this.service.hydrationDaily(userId, query.date);
+  }
+
+  @Post('hydration/correction')
+  correctWater(@CurrentUser() userId: string, @Body() dto: WaterCorrectionDto) {
+    return this.service.correctWater(userId, dto);
   }
 
   @Get('hydration/history')

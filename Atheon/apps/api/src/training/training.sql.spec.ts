@@ -198,4 +198,69 @@ describe('training on disposable PostgreSQL', () => {
       performance: [],
     });
   }, 30000);
+
+  it('resumes drafts, persists set edits, and applies an owned completed exercise target to its next workout', async () => {
+    const session = await training.start(alice, {});
+    const row = await training.journeyExercise(alice, session.id, {
+      name: 'Bench press',
+      muscle: 'CHEST',
+    });
+    const active = (await training.active(alice))!;
+    const set = active.exercises[0].sets[0];
+    expect(set.isCompleted).toBe(false);
+    await expect(
+      training.workingWeight(alice, session.id, row.id, 32),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(
+      training.saveSet(
+        bob,
+        session.id,
+        row.id,
+        { reps: 1, done: true, weightKg: 5 },
+        set.id,
+      ),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await training.saveSet(
+      alice,
+      session.id,
+      row.id,
+      { reps: 8, weightKg: 30.25, done: true },
+      set.id,
+    );
+    await training.saveSet(alice, session.id, row.id, {
+      reps: 6,
+      weightKg: 35,
+      done: false,
+    });
+    const second = (await training.session(alice, session.id)).exercises[0]
+      .sets[1];
+    await training.removeSet(alice, session.id, row.id, second.id);
+    await training.end(alice, session.id, 'COMPLETED');
+    await expect(
+      training.removeSet(alice, session.id, row.id, set.id),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await expect(
+      training.workingWeight(bob, session.id, row.id, 80),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await training.workingWeight(alice, session.id, row.id, 32.75);
+    const historic = (await training.history(alice, page))[0].exercises[0];
+    expect(Number(historic.nextWeightKg)).toBe(32.75);
+    expect(historic.sets.map((s) => [s.reps, Number(s.weightKg)])).toEqual([
+      [8, 30.25],
+    ]);
+    for (const [user, weight] of [
+      [alice, 32.75],
+      [bob, 0],
+    ] as const) {
+      const next = await training.start(user, {});
+      await training.journeyExercise(user, next.id, {
+        name: 'bench press',
+        muscle: 'CHEST',
+      });
+      const draft = (await training.session(user, next.id)).exercises[0];
+      expect(draft.exerciseId).toBe(bench);
+      expect(Number(draft.sets[0].weightKg)).toBe(weight);
+      expect(draft.sets[0].isCompleted).toBe(false);
+    }
+  }, 30000);
 });

@@ -184,12 +184,14 @@ export function ScreenCard({
 export function ScreenChip({
   label,
   active = false,
+  disabled = false,
   color,
   onPress,
 }: {
   label: string;
   dark?: boolean;
   active?: boolean;
+  disabled?: boolean;
   color?: string;
   onPress?: () => void;
 }) {
@@ -205,6 +207,8 @@ export function ScreenChip({
     return (
       <Pressable
         onPress={onPress}
+        disabled={disabled}
+        accessibilityState={{ disabled }}
         accessibilityRole="button"
         style={({ pressed }) => [...chipStyle, pressed && styles.pressed]}>
         <Text style={textStyle}>{label}</Text>

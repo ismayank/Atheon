@@ -1,4 +1,6 @@
 import { Platform } from 'react-native';
+import { accountDate } from './account-day';
+import { sleepMinutesForDay } from './sensor-sleep';
 import {
   getRecordingPermissionsAsync,
   requestRecordingPermissionsAsync,
@@ -93,10 +95,16 @@ export async function requestMicrophoneAccess(): Promise<PermissionResult> {
   }
 }
 
-function getTodayRange() {
+function getTodayRange(timezone: string | null) {
   const end = new Date();
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
+  const target = accountDate(timezone, end.getTime());
+  let lo = end.getTime() - 48 * 3600000, hi = end.getTime();
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (accountDate(timezone, mid) < target) lo = mid + 1;
+    else hi = mid;
+  }
+  const start = new Date(lo);
   return { start, end };
 }
 
@@ -104,7 +112,7 @@ function getTodayRange() {
  * Checks whether Health Connect (Android) or Apple HealthKit (iOS) is available
  * and already granted on the current device. Never throws on Web or Expo Go.
  */
-export async function getHealthStatus(): Promise<PermissionResult> {
+export async function getHealthStatus(timezone: string | null = null): Promise<PermissionResult> {
   if (Platform.OS === 'web') {
     return {
       state: 'unavailable',
@@ -124,11 +132,11 @@ export async function getHealthStatus(): Promise<PermissionResult> {
       }
       await hc.initialize();
       const granted = await hc.getGrantedPermissions();
-      const hasSteps = granted.some(
-        (p) => p.accessType === 'read' && p.recordType === 'Steps',
+      const hasReading = granted.some(
+        (p) => p.accessType === 'read' && ['Steps', 'ActiveCaloriesBurned', 'SleepSession'].includes(p.recordType),
       );
-      if (hasSteps) {
-        const summary = await readAndroidHealthSummary(hc);
+      if (hasReading) {
+        const summary = await readAndroidHealthSummary(hc, timezone);
         return { state: 'granted', summary };
       }
       return { state: 'undetermined' };
@@ -150,7 +158,8 @@ export async function getHealthStatus(): Promise<PermissionResult> {
           message: 'Apple Health is not available on this iOS device.',
         };
       }
-      return { state: 'undetermined' };
+      const summary = await readIosHealthSummary(hk, timezone);
+      return { state: 'granted', summary };
     } catch {
       return {
         state: 'unavailable',
@@ -166,7 +175,7 @@ export async function getHealthStatus(): Promise<PermissionResult> {
  * Requests real Health Connect (Android) or HealthKit (iOS) read permissions
  * and fetches today's steps, active calories, and sleep duration.
  */
-export async function requestHealthAccess(): Promise<PermissionResult> {
+export async function requestHealthAccess(timezone: string | null = null): Promise<PermissionResult> {
   if (Platform.OS === 'web') {
     return {
       state: 'unavailable',
@@ -203,7 +212,7 @@ export async function requestHealthAccess(): Promise<PermissionResult> {
           message: 'Health Connect permissions were not granted.',
         };
       }
-      const summary = await readAndroidHealthSummary(hc);
+      const summary = await readAndroidHealthSummary(hc, timezone);
       return {
         state: 'granted',
         message: 'Connected to Health Connect.',
@@ -240,7 +249,7 @@ export async function requestHealthAccess(): Promise<PermissionResult> {
           message: 'Apple Health permissions were not granted.',
         };
       }
-      const summary = await readIosHealthSummary(hk);
+      const summary = await readIosHealthSummary(hk, timezone);
       return {
         state: 'granted',
         message: 'Connected to Apple Health.',
@@ -259,8 +268,9 @@ export async function requestHealthAccess(): Promise<PermissionResult> {
 
 async function readAndroidHealthSummary(
   hc: typeof import('react-native-health-connect'),
+  timezone: string | null,
 ): Promise<HealthSummary> {
-  const { start, end } = getTodayRange();
+  const { start, end } = getTodayRange(timezone);
   const timeRangeFilter = {
     operator: 'between' as const,
     startTime: start.toISOString(),
@@ -272,22 +282,16 @@ async function readAndroidHealthSummary(
   let sleepMinutes: number | null = null;
 
   try {
-    const stepRecords = await hc.readRecords('Steps', { timeRangeFilter });
-    steps = stepRecords.records.reduce((sum, r) => sum + (r.count ?? 0), 0);
+    const total = await hc.aggregateRecord({ recordType: 'Steps', timeRangeFilter });
+    steps = total.dataOrigins?.length && Number.isFinite(total.COUNT_TOTAL) ? total.COUNT_TOTAL : null;
   } catch {
     steps = null;
   }
 
   try {
-    const calRecords = await hc.readRecords('ActiveCaloriesBurned', {
-      timeRangeFilter,
-    });
-    activeCalories = Math.round(
-      calRecords.records.reduce(
-        (sum, r) => sum + (r.energy?.inKilocalories ?? 0),
-        0,
-      ),
-    );
+    const total = await hc.aggregateRecord({ recordType: 'ActiveCaloriesBurned', timeRangeFilter });
+    const kcal = total.ACTIVE_CALORIES_TOTAL?.inKilocalories;
+    activeCalories = total.dataOrigins?.length && Number.isFinite(kcal) ? Math.round(kcal) : null;
   } catch {
     activeCalories = null;
   }
@@ -301,12 +305,7 @@ async function readAndroidHealthSummary(
         endTime: end.toISOString(),
       },
     });
-    const totalMs = sleepRecords.records.reduce((sum, r) => {
-      const s = new Date(r.startTime).getTime();
-      const e = new Date(r.endTime).getTime();
-      return sum + Math.max(0, e - s);
-    }, 0);
-    sleepMinutes = Math.round(totalMs / 60000);
+    sleepMinutes = sleepMinutesForDay(sleepRecords.records.map(r => [Date.parse(r.startTime), Date.parse(r.endTime)]), +start, +end);
   } catch {
     sleepMinutes = null;
   }
@@ -316,8 +315,9 @@ async function readAndroidHealthSummary(
 
 async function readIosHealthSummary(
   hk: typeof import('@kingstinct/react-native-healthkit'),
+  timezone: string | null,
 ): Promise<HealthSummary> {
-  const { start, end } = getTodayRange();
+  const { start, end } = getTodayRange(timezone);
   let steps: number | null = null;
   let activeCalories: number | null = null;
   let sleepMinutes: number | null = null;
@@ -354,10 +354,8 @@ async function readIosHealthSummary(
       'HKCategoryTypeIdentifierSleepAnalysis',
       { filter: { date: { startDate: sleepStart, endDate: end } }, limit: 100 },
     );
-    const totalMs = samples.reduce((sum, s) => {
-      return sum + Math.max(0, s.endDate.getTime() - s.startDate.getTime());
-    }, 0);
-    sleepMinutes = Math.round(totalMs / 60000);
+    sleepMinutes = sleepMinutesForDay(samples.filter(s => [1, 3, 4, 5].includes(s.value))
+      .map(s => [+s.startDate, +s.endDate]), +start, +end);
   } catch {
     sleepMinutes = null;
   }

@@ -48,6 +48,11 @@ export default function PermissionsScreen() {
   const {
     authUser,
     logout,
+    healthConnect,
+    micEnabled,
+    wellnessError,
+    consentError,
+    onboarding,
     setHealthConnect,
     healthSummary,
     setHealthSummary,
@@ -62,35 +67,36 @@ export default function PermissionsScreen() {
   const [micBusy, setMicBusy] = useState(false);
 
   const healthTitle = Platform.OS === 'ios' ? 'Apple Health' : 'Health Connect';
+  const timezone = onboarding.draft.settings.timezone;
 
   useEffect(() => {
     let active = true;
     (async () => {
-      const [hRes, mRes] = await Promise.all([
-        getHealthStatus(),
-        getMicrophoneStatus(),
-      ]);
+      if (!healthConnect) { setHealthState('undetermined'); return; }
+      const hRes = await getHealthStatus(timezone);
       if (!active) return;
 
       setHealthState(hRes.state);
-      setHealthConnect(hRes.state === 'granted');
-      if (hRes.summary) setHealthSummary(hRes.summary);
       if (hRes.message) setHealthMsg(hRes.message);
-
-      setMicState(mRes.state);
-      setMicEnabled(mRes.state === 'granted');
-      if (mRes.message) setMicMsg(mRes.message);
     })();
     return () => {
       active = false;
     };
-  }, [setHealthConnect, setHealthSummary, setMicEnabled]);
+  }, [healthConnect, timezone]);
+  useEffect(() => {
+    let active = true;
+    void getMicrophoneStatus().then(res => {
+      if (!active) return;
+      setMicState(!micEnabled && res.state === 'granted' ? 'undetermined' : res.state);
+      if (res.message) setMicMsg(res.message);
+    });
+    return () => { active = false; };
+  }, [micEnabled]);
 
   const handleHealthPress = async () => {
     if (healthState === 'granted') {
       setHealthState('undetermined');
       setHealthConnect(false);
-      setHealthSummary(null);
       setHealthMsg(
         `Disconnected ${healthTitle} in ATEHON. To revoke system access, open device Settings.`,
       );
@@ -100,10 +106,10 @@ export default function PermissionsScreen() {
     setHealthBusy(true);
     setHealthMsg('');
     try {
-      const res = await requestHealthAccess();
+      const res = await requestHealthAccess(timezone);
       setHealthState(res.state);
       setHealthConnect(res.state === 'granted');
-      if (res.summary) setHealthSummary(res.summary);
+      if (res.summary) await setHealthSummary(res.summary);
       if (res.message) setHealthMsg(res.message);
     } finally {
       setHealthBusy(false);
@@ -208,7 +214,16 @@ export default function PermissionsScreen() {
             </View>
           )}
         </Pressable>
-        {healthMsg ? <Text style={[styles.noteText, { color: palette.textSecondary }]}>{healthMsg}</Text> : null}
+        {healthConnect && healthState === 'granted' && <JourneyButton label={healthBusy ? 'Syncing…' : 'Sync today’s readings'} onPress={async () => {
+          if (healthBusy) return;
+          setHealthBusy(true);
+          try {
+            const res = await getHealthStatus(timezone);
+            if (res.summary && await setHealthSummary(res.summary)) setHealthMsg('Sync complete.');
+            else setHealthMsg(res.message || 'No readings were synced.');
+          } finally { setHealthBusy(false); }
+        }} />}
+        {wellnessError || healthMsg ? <Text style={[styles.noteText, { color: palette.textSecondary }]}>{wellnessError || healthMsg}</Text> : null}
       </View>
 
       <View style={styles.group}>
@@ -252,6 +267,7 @@ export default function PermissionsScreen() {
       </View>
 
       <View style={styles.chips}>
+        {consentError ? <Text accessibilityRole="alert" style={{ color: palette.textPrimary }}>{consentError}</Text> : null}
         <ScreenChip label="Saaras STT" active />
         <ScreenChip label="Bulbul TTS" active />
       </View>

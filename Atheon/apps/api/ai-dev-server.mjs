@@ -131,7 +131,7 @@ const server = http.createServer(async (req, res) => {
         dictateModel: 'dictate-v1-2026-11-11',
         visionModel: 'gemma4',
         docAiModel: 'sarvam-vision-v1',
-        voiceCloningAvailable: true,
+        voiceCloningAvailable: false,
         supportedLanguages: SUPPORTED_LANGUAGES,
         rateLimit: { max: RATE_LIMIT_MAX, windowMs: RATE_WINDOW_MS },
       });
@@ -549,8 +549,9 @@ const server = http.createServer(async (req, res) => {
         temperature: 0.2,
       });
 
-      const raw = response.choices?.[0]?.message?.content?.trim() ?? '[]';
+      const raw = response.choices?.[0]?.message?.content?.trim() ?? '';
       const match = raw.match(/\[[\s\S]*\]/);
+      if (!match) return sendJson(res, 502, { message: 'Meal parser did not return an item list.' });
       let items = [];
       if (match) {
         try {
@@ -798,77 +799,8 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
-    if (req.method === 'POST' && url === '/api/v1/ai/voice-clone/peptalk') {
-      const {
-        consent = false,
-        refAudioBase64 = '',
-        refMimeType = 'audio/mp4',
-        voiceId = '',
-        summaryText = '',
-        language = 'en-IN',
-      } = await readJson(req);
-      if (!consent) {
-        return sendJson(res, 400, {
-          message: 'Explicit voice cloning consent is required.',
-        });
-      }
-      const langCode = SUPPORTED_LANGUAGES.includes(language) ? language : 'en-IN';
-      const langName = LANGUAGE_NAMES[langCode] ?? 'English';
-      const scriptRes = await client.chat.completions({
-        model: 'sarvam-105b-conversations',
-        messages: [
-          {
-            role: 'system',
-            content: `Write a short, energetic, encouraging 2-sentence weekly fitness pep talk in ${langName} (${langCode}). Keep it under 280 characters.`,
-          },
-          { role: 'user', content: String(summaryText || 'Solid week of workouts and nutrition.') },
-        ],
-        max_tokens: 140,
-        temperature: 0.7,
-      });
-      const pepTalk =
-        scriptRes.choices?.[0]?.message?.content?.trim().slice(0, 900) ||
-        'Great consistency this week! Keep showing up and stay hydrated.';
-
-      let createdVoiceId = String(voiceId || '').trim() || undefined;
-      if (!createdVoiceId) {
-        const clean = String(refAudioBase64).includes(',')
-          ? String(refAudioBase64).split(',')[1]
-          : String(refAudioBase64);
-        const buf = Buffer.from(clean, 'base64');
-        if (buf.length < 100) {
-          return sendJson(res, 400, { message: 'Reference audio clip or voiceId is required.' });
-        }
-        const refFile = new File([buf], 'ref.m4a', { type: String(refMimeType).split(';')[0] || 'audio/mp4' });
-        const cloned = await client.voiceCloning.createVoice({
-          name: `atehon-${Date.now()}`,
-          language: langCode,
-          file: refFile,
-        });
-        createdVoiceId = cloned.data?.voice_id ?? cloned.voice_id;
-      }
-
-      const audioRes = await client.voiceCloning.convert({
-        voice_id: createdVoiceId,
-        text: pepTalk,
-        language_code: langCode,
-        output_audio_codec: 'wav',
-      });
-      return sendJson(res, 200, {
-        voiceId: createdVoiceId,
-        pepTalk,
-        audioBase64: audioRes.audios?.[0] ?? audioRes.audio ?? '',
-        mimeType: 'audio/wav',
-        language: langCode,
-        provider: 'sarvam-backend',
-      });
-    }
-
-    if (req.method === 'DELETE' && url.startsWith('/api/v1/ai/voice-clone/')) {
-      const voiceId = decodeURIComponent(url.replace('/api/v1/ai/voice-clone/', '').trim());
-      if (!voiceId) return sendJson(res, 400, { message: 'voiceId required' });
-      await client.voiceCloning.deleteVoice(voiceId);
-      return sendJson(res, 200, { deleted: true, voiceId, provider: 'sarvam-backend' });
+    if (url.startsWith('/api/v1/ai/voice-clone')) {
+      return sendJson(res, 503, { message: 'Voice clones require the authenticated Nest API and account storage.' });
     }
 
     return sendJson(res, 404, { message: `Not found: ${url}` });

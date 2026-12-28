@@ -106,7 +106,7 @@ All Sarvam API calls are proxied through `/api/v1/ai/*` on the NestJS API (prote
 | **`dictate-v1`** (Dictate) | `POST /ai/dictate-workout` | Single-step audio → transcript + structured strength sets (`exercise`, `reps`, `weightKg`) for hands-free gym logging. |
 | **`gemma4`** (Vision) | `POST /ai/analyze-meal-photo` | Estimates editable meal items and macros from food photos before logging. |
 | **`sarvam-vision-v1`** (Document AI) | `POST /ai/parse-plan-pdf` | Parses uploaded gym or diet plan PDFs into structured markdown. |
-| **Voice Library (Voice Cloning)** | `POST /ai/voice-clone/peptalk`<br>`DELETE /ai/voice-clone/:voiceId` | Consent-gated weekly recap pep talks in the user's cloned voice, with full deletion support. |
+| **Voice Library (Voice Cloning)** | `POST /ai/voice-clone/peptalk`<br>`GET /ai/voice-clone`<br>`DELETE /ai/voice-clone/:voiceId` | The authenticated API stores an account-owned deletion handle, not samples or generated audio. Analytics restores that handle after restart. Newly enrolled voices are removed if synthesis fails; an unconfirmed deletion remains available to retry. The standalone dev server cannot manage voices. |
 
 ---
 
@@ -377,7 +377,7 @@ Track everyday fitness habits.
 **Functionalities:**
 - Daily water intake.
 - Custom hydration targets.
-- Water consumption reminders.
+- Optional daily water, workout and bedtime reminders scheduled on iOS and Android with permission. Web does not schedule background reminders.
 - Workout consistency.
 - Sleep consistency.
 - Daily goal completion.
@@ -1031,10 +1031,12 @@ Atheon/
 
 - The mobile app uses the authenticated Nest API for training, nutrition, wellness, daily and weekly reports, profile and coaching. See the [mobile acceptance flow](./Atheon/apps/mobile/README.md#connected-ui-acceptance-flow) for a screen-by-screen verification sequence.
 
+- Profile exports stored account records (including profile, fitness history, saved plans and Coach messages) as JSON using `GET /api/v1/profile/export`. Web requests a download; iOS and Android save to a selected folder. Device-only drafts, credentials, and external provider assets are excluded. Profile’s confirmed local clear signs out without deleting the server account.
+- **Delete my account** is separate: sign in within the previous ten minutes, type `DELETE` and confirm to call `DELETE /api/v1/profile/account`. Session age is measured from OTP/Google sign-in, not token refresh. A transaction removes the authenticated account, its sessions, owned records and email OTP challenges. Enrolled or pending cloud voices block deletion until the voice lifecycle is resolved; the app does not claim to erase external provider data or exported files.
+
 **Pending / Requires device setup**
-- Device Google sign-in and health sync require platform configuration and a compatible native build. OS push notification scheduling is not implemented.
+- Device Google sign-in, health sync and native local reminder delivery require a compatible native build. Reminders do not require a push service; delivery time is best effort and subject to OS settings.
 - External food provider, photo-based logging and general model-directed tool execution. The current coach can read a seven-day summary with consent and preview logs, not mutate health records.
-- Full-account export; the Profile screen exports the weekly summary only.
 
 ## 14.3 Local Setup & Quick Start
 
@@ -1141,6 +1143,10 @@ All Sarvam API calls stay strictly server-side using `SARVAM_API_KEY`. NestJS ro
 
 Daily quest checkmarks and their XP/coins are saved by the authenticated API. `GET /api/v1/quests/daily` returns today's quests, the next reset time, and lifetime quest XP/coins. `PUT /api/v1/quests/daily/:date/:kind` uses the date from that response. A quest pays once per account per calendar day in the account's settings timezone (UTC if unset). Logging out does not delete completions. Older device-only checkmarks have no date and are not imported.
 
+Completing at least one quest counts the account day once towards the streak. A rest-only day preserves an existing streak but adds neither a day nor XP. Rest can be enabled or canceled for today, not retroactively. The five-day badge uses the longest streak, so a later missed day does not revoke it.
+
+Quick Add Water saves the 250 mL glass, its 10 XP / 5 coin bonus, and the once-a-day water quest together. New bonuses follow the account across devices. Historical device-only bonuses are still displayed on the original installation when available.
+
 Apply the `20261227130000_daily_quests` Prisma migration before deploying the updated API and app. To verify a test account in Supabase SQL Editor:
 
 ```sql
@@ -1149,3 +1155,23 @@ FROM daily_quest_completions q JOIN users u ON u.id = q."userId"
 WHERE u.email = 'your-test-account@example.com'
 ORDER BY q.date DESC, q.kind;
 ```
+
+### Voice logging and Coach playback
+
+In Food > Voice Log, speak or type a meal, then review the portions and estimated calories before confirming. Simple lists of catalog foods (for example, `2 rotis dal paneer`) can be parsed on-device. Free-form descriptions go to the AI meal parser.
+
+Choose a meal photo on web or mobile, or use **Take photo** on a phone. Photos go to the configured analysis service; results are previews until confirmed. In Food Search, **Add & Log** writes the meal and the reusable account-specific custom food together. Deleting the meal does not remove its catalog entry. Deploy `20261227171000_custom_foods` before the new client. Older custom meals remain logged but cannot reliably be distinguished from other manual entries for catalog backfill.
+
+A Voice Coach reply keeps playing when you switch modules. Tap the Coach tab during playback to return to the same reply and use **Stop audio**. The microphone is not kept listening on another tab. Signing out clears the voice session.
+
+### Saved PDF references and weekly pep talks
+
+Under **Food > Today**, upload a PDF (up to 10 MiB), review the extracted text, and select **Confirm and save plan**. **Saved plans** reopens the full text for the signed-in account on other devices. It does not log meals, schedule workouts, or change targets. Deploy migration `20261227140000_reference_plans` and rebuild existing native clients for the Expo document picker. Earlier previews were not stored and need to be uploaded again.
+
+Under **Reports > Weekly Pep Talk**, consent and record yourself speaking continuously for 10–15 seconds in a quiet place. The provider requires at least five seconds. Enrollment, subscription/access, and speech-generation errors are reported separately.
+
+### Session expiry and signing out
+
+For this release, deploy pending Prisma migrations to staging first, then deploy the matching API before updating web or native clients. The new working-weight, voice-clone and custom-food migrations do not recreate the previous device-only data. Rebuild native clients and test notification delivery, camera, health permissions and voice enrollment on installed builds. Older untracked provider voices cannot be attributed safely from the app; reconcile those separately with the provider administrator.
+
+Protected mobile requests share one refresh-token rotation on an access-token 401 and retry once. Network failures leave the session available for retry; a rejected refresh token returns the user to sign-in. In **Profile**, **Sign Out** affects this device; **Sign out of all devices** revokes all refresh sessions for the account. Already issued access tokens on other devices remain valid until their normal expiry.

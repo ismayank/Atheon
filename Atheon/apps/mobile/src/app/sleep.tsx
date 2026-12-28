@@ -6,6 +6,7 @@ import { JourneyShell } from '@/components/journey-shell';
 import { PixelIcon } from '@/components/pixel-icon';
 import {
   JourneyButton,
+  ErrorState,
   KeyValueRow,
   ScoreBadge,
   ScreenCard,
@@ -21,7 +22,7 @@ import { useTheme } from '@/context/theme-context';
 export default function SleepRecoveryScreen() {
   const router = useRouter();
   const { palette } = useTheme();
-  const { sleepHours, setSleepHours, soreness, setSoreness, readinessScore } = useJourney();
+  const { sleepHours, setSleepHours, soreness, setSoreness, readinessScore, wellnessError, reloadWellness } = useJourney();
 
   return (
     <JourneyShell stepNumber="12">
@@ -31,6 +32,7 @@ export default function SleepRecoveryScreen() {
         icon={<PixelIcon name="sleep" size={13} color={palette.metrics.sleep} />}
       />
 
+      {wellnessError ? <ErrorState message={wellnessError} onRetry={reloadWellness} /> : null}
       {sleepHours > 0 ? <ScoreBadge
         score={readinessScore}
         label="Readiness"

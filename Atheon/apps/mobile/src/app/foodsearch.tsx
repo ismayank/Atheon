@@ -20,7 +20,7 @@ const CATEGORIES: MealCategory[] = ['Breakfast', 'Lunch', 'Evening snack', 'Dinn
 export default function IndianFoodSearchScreen() {
   const router = useRouter();
   const { palette } = useTheme();
-  const { foodDb, addCustomFood, addMealItem } = useJourney();
+  const { foodDb, addMealItem, catalogError, reloadCatalog } = useJourney();
 
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<MealCategory>('Dinner');
@@ -39,11 +39,11 @@ export default function IndianFoodSearchScreen() {
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  async function log(item: Parameters<typeof addMealItem>[0]) {
+  async function log(item: Parameters<typeof addMealItem>[0], saveToCatalog = false) {
     setError('');
     setSaving(true);
     try {
-      await addMealItem(item);
+      await addMealItem(item, saveToCatalog);
       setLastAdded(item.name);
       return true;
     } catch (err) {
@@ -61,8 +61,7 @@ export default function IndianFoodSearchScreen() {
       return;
     }
     const item = { name, serving: '1 serving', kcal, p, c: 0, f: 0 };
-    if (!await log({ ...item, category, source: 'manual' })) return;
-    addCustomFood(item);
+    if (!await log({ ...item, category, source: 'manual' }, true)) return;
     setCustomName('');
     setCustomKcal('');
     setCustomProtein('');
@@ -102,6 +101,10 @@ export default function IndianFoodSearchScreen() {
       </View>
 
       {error ? <Text accessibilityRole="alert" style={{color: palette.textPrimary}}>{error}</Text> : null}
+      {catalogError ? <>
+        <Text accessibilityRole="alert" style={{ color: palette.textPrimary }}>Custom foods unavailable: {catalogError}</Text>
+        <ScreenChip label="Reload custom foods" onPress={reloadCatalog} />
+      </> : null}
       {creating ? (
         <ScreenCard style={{ gap: 8 }}>
           <TextInput

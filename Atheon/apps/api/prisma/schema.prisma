@@ -139,15 +139,43 @@ model User {
   workoutPlans    WorkoutPlan[]
   workoutSessions WorkoutSession[]
   nutritionEntries NutritionEntry[]
+  customFoods      CustomFood[]
   bodyMetrics      BodyMetric[]
   activityDays     ActivityDaily[]
   hydrationLogs    HydrationLog[]
   recoveryCheckIns RecoveryCheckIn[]
   dailyQuestCompletions DailyQuestCompletion[]
+  referencePlans ReferencePlan[]
 
   aiConversations AIConversation[]
+  voiceClones     VoiceClone[]
 
   @@map("users")
+}
+
+model VoiceClone {
+  id              String   @id @default(uuid()) @db.Uuid
+  userId          String   @db.Uuid
+  providerVoiceId String?  @unique @db.VarChar(200)
+  createdAt       DateTime @default(now()) @db.Timestamptz(6)
+  user            User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt])
+  @@map("voice_clones")
+}
+
+model CustomFood {
+  userId String @db.Uuid
+  name String @db.VarChar(200)
+  serving String @db.VarChar(30)
+  kcal Decimal @db.Decimal(8,2)
+  p Decimal @db.Decimal(8,2)
+  c Decimal @db.Decimal(8,2)
+  f Decimal @db.Decimal(8,2)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, name])
+  @@map("custom_foods")
 }
 
 model DailyQuestCompletion {
@@ -160,6 +188,19 @@ model DailyQuestCompletion {
 
   @@id([userId, date, kind])
   @@map("daily_quest_completions")
+}
+
+model ReferencePlan {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  jobId String @db.VarChar(150)
+  name String @db.VarChar(255)
+  text String @db.Text
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, jobId])
+  @@map("reference_plans")
 }
 
 model UserProfile {
@@ -392,6 +433,7 @@ model WorkoutSessionExercise {
   workoutSessionId String @db.Uuid
   exerciseId     String   @db.Uuid
   exerciseName   String   @db.VarChar(150)
+  nextWeightKg   Decimal? @db.Decimal(7, 2)
   order          Int
   notes          String?  @db.Text
 
