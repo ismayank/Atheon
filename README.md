@@ -13,6 +13,7 @@
 
 | Platform | Link | How to use it |
 | --- | --- | --- |
+| Demo video | [Watch the Atheon demo](https://drive.google.com/file/d/1rABV1K2pTnXMREY5mXiIew63j0ofgOLc/view?usp=sharing) | Product walkthrough and feature demonstration. |
 | Web (desktop, Android, or iPhone) | [Open the web app](https://atheon-web.vercel.app/) | Open in your browser. On iPhone, use Safari; no iOS installation is needed. |
 | Android APK | [Download the Android preview from Expo](https://expo.dev/accounts/ary1905/projects/mobile/builds/8eae0334-36f7-4835-8fd2-3f96ffd3906e) | Open the build page on your Android phone, download the APK, and tap it to install. This is a standalone app: no Expo Go, USB connection, or Play Store account is needed. |
 
